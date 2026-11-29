@@ -62,6 +62,11 @@ fun BarChart(
     gridRows: Int = 4,
     /** 选中柱（外部联动：点柱 / 点另一张图后同一桶高亮）；null = 无选中（默认行为不变）。 */
     selectedIndex: Int? = null,
+    /**
+     * 柱顶直标的文案口径；null = 现状 [chartValueLabel]（整数去尾、非整数留一位）。
+     * 窄卡片传压缩口径（如 `yenCompact`）—— 六位数金额直标会把柱顶挤成两行。
+     */
+    valueFormat: ((Float) -> String)? = null,
 ) {
     val t = LocalDesignTokens.current
     val ramp = colors ?: listOf(t.chartSeq)
@@ -93,7 +98,7 @@ fun BarChart(
                     if (!shouldLabelBarValue(value)) return@mapIndexedNotNull null
                     if (peakIndex != null && i != peakIndex) return@mapIndexedNotNull null
                     val layout = measurer.measure(
-                        text = chartValueLabel(value),
+                        text = valueFormat?.invoke(value) ?: chartValueLabel(value),
                         style = valueStyle,
                     )
                     val top = size.height - plot * v - valueGap - layout.size.height

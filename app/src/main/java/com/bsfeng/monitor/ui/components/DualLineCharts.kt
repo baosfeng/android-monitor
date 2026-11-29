@@ -92,6 +92,13 @@ fun DualLineChartFrame(
     onIndexDrag: ((Int) -> Unit)? = null,
     /** 选中桶（与主图 / 累计折线共享的桶索引）；null = 无选中。画两条线的同一月参考线 + 点。 */
     selectedIndex: Int? = null,
+    /**
+     * Y 轴刻度走压缩口径（装配了 [LocalChartCompactFormat] 时）。默认 false = 现状整数刻度；
+     * s07 本年档的年累计金额会到六位数，窄卡片必须压缩。
+     */
+    compactAxis: Boolean = false,
+    /** 拖动结束（抬手）一次回调，配合 [onIndexDrag] 做「按住看数、抬起收起」；null = 不通知。 */
+    onIndexDragEnd: (() -> Unit)? = null,
 ) {
     val t = LocalDesignTokens.current
     val plotHeight = height ?: t.chartH
@@ -126,7 +133,11 @@ fun DualLineChartFrame(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             if (yRows > 0) {
                 // 与折线区的顶部留白同源：首刻度落在最高点那一行，不是画布顶（审计 s04 #27 同一口径）
-                ChartYAxis(axisMax, yRows, plotHeight, DUAL_LINE_PAD_TOP, labelRows = yRows)
+                ChartYAxis(
+                    axisMax, yRows, plotHeight, DUAL_LINE_PAD_TOP,
+                    labelRows = yRows,
+                    format = if (compactAxis) compactAxisFormat() ?: { chartCompactNumber(it.toDouble()) } else null,
+                )
                 Spacer(Modifier.width(t.space1))
             }
             Box(
@@ -143,7 +154,10 @@ fun DualLineChartFrame(
                         }
                         // 拖动：水平占优才消费，纵向放行给外层滚动
                         else -> Modifier.pointerInput(primary.size) {
-                            detectChartTapAndDrag(primary.size, onIndexTap, onIndexDrag)
+                            detectChartTapAndDrag(
+                                primary.size, onIndexTap, onIndexDrag,
+                                onDragEnd = onIndexDragEnd,
+                            )
                         }
                     },
                 ),

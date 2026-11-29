@@ -112,6 +112,46 @@ internal class FinancePeriodService(private val dao: FinanceDao) {
         )
     }
 
+    /**
+     * 上月同期统计（s07 本月档主图的对比参考线）。
+     *
+     * 区间 = 上月 1 日 .. 上月 min(上月天数, 同期长度)，同期长度见 [FinancePreviousPeriod.elapsedDays]；
+     * 三值走与 [monthStats] 完全相同的 SQL（同一套含两端区间 + 退款负额抵扣），不另写一份实现。
+     *
+     * 桶序列铺成**浏览月的天数**、标签写日号 1..N：与 [monthStats] 的逐日桶同构，前端叠加时
+     * 不必再写对齐逻辑；上月没有的日号（本月 31 日而上月 30 天）给 0 桶。
+     *
+     * 浏览未来月 / 脏月份没有可比区间：给全 0 桶的空区间结果，不猜一个区间去查库。
+     *
+     * @param today 宿主本地日期（默认系统今天）；单测注入固定值覆盖 31/30/2 月与跨年
+     */
+    fun previousMonthStats(yearMonth: String, today: LocalDate = LocalDate.now()): PeriodStats {
+        val days = FinancePreviousPeriod.bucketDays(yearMonth)
+        val range = FinancePreviousPeriod.rangeOf(yearMonth, today)
+            ?: return PeriodStats(
+                unitKey = PREV_MONTH_UNIT_KEY,
+                unitLabel = PREV_MONTH_LABEL,
+                fromDate = "",
+                toDate = "",
+                buckets = FinancePreviousPeriod.fill(days, emptyMap()),
+            )
+        val (fromDate, toDate) = range
+        val expense = dao.sumByPeriod(fromDate, toDate, FinanceManager.TYPE_EXPENSE)
+        val income = dao.sumByPeriod(fromDate, toDate, FinanceManager.TYPE_INCOME)
+        val count = dao.countByPeriod(fromDate, toDate)
+
+        return PeriodStats(
+            unitKey = PREV_MONTH_UNIT_KEY,
+            unitLabel = PREV_MONTH_LABEL,
+            fromDate = fromDate,
+            toDate = toDate,
+            totalExpense = expense,
+            totalIncome = income,
+            transactionCount = count,
+            buckets = FinancePreviousPeriod.fill(days, FinancePreviousPeriod.byDay(dao.dailyBuckets(fromDate, toDate))),
+        )
+    }
+
     /** 浏览月标题 "yyyy 年 M 月"（本月档 KPI 的档名）；解析失败原样返回，不猜年月。 */
     private fun monthLabelOf(yearMonth: String): String {
         val parsed = runCatching { YearMonth.parse(yearMonth) }.getOrNull() ?: return yearMonth

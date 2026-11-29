@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlin.math.atan2
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import com.bsfeng.monitor.ui.theme.chartRamp
 
@@ -65,6 +64,13 @@ fun RingChart(
     onSegmentTap: ((Int) -> Unit)? = null,
     /** 选中分片：同一片再画一道加粗弧（描边加重），其余分片的淡化由 colors 在调用方处理。 */
     highlightIndex: Int? = null,
+    /**
+     * 按环拖动连续取分片（与 [onSegmentTap] 同一条命中口径：只认环带那一圈）。
+     * 拖动期间每帧回调；纵向拖动不接管，外层列表照常滚动。null = 不响应拖动（默认零影响）。
+     */
+    onSegmentDrag: ((Int) -> Unit)? = null,
+    /** 拖动结束（抬手）一次回调；配合 [onSegmentDrag] 做「按住看数、抬起收起」。 */
+    onSegmentDragEnd: (() -> Unit)? = null,
 ) {
     val t = LocalDesignTokens.current
     val ramp = colors ?: t.chartRamp
@@ -77,34 +83,34 @@ fun RingChart(
                 .fillMaxWidth()
                 .height(size)
                 .then(
-                    if (onSegmentTap == null) {
-                        Modifier
-                    } else {
-                        Modifier.pointerInput(segments, sw) {
+                    when {
+                        // 拖动：命中口径与绘制同源（[ringIndexAt]），环带以外不抢事件、纵向放行给外层滚动
+                        onSegmentDrag != null -> Modifier.pointerInput(segments, sw) {
+                            val strokePx = sw.toPx()
+                            detectChartTapAndDrag(
+                                // 环上没有「桶」：count 只作占位，命中一律交给 hitTest
+                                count = 1,
+                                onTap = onSegmentTap,
+                                onDrag = onSegmentDrag,
+                                onDragEnd = onSegmentDragEnd,
+                                hitTest = { position ->
+                                    ringIndexAt(
+                                        position.x, position.y,
+                                        this.size.width.toFloat(), this.size.height.toFloat(),
+                                        strokePx, segments,
+                                    )
+                                },
+                            )
+                        }
+                        // 只点不拖：沿用 detectTapGestures（既有调用点行为不变）
+                        onSegmentTap == null -> Modifier
+                        else -> Modifier.pointerInput(segments, sw) {
                             detectTapGestures { offset ->
-                                if (segments.isEmpty()) return@detectTapGestures
-                                val strokePx = sw.toPx()
-                                val radius = (minOf(this.size.width, this.size.height) - strokePx) / 2f
-                                val center = Offset(this.size.width / 2f, this.size.height / 2f)
-                                val distance = (offset - center).getDistance()
-                                // 环带以外（中心空洞 / 环外）不算点中分片
-                                if (distance < radius - strokePx / 2f || distance > radius + strokePx / 2f) {
-                                    return@detectTapGestures
-                                }
-                                // 12 点方向为 0°，顺时针累加
-                                val degrees = Math.toDegrees(
-                                    atan2((offset.y - center.y).toDouble(), (offset.x - center.x).toDouble()),
-                                )
-                                val angle = ((degrees + 90.0) % 360.0 + 360.0) % 360.0
-                                val total = segments.sum().takeIf { it > 0f } ?: return@detectTapGestures
-                                var cursor = 0.0
-                                segments.forEachIndexed { index, value ->
-                                    cursor += 360.0 * value / total
-                                    if (angle < cursor) {
-                                        onSegmentTap(index)
-                                        return@detectTapGestures
-                                    }
-                                }
+                                ringIndexAt(
+                                    offset.x, offset.y,
+                                    this.size.width.toFloat(), this.size.height.toFloat(),
+                                    sw.toPx(), segments,
+                                )?.let(onSegmentTap)
                             }
                         }
                     },

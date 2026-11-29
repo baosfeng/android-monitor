@@ -11,6 +11,7 @@ import com.bsfeng.monitor.finance.model.Budget
 import com.bsfeng.monitor.finance.model.Category
 import com.bsfeng.monitor.finance.model.CategoryCatalog
 import com.bsfeng.monitor.finance.model.FinanceStats
+import com.bsfeng.monitor.finance.model.PeriodBucket
 import com.bsfeng.monitor.finance.model.PeriodStats
 import com.bsfeng.monitor.finance.model.Transaction
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ class FinanceManager internal constructor(context: Context) {
     private val accountBalance = FinanceAccountBalance(dao)
     private val statsService = FinanceStatsService(dao)
     private val periodService = FinancePeriodService(dao)
+    private val trendService = FinanceTrendService(dao)
     private val categorySeeder = FinanceCategorySeeder(dao)
     private val budgetService = FinanceBudgetService(dao)
     private val legacyCleanup = FinanceLegacyCleanup(dao)
@@ -269,6 +271,22 @@ class FinanceManager internal constructor(context: Context) {
         withContext(Dispatchers.IO) { periodService.monthStats(yearMonth, today) }
 
     /**
+     * 上月同期统计（s07 本月档主图的对比参考线；区间与逐日对齐见 [FinancePeriodService.previousMonthStats]）。
+     *
+     * 「今天」默认取系统时区；浏览**过去某个月**时同期取该月整天数，所以翻历史月份也能得到
+     * 「同为完整月」的可比结果，不会因为今天是 3 号就把上月比成只有 3 天。
+     */
+    suspend fun getPreviousMonthStats(yearMonth: String): PeriodStats = withContext(Dispatchers.IO) {
+        periodService.previousMonthStats(yearMonth)
+    }
+
+    /** 单测注入固定「今天」的版本（31/30/2 月与跨年边界）。 */
+    internal suspend fun getPreviousMonthStatsAt(
+        yearMonth: String,
+        today: java.time.LocalDate,
+    ): PeriodStats = withContext(Dispatchers.IO) { periodService.previousMonthStats(yearMonth, today) }
+
+    /**
      * 任意区间内的一级分类金额（降序全量）：s07 各档环形图 / Top 分类共用。
      *
      * 可见性是 internal：[CategoryAmount] 是模块内类型，public 方法暴露它会构建失败。
@@ -295,6 +313,24 @@ class FinanceManager internal constructor(context: Context) {
         limit: Int = 50,
     ): List<Transaction> = withContext(Dispatchers.IO) {
         dao.transactionsBetween(fromDate, toDate, limit)
+    }
+
+    /**
+     * 单分类逐桶趋势（s07 分类下钻）：一级分类 → 按粒度铺满的桶序列。
+     *
+     * 传一级名会连它的二级名一起算（与环形图 / 预算同一套归并口径），传二级名先归到一级；
+     * 金额走 SQL 分组聚合（[FinanceTrendService.categoryTrend]），不捞明细在内存里累加。
+     * 粒度与五档的映射固定在 [TrendGranularity.ofPeriod]（今日看小时、本周 / 本月看日、本年看月、全部看年）。
+     *
+     * @return 定长桶序列；分类名为空 / 区间反了 / 日期解析失败时返回空列表
+     */
+    suspend fun getCategoryTrend(
+        category: String,
+        fromDate: String,
+        toDate: String,
+        granularity: TrendGranularity,
+    ): List<PeriodBucket> = withContext(Dispatchers.IO) {
+        trendService.categoryTrend(category, fromDate, toDate, granularity)
     }
 
     /**

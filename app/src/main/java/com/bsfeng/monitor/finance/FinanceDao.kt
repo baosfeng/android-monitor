@@ -107,6 +107,21 @@ class FinanceDao(internal val dbHelper: FinanceDatabaseHelper) {
     fun dailyBuckets(fromDate: String, toDate: String): Map<String, PeriodBucket> =
         FinancePeriodAggregator.dailyRows(dbHelper.readableDatabase, fromDate, toDate)
 
+    /**
+     * 单分类逐桶（s07 分类下钻）：原始分类名做等值 IN，按粒度键分组。
+     *
+     * 口径见 [FinancePeriodAggregator.categoryTrendRows]；二级归一级由 [FinanceTrendService] 负责。
+     */
+    internal fun categoryTrendRows(
+        granularity: TrendGranularity,
+        fromDate: String,
+        toDate: String,
+        categories: List<String>,
+    ): Map<String, PeriodBucket> =
+        FinancePeriodAggregator.categoryTrendRows(
+            dbHelper.readableDatabase, granularity, fromDate, toDate, categories
+        )
+
     /** 库内最早一笔交易日期（all 档区间起点）；空库返回 null */
     fun earliestTransactionDate(): String? =
         FinancePeriodAggregator.earliestDate(dbHelper.readableDatabase)

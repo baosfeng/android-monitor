@@ -2,6 +2,7 @@ package com.bsfeng.monitor.finance.ui
 
 // 来源：原 finance/ui/FinanceUIKit.kt 的格式化函数；职责：金额/计数/月份标签的文本格式化（五屏共用同一口径）。
 
+import com.bsfeng.monitor.ui.components.chartCompactNumber
 import java.util.Locale
 
 /** 千分位金额，[decimals] 位小数（原型 kpi 用 0 位、列表行用 2 位）。 */
@@ -13,6 +14,17 @@ internal fun formatCount(value: Int): String = String.format(Locale.CHINA, "%,d"
 
 /** 带 ¥ 前缀的金额。 */
 internal fun yen(value: Double, decimals: Int = 0): String = "¥" + formatMoney(value, decimals)
+
+/**
+ * 窄空间金额：[yen] 的压缩档 —— ≥1 万写「万」、≥1 亿写「亿」，保留一位小数、整数不带 .0；
+ * 不足 1 万与 [yen]（0 位小数）逐字一致。负数沿用 `¥-` 前缀（与 [yen] 同口径）。
+ *
+ * 只给 Y 轴刻度 / 柱顶直标这类窄空间用：KPI、列表、明细仍走精确的 [yen] ——
+ * 压缩会把 12345 读成「1.2 万」，精确读数在这些位置不能丢。
+ *
+ * 算法与图表刻度同源（[com.bsfeng.monitor.ui.components.chartCompactNumber]），这里只加币种前缀。
+ */
+internal fun yenCompact(value: Double): String = "¥" + chartCompactNumber(value)
 
 /** 月份标签：2026-10 → 2026 年 10 月（与原型一致，保留空格）。 */
 internal fun monthLabelOf(yearMonth: String): String {

@@ -104,6 +104,70 @@ internal object FinancePeriodAggregator {
         return rows
     }
 
+    /**
+     * 单分类逐桶：只统计落在 [categories] 里的交易，按 [granularity] 的键表达式分组。
+     *
+     * 三列与 [bucketsByPeriod] 同口径（一次扫描同时得 count / 支出 / 收入），只把
+     * 「全部分类」收窄成「给定分类名」，并换成按 [TrendGranularity] 分桶 —— 分类逐桶趋势
+     * 与主图用同一套金额口径（退款负额抵扣），折线之和才等于该分类的合计。
+     *
+     * 传进来的是**原始分类名**（含二级名）：二级归一级由调用方用 [CategoryTree] 换成名字集合，
+     * SQL 只做等值 IN，不猜父子关系（与 [FinanceTransactionDao.getCategoryBreakdownByDateRange]
+     * 同一条分工）。[categories] 为空返回空 map，不返回全库。
+     *
+     * @return SQL 分组键 → 桶（未铺满；键与 [FinanceTrendGrid] 的格子 key 同源）
+     */
+    fun categoryTrendRows(
+        db: android.database.sqlite.SQLiteDatabase,
+        granularity: TrendGranularity,
+        fromDate: String,
+        toDate: String,
+        categories: List<String>,
+    ): Map<String, PeriodBucket> {
+        if (categories.isEmpty() || fromDate > toDate) return emptyMap()
+        val keyExpr = trendKeyExpr(granularity)
+        val placeholders = categories.joinToString(",") { "?" }
+        val args = arrayOf(fromDate, toDate) + categories.toTypedArray()
+        val cursor = db.rawQuery(
+            "SELECT $keyExpr AS k, " +
+                "COUNT(*) AS cnt, " +
+                "COALESCE(SUM(CASE WHEN ${TransactionEntity.COL_TYPE} = 0 " +
+                    "THEN ${TransactionEntity.COL_AMOUNT} ELSE 0 END), 0) AS exp, " +
+                "COALESCE(SUM(CASE WHEN ${TransactionEntity.COL_TYPE} = 1 " +
+                    "THEN ${TransactionEntity.COL_AMOUNT} ELSE 0 END), 0) AS inc " +
+                "FROM ${TransactionEntity.TABLE_NAME} " +
+                "WHERE ${TransactionEntity.COL_DATE} >= ? AND ${TransactionEntity.COL_DATE} <= ? " +
+                "AND ${TransactionEntity.COL_CATEGORY_NAME} IN ($placeholders) " +
+                "GROUP BY k",
+            args
+        )
+        val rows = mutableMapOf<String, PeriodBucket>()
+        cursor.use { c ->
+            while (c.moveToNext()) {
+                val key = c.getString(0) ?: continue
+                if (key.isEmpty()) continue
+                rows[key] = PeriodBucket(
+                    label = key,
+                    expense = c.getDouble(2),
+                    income = c.getDouble(3),
+                    count = c.getInt(1),
+                )
+            }
+        }
+        return rows
+    }
+
+    /**
+     * 趋势分桶的 SQL 键表达式。**必须与 [FinanceTrendGrid] 的格子 key 同源**：
+     * hour = date_time 的小时两位、day = 完整日期、month = yyyy-MM、year = yyyy。
+     */
+    fun trendKeyExpr(granularity: TrendGranularity): String = when (granularity) {
+        TrendGranularity.HOUR -> "SUBSTR(${TransactionEntity.COL_DATE_TIME}, 12, 2)"
+        TrendGranularity.DAY -> TransactionEntity.COL_DATE
+        TrendGranularity.MONTH -> "SUBSTR(${TransactionEntity.COL_DATE}, 1, 7)"
+        TrendGranularity.YEAR -> "SUBSTR(${TransactionEntity.COL_DATE}, 1, 4)"
+    }
+
     /** 库内最早一笔的交易日期（all 档区间起点）；空库返回 null。 */
     fun earliestDate(db: android.database.sqlite.SQLiteDatabase): String? {
         val cursor = db.rawQuery(

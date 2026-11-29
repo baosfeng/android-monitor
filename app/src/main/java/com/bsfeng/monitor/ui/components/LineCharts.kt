@@ -119,6 +119,8 @@ fun AreaChart(
     maxValue: Float? = null,
     /** 网格行数：与 Y 轴网格同源（原型面积图 4 行 → 5 条网格，99-app.js:653-659）。 */
     gridRows: Int = 4,
+    /** 峰值直标口径；null = 现状 [chartValueLabel]（窄卡片传压缩口径，见 [BarChart.valueFormat]）。 */
+    valueFormat: ((Float) -> String)? = null,
     /**
      * X 轴逐点标签：非空时在画布内留 24dp 轴区并画出标签（原型 area 的 padB = 24，
      * 99-app.js:639）。传了就不要再在外部叠 ChartAxisLabels——那会把块高撑高一行。
@@ -172,7 +174,7 @@ fun AreaChart(
             val peak = if (markPeak && pts.size >= 2) {
                 val pi = values.indices.maxByOrNull { values[it] } ?: 0
                 val layout = measurer.measure(
-                    text = "峰值 " + chartValueLabel(values[pi]),
+                    text = "峰值 " + (valueFormat?.invoke(values[pi]) ?: chartValueLabel(values[pi])),
                     style = peakStyle,
                 )
                 MeasuredText(
