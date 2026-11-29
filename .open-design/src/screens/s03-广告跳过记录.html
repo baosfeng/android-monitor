@@ -104,11 +104,58 @@
 #s03:not(.is-active) .chart-bar{animation:none;transform:scaleY(0)}
 #s03.is-active .chart-bar{animation:od-grow var(--dur-chart-fast) var(--ease-out) var(--bar-d,0ms) both}
 
+/* ── 档位驱动整页（与 s01 / s02 / s07 同一形态）── */
+#s03 .s03-range > button{cursor:pointer;user-select:none}
+#s03-r1:checked ~ .content .s03-range > :nth-child(1),
+#s03-r7:checked ~ .content .s03-range > :nth-child(2),
+#s03-r30:checked ~ .content .s03-range > :nth-child(3){
+  background:var(--surface);color:var(--fg);font-weight:600;box-shadow:var(--elev-1);
+}
+#s03 .s03-pane{display:none}
+#s03-r1:checked ~ .content .s03-pane[data-panel="1"],
+#s03-r7:checked ~ .content .s03-pane[data-panel="7"],
+#s03-r30:checked ~ .content .s03-pane[data-panel="30"]{display:block}
+/* 档位 → 文案（页头口径行与摘要数字共用一套） */
+#s03 .s03-u{display:none}
+#s03-r1:checked ~ .content .s03-u[data-unit="1"],
+#s03-r7:checked ~ .content .s03-u[data-unit="7"],
+#s03-r30:checked ~ .content .s03-u[data-unit="30"]{display:inline}
+/* 卡头动作 / 读数 / 环 + 图例（与 s01、s02 同形） */
+#s03 .s03-cardact{display:inline-flex;align-items:center;justify-content:flex-end;gap:var(--space-2);flex:0 0 auto}
+#s03 .s03-fsbtn{width:32px;height:32px;min-height:32px}
+#s03 .s03-fsbtn svg{width:16px;height:16px}
+#s03 .s03-readout{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-1) var(--space-2);margin:var(--space-2) 0 0;font-size:var(--text-sm);color:var(--fg-2)}
+#s03 .s03-readout b{color:var(--fg);font-weight:600;font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+#s03 .s03-ringrow{display:grid;grid-template-columns:118px minmax(0,1fr);gap:var(--space-4);align-items:center}
+#s03 .s03-ringbox{width:118px}
+#s03 .s03-ringbox svg{width:118px;height:118px}
+#s03 .legend li{padding:1px 0}
+#s03 .s03-legend li{cursor:pointer;border-radius:var(--radius-sm);transition:opacity var(--dur-state) var(--ease-standard),background var(--dur-state) var(--ease-standard)}
+#s03 .s03-legend li.is-on{background:color-mix(in srgb,var(--fg) 7%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--fg) 14%,transparent)}
+#s03 .s03-legend li.is-dim{opacity:.42}
+/* 命中方式卡按档位整块切换：条形占比、耗时中位与直方图都跟本档口径走
+   （条宽不能用 .s03-u 逐字切换，占比必须与本档分子分母一致） */
+#s03 .s03-hitblk{display:none}
+#s03-r1:checked ~ .content .s03-hitblk[data-unit="1"],
+#s03-r7:checked ~ .content .s03-hitblk[data-unit="7"],
+#s03-r30:checked ~ .content .s03-hitblk[data-unit="30"]{display:block}
+/* 记录按日分组：组头是日期 + 当日次数，卡内不再重复 .tl 的时间线圆点 */
+#s03 .s03-day{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding:0 0 var(--space-2)}
+#s03 .s03-day-t{font-size:var(--text-sm);font-weight:600;color:var(--fg)}
+#s03 .s03-day-s{font-size:var(--text-sm);color:var(--fg-2)}
+/* 全屏 = 页面内浮窗最大化（遮罩 + 居中大面板 + 右上关闭） */
+#s03 .s03-fs-dialog{width:100%;max-width:100%;max-height:100%;overflow:auto;padding:var(--space-4);background:var(--surface-warm);border-radius:var(--radius-lg);box-shadow:var(--elev-3);display:grid;grid-template-rows:auto auto auto;gap:var(--space-3)}
+#s03 .s03-fs-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2)}
+#s03 .s03-fs-plot svg{width:100%;height:auto}
+
 /* 开屏期间不播入场 */
 .device-screen:has(#odSplash:not([hidden])) #s03 *{animation:none}
 </style>
 <!--@od:section-->
 <section class="screen" data-screen="s03" data-title="广告跳过记录" id="s03" data-od-id="screen-s03">
+  <input class="od-ctl" type="radio" name="s03-range" id="s03-r1" checked />
+  <input class="od-ctl" type="radio" name="s03-range" id="s03-r7" />
+  <input class="od-ctl" type="radio" name="s03-range" id="s03-r30" />
   <input class="od-ctl" type="radio" name="s03-method" id="s03-m-all" checked />
   <input class="od-ctl" type="radio" name="s03-method" id="s03-m-rule" />
   <input class="od-ctl" type="radio" name="s03-method" id="s03-m-coord" />
@@ -157,7 +204,11 @@
     <div class="s03-main" data-state-hide="loading empty error">
       <header class="screen-head" data-od-id="s03-head">
         <div>
-          <p class="meta">今日 10 次 · 最近 17:34:04</p>
+          <p class="meta">
+            <span class="s03-u" data-unit="1">今日 10 次 · 最近 17:34:04</span>
+            <span class="s03-u" data-unit="7">近 7 天 34 次 · 最近 17:34:04</span>
+            <span class="s03-u" data-unit="30">近 30 天 96 次 · 最近 17:34:04</span>
+          </p>
           <h1 class="h1 mt-2">广告跳过记录</h1>
         </div>
         <button class="icon-btn" type="button" aria-label="刷新记录" onclick="App.toast('已刷新跳过记录')" data-od-id="s03-refresh">
@@ -165,14 +216,26 @@
         </button>
       </header>
 
-      <div class="pad" data-od-id="s03-stat">
+      <div class="pad" data-od-id="s03-range">
+        <div class="segmented s03-range" role="radiogroup" aria-label="时间范围">
+          <button type="button" role="radio" aria-checked="true" data-ctl="s03-r1">今日</button>
+          <button type="button" role="radio" aria-checked="false" data-ctl="s03-r7">近 7 天</button>
+          <button type="button" role="radio" aria-checked="false" data-ctl="s03-r30">近 30 天</button>
+        </div>
+      </div>
+
+      <div class="pad mt-3" data-od-id="s03-stat">
         <div class="card s03-sum stg od-d1"
-             onanimationstart="if(event.target===this&&event.animationName==='od-rise'){document.getElementById('s03-total').textContent='0'}"
-             onanimationend="if(event.target===this&&event.animationName==='od-rise'){App.count('#s03-total',34,{dur:700})}">
+             onanimationstart="if(event.target===this&&event.animationName==='od-rise'){document.querySelectorAll('#s03-stat .s03-total').forEach(function(n){n.textContent='0'})}"
+             onanimationend="if(event.target===this&&event.animationName==='od-rise'){document.querySelectorAll('#s03-stat .s03-total').forEach(function(n){App.count(n,Number(n.getAttribute('data-total')),{dur:700})})}">
           <div class="s03-sum-row">
-            <button class="s03-sum-main" type="button" aria-label="近 7 天累计跳过 34 次，点击重播数字滚动"
-                    onclick="document.getElementById('s03-total').textContent='0';App.count('#s03-total',34,{dur:700})">
-              <span class="meta">近 7 天</span><span class="num" id="s03-total">34</span><span class="unit">次</span>
+            <button class="s03-sum-main" type="button" aria-label="本档累计跳过次数，点击重播数字滚动"
+                    onclick="var lit=[].slice.call(document.querySelectorAll('#s03-stat .s03-total')).filter(function(x){return x.offsetParent!==null})[0];if(!lit)return;lit.textContent='0';App.count(lit,Number(lit.getAttribute('data-total')),{dur:700})">
+              <span class="meta s03-u" data-unit="1">今日</span><span class="meta s03-u" data-unit="7">近 7 天</span><span class="meta s03-u" data-unit="30">近 30 天</span>
+              <span class="num s03-u s03-total" data-unit="1" data-total="10">10</span>
+              <span class="num s03-u s03-total" data-unit="7" data-total="34">34</span>
+              <span class="num s03-u s03-total" data-unit="30" data-total="96">96</span>
+              <span class="unit">次</span>
             </button>
             <button class="s03-sum-link" type="button" data-goto="s10" data-od-id="s03-rules">
               <span>跳过规则</span>
@@ -182,32 +245,95 @@
         </div>
       </div>
 
+      <!-- ── 命中方式：本档口径（分母 = 当前档总数），与页头 / 摘要条同源 ── -->
       <div class="pad mt-3" data-od-id="s03-breakdown">
         <div class="card stg od-d2">
           <div class="sec-head">
             <h2 class="h3">命中方式</h2>
-            <span class="meta">近 7 天 · 10 次</span>
+            <span class="meta">
+              <span class="s03-u" data-unit="1">今日 · 10 次</span>
+              <span class="s03-u" data-unit="7">近 7 天 · 34 次</span>
+              <span class="s03-u" data-unit="30">近 30 天 · 96 次</span>
+            </span>
           </div>
-          <div class="barrows mt-2">
-            <div class="bar-row"><span class="bar-k">规则匹配</span><span class="bar-t"><i style="--p:70%;--k:var(--chart-2)"></i></span><span class="bar-v"><b>7</b> 次</span></div>
-            <div class="bar-row"><span class="bar-k">坐标兜底</span><span class="bar-t"><i style="--p:20%;--k:var(--chart-1)"></i></span><span class="bar-v"><b>2</b> 次</span></div>
-            <div class="bar-row"><span class="bar-k">无障碍</span><span class="bar-t"><i style="--p:10%;--k:var(--chart-3)"></i></span><span class="bar-v"><b>1</b> 次</span></div>
+          <div class="s03-hitblk" data-unit="1">
+            <div class="barrows mt-2">
+              <div class="bar-row"><span class="bar-k">规则匹配</span><span class="bar-t"><i style="--p:70%;--k:var(--chart-2)"></i></span><span class="bar-v"><b>7</b> 次</span></div>
+              <div class="bar-row"><span class="bar-k">坐标兜底</span><span class="bar-t"><i style="--p:20%;--k:var(--chart-1)"></i></span><span class="bar-v"><b>2</b> 次</span></div>
+              <div class="bar-row"><span class="bar-k">无障碍</span><span class="bar-t"><i style="--p:10%;--k:var(--chart-3)"></i></span><span class="bar-v"><b>1</b> 次</span></div>
+            </div>
+            <div class="row-between mt-3">
+              <span class="meta">跳过耗时</span>
+              <span class="meta">中位 128 ms · 最慢 512 ms</span>
+            </div>
+            <div class="mt-2" data-chart="bars"
+                 data-chart-values="4,3,2,1"
+                 data-chart-labels="&lt;100,100-200,200-400,&gt;400"
+                 data-chart-label="今日跳过耗时分布直方图（次）"></div>
           </div>
-          <div class="row-between mt-3">
-            <span class="meta">跳过耗时</span>
-            <span class="meta">中位 128 ms · 最慢 512 ms</span>
+          <div class="s03-hitblk" data-unit="7">
+            <div class="barrows mt-2">
+              <div class="bar-row"><span class="bar-k">规则匹配</span><span class="bar-t"><i style="--p:71%;--k:var(--chart-2)"></i></span><span class="bar-v"><b>24</b> 次</span></div>
+              <div class="bar-row"><span class="bar-k">坐标兜底</span><span class="bar-t"><i style="--p:21%;--k:var(--chart-1)"></i></span><span class="bar-v"><b>7</b> 次</span></div>
+              <div class="bar-row"><span class="bar-k">无障碍</span><span class="bar-t"><i style="--p:9%;--k:var(--chart-3)"></i></span><span class="bar-v"><b>3</b> 次</span></div>
+            </div>
+            <div class="row-between mt-3">
+              <span class="meta">跳过耗时</span>
+              <span class="meta">中位 128 ms · 最慢 512 ms</span>
+            </div>
+            <div class="mt-2" data-chart="bars"
+                 data-chart-values="17,9,5,3"
+                 data-chart-labels="&lt;100,100-200,200-400,&gt;400"
+                 data-chart-label="近 7 天跳过耗时分布直方图（次）"></div>
           </div>
-          <div class="mt-2" data-chart="bars"
-               data-chart-values="4,3,2,1"
-               data-chart-labels="&lt;100,100-200,200-400,&gt;400"
-               data-chart-label="跳过耗时分布直方图"></div>
+          <div class="s03-hitblk" data-unit="30">
+            <div class="barrows mt-2">
+              <div class="bar-row"><span class="bar-k">规则匹配</span><span class="bar-t"><i style="--p:70%;--k:var(--chart-2)"></i></span><span class="bar-v"><b>67</b> 次</span></div>
+              <div class="bar-row"><span class="bar-k">坐标兜底</span><span class="bar-t"><i style="--p:20%;--k:var(--chart-1)"></i></span><span class="bar-v"><b>19</b> 次</span></div>
+              <div class="bar-row"><span class="bar-k">无障碍</span><span class="bar-t"><i style="--p:10%;--k:var(--chart-3)"></i></span><span class="bar-v"><b>10</b> 次</span></div>
+            </div>
+            <div class="row-between mt-3">
+              <span class="meta">跳过耗时</span>
+              <span class="meta">中位 131 ms · 最慢 638 ms</span>
+            </div>
+            <div class="mt-2" data-chart="bars"
+                 data-chart-values="48,26,15,7"
+                 data-chart-labels="&lt;100,100-200,200-400,&gt;400"
+                 data-chart-label="近 30 天跳过耗时分布直方图（次）"></div>
+          </div>
         </div>
       </div>
+
+      <!-- ── 今日：逐时跳过柱 + 10 条记录（按时间倒序，不分组） ── -->
+      <div class="s03-pane" data-panel="1" data-od-id="s03-pane-today">
+        <div class="pad mt-3" data-od-id="s03-chart24h">
+          <div class="card stg od-d3">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">今日逐时跳过</h2>
+                <p class="fine">0–23 时 · 单位 次 · 横向拖动可跨桶读数</p>
+              </div>
+              <div class="s03-cardact">
+                <button class="icon-btn s03-fsbtn" type="button" data-s03-fs="24h" aria-label="今日逐时跳过全屏" data-od-id="s03-chart24h-fs">
+                  <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="s03-plot" data-s03-plot="24h">
+              <div class="mt-3" data-chart="bars"
+                   data-chart-values="0,0,0,0,0,0,0,0,0,0,1,0,1,0,1,0,0,1,0,0,1,0,1,1"
+                   data-chart-labels="00,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,21,22,23"
+                   data-chart-tick="6" data-chart-vlabels="peak"
+                   data-chart-label="今日 0 到 23 时逐时跳过次数柱，合计 10 次"></div>
+              <p class="s03-readout"><b>17 时</b> · 跳过 2 次 · 本日合计 10 次</p>
+            </div>
+          </div>
+        </div>
 
       <div class="pad stack mt-3" data-od-id="s03-records">
         <div class="sec-head">
           <h2 class="h3">跳过记录</h2>
-          <span class="meta">最近 10 次 · 倒序</span>
+          <span class="meta">今日 10 次 · 倒序</span>
         </div>
 
         <div class="s03-chips" role="radiogroup" aria-label="按跳过方式筛选" data-od-id="s03-chips">
@@ -302,20 +428,185 @@
           </div>
         </div>
       </div>
+      </div>
 
-      <div class="pad mt-3" data-od-id="s03-bars">
-        <div class="card stg od-d4">
-          <div class="sec-head">
-            <h2 class="h3">近 7 天跳过趋势</h2>
-            <span class="meta">10 月 27 日 – 11 月 2 日</span>
+      <!-- ── 近 7 天：逐日趋势 + 方式构成环 + 30 条记录（按日分组） ── -->
+      <div class="s03-pane" data-panel="7" data-od-id="s03-pane-7d">
+        <div class="pad mt-3" data-od-id="s03-bars">
+          <div class="card stg od-d3">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">近 7 天跳过趋势</h2>
+                <p class="fine">10 月 27 日 – 11 月 2 日 · 单位 次 · 横向拖动可跨桶读数</p>
+              </div>
+              <div class="s03-cardact">
+                <button class="icon-btn s03-fsbtn" type="button" data-s03-fs="7d" aria-label="近 7 天跳过趋势全屏" data-od-id="s03-bars-fs">
+                  <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="s03-plot" data-s03-plot="7d">
+              <div class="mt-3" data-chart="bars"
+                   data-chart-values="4,4,1,4,7,3,10"
+                   data-chart-labels="27,28,29,30,31,01,02" data-chart-vlabels="peak"
+                   data-chart-label="近 7 天每日跳过广告次数柱，合计 34 次"></div>
+              <p class="s03-readout"><b>11-02</b> · 跳过 10 次 · 峰值日</p>
+            </div>
+            <!-- 回顾性补充数据：已确认 / 均耗 / 节省。任一缺失即整项不输出（原型只演示全有值的一次）。 -->
+            <p class="meta mt-2" id="s03-extra">已确认 30 次 · 均耗 128 ms · 共省 6m48s</p>
           </div>
-          <div data-chart="bars"
-               data-chart-values="4,4,1,4,7,3,10"
-               data-chart-labels="27,28,29,30,31,01,02"
-               data-chart-label="近 7 天每日跳过广告次数柱状图"></div>
-          <p class="meta mt-2">峰值 11 月 2 日 · 10 次</p>
-          <!-- 回顾性补充数据：已确认 / 均耗 / 节省。任一缺失即整项不输出（原型只演示全有值的一次）。 -->
-          <p class="meta mt-2" id="s03-extra">已确认 30 次 · 均耗 128 ms · 共省 6m48s</p>
+        </div>
+
+        <div class="pad mt-3" data-od-id="s03-method7d">
+          <div class="card stg od-d4">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">近 7 天方式构成</h2>
+                <p class="fine">本档 34 次 · 点图例高亮该方式</p>
+              </div>
+            </div>
+            <div class="s03-ringrow">
+              <div class="s03-ringbox" data-chart="pie" data-chart-values="7,24,3" data-chart-label="近 7 天命中方式构成（坐标兜底 / 规则匹配 / 无障碍，与图例同色）"></div>
+              <ul class="legend s03-legend" data-od-id="s03-legend7d">
+                <li data-cat="规则匹配"><span class="legend-dot s2"></span>规则匹配<span class="legend-num">24</span></li>
+                <li data-cat="坐标兜底"><span class="legend-dot s1"></span>坐标兜底<span class="legend-num">7</span></li>
+                <li data-cat="无障碍"><span class="legend-dot s3"></span>无障碍<span class="legend-num">3</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="pad stack mt-3" data-od-id="s03-records7d">
+          <div class="sec-head"><h2 class="h3">跳过记录</h2><span class="meta">近 7 天 · 倒序</span></div>
+          <div class="s03-chips" role="radiogroup" aria-label="按跳过方式筛选" data-od-id="s03-chips7d">
+            <button class="chip" type="button" role="radio" aria-checked="true" data-ctl="s03-m-all">全部 <span class="num">34</span></button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s03-m-rule">规则 <span class="num">24</span></button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s03-m-coord">坐标兜底 <span class="num">7</span></button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s03-m-a11y">无障碍 <span class="num">3</span></button>
+          </div>
+          <div class="card stg od-d5">
+            <div class="s03-day"><span class="s03-day-t num">11 月 2 日 · 周日</span><span class="s03-day-s num">10 次</span></div>
+            <div class="tl" role="list">
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x1" data-method="rule">
+                <span class="tl-time num">17:34:04</span>
+                <span class="app-icon" style="--app:var(--app-wechat-ink)">微</span>
+                <span class="tl-body"><span class="tl-title">微信</span><span class="tl-sub">规则匹配 · 128 ms</span></span>
+              </button>
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x2" data-method="rule">
+                <span class="tl-time num">17:33:51</span>
+                <span class="app-icon" style="--app:var(--app-bili-ink)">哔</span>
+                <span class="tl-body"><span class="tl-title">哔哩哔哩</span><span class="tl-sub">规则匹配 · 96 ms</span></span>
+              </button>
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x3" data-method="coord">
+                <span class="tl-time num">17:12:37</span>
+                <span class="app-icon" style="--app:var(--app-weibo-ink)">微</span>
+                <span class="tl-body"><span class="tl-title">微博</span><span class="tl-sub">坐标点击兜底 · 342 ms</span></span>
+              </button>
+            </div>
+          </div>
+          <div class="card stg od-d6">
+            <div class="s03-day"><span class="s03-day-t num">11 月 1 日 · 周六</span><span class="s03-day-s num">3 次</span></div>
+            <div class="tl" role="list">
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x6" data-method="a11y">
+                <span class="tl-time num">14:05:19</span>
+                <span class="app-icon" style="--app:var(--app-zhihu-ink)">知</span>
+                <span class="tl-body"><span class="tl-title">知乎</span><span class="tl-sub">无障碍事件兜底 · 512 ms</span></span>
+              </button>
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x8" data-method="coord">
+                <span class="tl-time num">12:58:33</span>
+                <span class="app-icon" style="--app:var(--app-taobao-ink)">淘</span>
+                <span class="tl-body"><span class="tl-title">淘宝</span><span class="tl-sub">坐标点击兜底 · 388 ms</span></span>
+              </button>
+            </div>
+          </div>
+          <button class="btn btn-ghost btn-block" type="button" onclick="App.toast('已加载更早的 5 天')" data-od-id="s03-loadmore7d"><span>查看 10 月 27 日 – 10 月 31 日（共 21 次）</span></button>
+        </div>
+      </div>
+
+      <!-- ── 近 30 天：逐日趋势 + 方式构成环 + 按日分组的记录 ── -->
+      <div class="s03-pane" data-panel="30" data-od-id="s03-pane-30d">
+        <div class="pad mt-3" data-od-id="s03-bars30d">
+          <div class="card stg od-d3">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">近 30 天跳过趋势</h2>
+                <p class="fine">9 月 15 日 – 10 月 14 日 · 单位 次 · 横向拖动可跨桶读数</p>
+              </div>
+              <div class="s03-cardact">
+                <button class="icon-btn s03-fsbtn" type="button" data-s03-fs="30d" aria-label="近 30 天跳过趋势全屏" data-od-id="s03-bars30d-fs">
+                  <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="s03-plot" data-s03-plot="30d">
+              <div class="mt-3" data-chart="bars"
+                   data-chart-values="3,4,4,3,5,2,4,3,4,5,3,4,3,5,2,4,3,4,5,3,4,3,5,2,4,3,4,5,3,4"
+                   data-chart-labels="15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,01,02,03,04,05,06,07,08,09,10,11,12,13,14"
+                   data-chart-tick="5" data-chart-vlabels="peak"
+                   data-chart-label="近 30 天每日跳过广告次数柱，合计 96 次"></div>
+              <p class="s03-readout"><b>10-14</b> · 跳过 4 次 · 本档合计 96 次</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pad mt-3" data-od-id="s03-method30d">
+          <div class="card stg od-d4">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">近 30 天方式构成</h2>
+                <p class="fine">本档 96 次 · 点图例高亮该方式</p>
+              </div>
+            </div>
+            <div class="s03-ringrow">
+              <div class="s03-ringbox" data-chart="pie" data-chart-values="19,67,10" data-chart-label="近 30 天命中方式构成（坐标兜底 / 规则匹配 / 无障碍，与图例同色）"></div>
+              <ul class="legend s03-legend" data-od-id="s03-legend30d">
+                <li data-cat="规则匹配"><span class="legend-dot s2"></span>规则匹配<span class="legend-num">67</span></li>
+                <li data-cat="坐标兜底"><span class="legend-dot s1"></span>坐标兜底<span class="legend-num">19</span></li>
+                <li data-cat="无障碍"><span class="legend-dot s3"></span>无障碍<span class="legend-num">10</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="pad stack mt-3" data-od-id="s03-records30d">
+          <div class="sec-head"><h2 class="h3">跳过记录</h2><span class="meta">近 30 天 · 倒序</span></div>
+          <div class="s03-chips" role="radiogroup" aria-label="按跳过方式筛选" data-od-id="s03-chips30d">
+            <button class="chip" type="button" role="radio" aria-checked="true" data-ctl="s03-m-all">全部 <span class="num">96</span></button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s03-m-rule">规则 <span class="num">67</span></button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s03-m-coord">坐标兜底 <span class="num">19</span></button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s03-m-a11y">无障碍 <span class="num">10</span></button>
+          </div>
+          <div class="card stg od-d5">
+            <div class="s03-day"><span class="s03-day-t num">10 月 14 日 · 周二</span><span class="s03-day-s num">4 次</span></div>
+            <div class="tl" role="list">
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x4" data-method="rule">
+                <span class="tl-time num">16:48:02</span>
+                <span class="app-icon" style="--app:var(--app-amap-ink)">高</span>
+                <span class="tl-body"><span class="tl-title">高德地图</span><span class="tl-sub">规则匹配 · 87 ms</span></span>
+              </button>
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x5" data-method="rule">
+                <span class="tl-time num">15:20:44</span>
+                <span class="app-icon" style="--app:var(--app-xhs-ink)">小</span>
+                <span class="tl-body"><span class="tl-title">小红书</span><span class="tl-sub">规则匹配 · 104 ms</span></span>
+              </button>
+            </div>
+          </div>
+          <div class="card stg od-d6">
+            <div class="s03-day"><span class="s03-day-t num">10 月 8 日 · 周三</span><span class="s03-day-s num">4 次</span></div>
+            <div class="tl" role="list">
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x7" data-method="rule">
+                <span class="tl-time num">13:41:08</span>
+                <span class="app-icon" style="--app:var(--app-netease-music-ink)">网</span>
+                <span class="tl-body"><span class="tl-title">网易云音乐</span><span class="tl-sub">规则匹配 · 76 ms</span></span>
+              </button>
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x9" data-method="rule">
+                <span class="tl-time num">11:30:26</span>
+                <span class="app-icon" style="--app:var(--app-wechat-ink)">微</span>
+                <span class="tl-body"><span class="tl-title">微信</span><span class="tl-sub">规则匹配 · 92 ms</span></span>
+              </button>
+            </div>
+          </div>
+          <button class="btn btn-ghost btn-block" type="button" onclick="App.toast('已加载更早的 28 天')" data-od-id="s03-loadmore30d"><span>查看 9 月 15 日 – 10 月 7 日（共 88 次）</span></button>
         </div>
       </div>
     </div>
@@ -394,7 +685,119 @@
     });
     sync();
   })();
+
+  /* ── 档位内附加交互 ──
+     ① 图例点选：7 / 30 天档的方式构成环 → 高亮该方式并切到对应方式 chip（沿用既有筛选）；
+     ② 主图拖动：逐时 / 逐日柱图读数切到手指所在桶，1.6s 后回落；
+     ③ 全屏：卡头按钮 → #s03-fullscreen 克隆并放大该档主图；Esc 或右上关闭。 */
+  (function () {
+    var sec = document.currentScript ? document.currentScript.closest('.screen') : null;
+    if (!sec) return;
+    function qs(s, r) { return (r || sec).querySelector(s); }
+    function qsa(s, r) { return Array.prototype.slice.call((r || sec).querySelectorAll(s)); }
+    function byAnchor(id, r) { return (r || sec).querySelector('[data-od-id="' + id + '"]'); }
+    var CHIP = { 规则匹配: 's03-m-rule', 坐标兜底: 's03-m-coord', 无障碍: 's03-m-a11y' };
+    function readBucket(svg, host, idx) {
+      var labels = (svg.getAttribute('data-chart-labels') || '').split(',');
+      var vals = (svg.getAttribute('data-chart-values') || '').split(',');
+      var el = qs('.s03-readout', host);
+      if (!el || !vals.length) return;
+      if (!el.getAttribute('data-steady')) el.setAttribute('data-steady', el.innerHTML);
+      el.innerHTML = '<b>' + (labels[idx] || idx + 1) + '</b> · 跳过 ' + (vals[idx] || 0) + ' 次';
+      window.clearTimeout(el.__t);
+      el.__t = window.setTimeout(function () { el.innerHTML = el.getAttribute('data-steady'); }, 1600);
+    }
+    function bindDrag(host) {
+      if (!host || host.getAttribute('data-s03-drag') === '1') return;
+      host.setAttribute('data-s03-drag', '1');
+      var svg = null, n = 0, down = false;
+      function pick(ev) {
+        if (!svg) return;
+        var box = svg.getBoundingClientRect();
+        var frac = (ev.clientX - box.left - 30 * (box.width / 340)) / (box.width - 42 * (box.width / 340));
+        readBucket(svg, host, Math.max(0, Math.min(n - 1, Math.round(frac * (n - 1)))));
+      }
+      host.addEventListener('pointerdown', function (ev) {
+        svg = host.querySelector('svg.chart');
+        if (!svg) return;
+        n = (svg.getAttribute('data-chart-values') || '').split(',').length;
+        down = true; pick(ev);
+      });
+      host.addEventListener('pointermove', function (ev) { if (down) pick(ev); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { host.addEventListener(t, function () { down = false; }); });
+    }
+    var FS_SRC = { '24h': 's03-chart24h', '7d': 's03-bars', '30d': 's03-bars30d' };
+    function openFull(which) {
+      var card = FS_SRC[which] ? byAnchor(FS_SRC[which]) : null;
+      var dlg = qs('#s03-fullscreen'), plot = qs('#s03-fs-plot'), read = qs('#s03-fs-readout'), title = qs('#s03-fs-title');
+      if (!card || !dlg || !plot || !read || !title) return;
+      var h2 = qs('h2', card);
+      title.textContent = h2 ? h2.textContent : '图表全屏';
+      plot.innerHTML = '';
+      var node = qs('[data-chart]', card);
+      if (node && window.App && App.chart) {
+        plot.innerHTML = App.chart.render('bars', {
+          values: node.getAttribute('data-chart-values') || '',
+          labels: (node.getAttribute('data-chart-labels') || '').split(','),
+          tick: node.getAttribute('data-chart-tick') || '',
+          vlabels: 'peak', h: 260,
+          label: node.getAttribute('data-chart-label') || ''
+        });
+      }
+      var rd = qs('.s03-readout', card);
+      read.innerHTML = rd ? rd.innerHTML : '';
+      if (window.App) App.open('#s03-fullscreen');
+      if (window.App && App.haptic) App.haptic('medium');
+    }
+    sec.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var fsBtn = t.closest('[data-s03-fs]');
+      if (fsBtn) { openFull(fsBtn.getAttribute('data-s03-fs')); return; }
+      if (t.closest('[data-s03-fs-close]')) { if (window.App) App.close('#s03-fullscreen'); return; }
+      var li = t.closest('.s03-legend li[data-cat]');
+      if (!li) return;
+      var on = li.classList.contains('is-on');
+      qsa('li', li.parentNode).forEach(function (x) {
+        x.classList.toggle('is-on', !on && x === li);
+        x.classList.toggle('is-dim', !on && x !== li);
+      });
+      var chip = on ? 's03-m-all' : CHIP[li.getAttribute('data-cat')];
+      var input = chip && document.getElementById(chip);
+      if (input) {
+        input.checked = true;
+        qsa('[data-ctl]').forEach(function (b) {
+          if (b.getAttribute('role') === 'radio') b.setAttribute('aria-checked', b.getAttribute('data-ctl') === chip ? 'true' : 'false');
+        });
+      }
+      if (window.App && App.haptic) App.haptic('light');
+    }, false);
+    ['24h', '7d', '30d'].forEach(function (k) {
+      var host = qs('[data-s03-plot="' + k + '"]');
+      if (host) bindDrag(host);
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      var el = document.getElementById('s03-fullscreen');
+      if (el && !el.hidden && window.App) App.close('#s03-fullscreen');
+    }, false);
+  })();
   </script>
+
+  <!-- 主图全屏：页面内浮窗最大化（遮罩 + 居中大面板 + 右上关闭），不是浏览器原生 Fullscreen -->
+  <div class="scrim" id="s03-fullscreen" hidden data-od-id="s03-fullscreen">
+    <div class="dialog s03-fs-dialog" role="dialog" aria-modal="true" aria-labelledby="s03-fs-title">
+      <div class="s03-fs-head">
+        <div>
+          <p class="h3" id="s03-fs-title">图表全屏</p>
+          <p class="meta" id="s03-fs-sub">整屏看趋势 · 读数随手指所在桶切换</p>
+        </div>
+        <button class="icon-btn s03-fsbtn" type="button" data-s03-fs-close aria-label="关闭全屏" data-od-id="s03-fullscreen-close"><svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
+      </div>
+      <div class="s03-fs-plot" id="s03-fs-plot"></div>
+      <p class="s03-readout" id="s03-fs-readout"></p>
+    </div>
+  </div>
 
 </section>
 <!--@od:end-->

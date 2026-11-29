@@ -1839,6 +1839,36 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
 /* 顶部栏图标组：验证器入口 + 今日提醒并排（.icon-btn 自带 44px 点击区） */
 .s01-head-actions{display:flex;align-items:center;gap:var(--space-2)}
 
+/* 30 天档支出瓦片的「收入 / 结余」两串精确金额一行放不下（nowrap 会被卡边裁掉），
+   金额保持精确值并显式换行，不改成「¥2.86万」压缩形态（KPI 是等宽空间）。 */
+#s01 .kpi[data-od-id="s01-k30-spend"] .kpi-delta{white-space:normal;line-height:1.35}
+
+/* 记账卡跟随档位：今日 / 7 天 / 30 天各一套口径（与 s03 命中方式卡同一写法） */
+#s01 .s01-finblk{display:none}
+#s01-r1:checked ~ .content .s01-finblk[data-unit="1"],
+#s01-r7:checked ~ .content .s01-finblk[data-unit="7"],
+#s01-r30:checked ~ .content .s01-finblk[data-unit="30"]{display:block}
+
+/* ── 档位驱动整页：卡片动作 / 读数 / 下钻 chip（与 s07 同形态） ───── */
+#s01 .s01-cardact{display:inline-flex;align-items:center;justify-content:flex-end;gap:var(--space-2);flex:0 0 auto;min-width:0}
+#s01 .s01-fsbtn{width:32px;height:32px;min-height:32px}
+#s01 .s01-fsbtn svg{width:16px;height:16px}
+#s01 .s01-readout{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-1) var(--space-2);margin:var(--space-2) 0 0;font-size:var(--text-sm);color:var(--fg-2)}
+#s01 .s01-readout b{color:var(--fg);font-weight:600;font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+#s01 .s01-note{font-size:var(--text-sm);color:var(--fg-2);margin:var(--space-1) 0 0}
+#s01 .s01-filterbar{display:none;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-2)}
+#s01 .s01-filterbar.is-on{display:flex}
+#s01 .s01-filterchip{min-height:28px;padding:0 var(--space-2);font-size:var(--text-xs);font-weight:600;color:var(--fg);background:color-mix(in srgb,var(--fg) 7%,transparent);border-color:color-mix(in srgb,var(--fg) 24%,transparent)}
+#s01 .s01-filter-x{margin-left:var(--space-1);opacity:.55;font-weight:400}
+#s01 .legend li{cursor:pointer;border-radius:var(--radius-sm);transition:opacity var(--dur-state) var(--ease-standard),background var(--dur-state) var(--ease-standard)}
+#s01 .legend li.is-on{background:color-mix(in srgb,var(--fg) 7%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--fg) 14%,transparent)}
+#s01 .legend li.is-dim{opacity:.42}
+/* 全屏 = 页面内浮窗最大化（遮罩 + 居中大面板 + 右上关闭），复用 .scrim，不用浏览器 Fullscreen API */
+#s01 .s01-fs-dialog{width:100%;max-width:100%;max-height:100%;overflow:auto;padding:var(--space-4);background:var(--surface-warm);border-radius:var(--radius-lg);box-shadow:var(--elev-3);display:grid;grid-template-rows:auto auto auto;gap:var(--space-3)}
+#s01 .s01-fs-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2)}
+#s01 .s01-fs-plot svg{width:100%;height:auto}
+#s01 .s01-fs-plot .s01-ringrow{grid-template-columns:1fr;justify-items:center}
+
 /* 开屏未结束时先不播入场，等开屏收起再播（:has 不支持时自动退回「立即播」） */
 .device-screen:has(#odSplash:not([hidden])) #s01 *{animation:none}
 </style>
@@ -1955,6 +1985,50 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
 #s02:not(.is-active) .heat-cell{animation:none;opacity:0}
 #s02.is-active .heat-cell{animation:od-fade 260ms var(--ease-out) var(--heat-d,0ms) forwards}
 
+/* ── 档位驱动整页（与 s01 / s07 同一形态）：今日 / 近 7 天 / 近 30 天 ── */
+#s02 .s02-range > button{cursor:pointer;user-select:none}
+#s02-r1:checked ~ .content .s02-range > :nth-child(1),
+#s02-r7:checked ~ .content .s02-range > :nth-child(2),
+#s02-r30:checked ~ .content .s02-range > :nth-child(3){
+  background:var(--surface);color:var(--fg);font-weight:600;box-shadow:var(--elev-1);
+}
+#s02 .s02-pane{display:none}
+#s02-r1:checked ~ .content .s02-pane[data-panel="1"],
+#s02-r7:checked ~ .content .s02-pane[data-panel="7"],
+#s02-r30:checked ~ .content .s02-pane[data-panel="30"]{display:block}
+/* 档位 → 文案（页头口径行 / chips 数字 / 摘要数字共用一套） */
+#s02 .s02-u{display:none}
+#s02-r1:checked ~ .content .s02-u[data-unit="1"],
+#s02-r7:checked ~ .content .s02-u[data-unit="7"],
+#s02-r30:checked ~ .content .s02-u[data-unit="30"]{display:inline}
+/* 日分组头（7 天 / 30 天档的列表按日分组；今日档仍按小时分组） */
+#s02 .s02-day{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding:var(--space-2) 0}
+#s02 .s02-day-t{font-size:var(--text-sm);font-weight:600;color:var(--fg)}
+#s02 .s02-day-s{font-size:var(--text-sm);color:var(--fg-2)}
+/* 卡头动作 / 读数 / 下钻 chip（与 s01、s07 同形） */
+#s02 .s02-cardact{display:inline-flex;align-items:center;justify-content:flex-end;gap:var(--space-2);flex:0 0 auto}
+#s02 .s02-fsbtn{width:32px;height:32px;min-height:32px}
+#s02 .s02-fsbtn svg{width:16px;height:16px}
+#s02 .s02-readout{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-1) var(--space-2);margin:var(--space-2) 0 0;font-size:var(--text-sm);color:var(--fg-2)}
+#s02 .s02-readout b{color:var(--fg);font-weight:600;font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+#s02 .s02-filterbar{display:none;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-2)}
+#s02 .s02-filterbar.is-on{display:flex}
+#s02 .s02-filterchip{min-height:28px;padding:0 var(--space-2);font-size:var(--text-xs);font-weight:600;color:var(--fg);background:color-mix(in srgb,var(--fg) 7%,transparent);border-color:color-mix(in srgb,var(--fg) 24%,transparent)}
+#s02 .s02-filter-x{margin-left:var(--space-1);opacity:.55;font-weight:400}
+#s02 .s02-legend{cursor:pointer}
+#s02 .s02-legend li{cursor:pointer;border-radius:var(--radius-sm);transition:opacity var(--dur-state) var(--ease-standard),background var(--dur-state) var(--ease-standard)}
+#s02 .s02-legend li.is-on{background:color-mix(in srgb,var(--fg) 7%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--fg) 14%,transparent)}
+#s02 .s02-legend li.is-dim{opacity:.42}
+/* 全屏 = 页面内浮窗最大化（遮罩 + 居中大面板 + 右上关闭） */
+#s02 .s02-fs-dialog{width:100%;max-width:100%;max-height:100%;overflow:auto;padding:var(--space-4);background:var(--surface-warm);border-radius:var(--radius-lg);box-shadow:var(--elev-3);display:grid;grid-template-rows:auto auto auto;gap:var(--space-3)}
+#s02 .s02-fs-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2)}
+#s02 .s02-fs-plot svg{width:100%;height:auto}
+/* 构成环 + 图例：与 s01 的 .s01-ringrow 同形，但类名归本屏（跨屏复用别人的类会让改屏互相牵连） */
+#s02 .s02-ringrow{display:grid;grid-template-columns:118px minmax(0,1fr);gap:var(--space-4);align-items:center}
+#s02 .s02-ringbox{width:118px}
+#s02 .s02-ringbox svg{width:118px;height:118px}
+#s02 .legend li{padding:1px 0}
+
 /* 开屏期间不播入场 */
 .device-screen:has(#odSplash:not([hidden])) #s02 *{animation:none}
 </style>
@@ -2056,6 +2130,50 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
 #s03.is-active .od-d10{animation-delay:calc(var(--stagger) * 10)}
 #s03:not(.is-active) .chart-bar{animation:none;transform:scaleY(0)}
 #s03.is-active .chart-bar{animation:od-grow var(--dur-chart-fast) var(--ease-out) var(--bar-d,0ms) both}
+
+/* ── 档位驱动整页（与 s01 / s02 / s07 同一形态）── */
+#s03 .s03-range > button{cursor:pointer;user-select:none}
+#s03-r1:checked ~ .content .s03-range > :nth-child(1),
+#s03-r7:checked ~ .content .s03-range > :nth-child(2),
+#s03-r30:checked ~ .content .s03-range > :nth-child(3){
+  background:var(--surface);color:var(--fg);font-weight:600;box-shadow:var(--elev-1);
+}
+#s03 .s03-pane{display:none}
+#s03-r1:checked ~ .content .s03-pane[data-panel="1"],
+#s03-r7:checked ~ .content .s03-pane[data-panel="7"],
+#s03-r30:checked ~ .content .s03-pane[data-panel="30"]{display:block}
+/* 档位 → 文案（页头口径行与摘要数字共用一套） */
+#s03 .s03-u{display:none}
+#s03-r1:checked ~ .content .s03-u[data-unit="1"],
+#s03-r7:checked ~ .content .s03-u[data-unit="7"],
+#s03-r30:checked ~ .content .s03-u[data-unit="30"]{display:inline}
+/* 卡头动作 / 读数 / 环 + 图例（与 s01、s02 同形） */
+#s03 .s03-cardact{display:inline-flex;align-items:center;justify-content:flex-end;gap:var(--space-2);flex:0 0 auto}
+#s03 .s03-fsbtn{width:32px;height:32px;min-height:32px}
+#s03 .s03-fsbtn svg{width:16px;height:16px}
+#s03 .s03-readout{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-1) var(--space-2);margin:var(--space-2) 0 0;font-size:var(--text-sm);color:var(--fg-2)}
+#s03 .s03-readout b{color:var(--fg);font-weight:600;font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+#s03 .s03-ringrow{display:grid;grid-template-columns:118px minmax(0,1fr);gap:var(--space-4);align-items:center}
+#s03 .s03-ringbox{width:118px}
+#s03 .s03-ringbox svg{width:118px;height:118px}
+#s03 .legend li{padding:1px 0}
+#s03 .s03-legend li{cursor:pointer;border-radius:var(--radius-sm);transition:opacity var(--dur-state) var(--ease-standard),background var(--dur-state) var(--ease-standard)}
+#s03 .s03-legend li.is-on{background:color-mix(in srgb,var(--fg) 7%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--fg) 14%,transparent)}
+#s03 .s03-legend li.is-dim{opacity:.42}
+/* 命中方式卡按档位整块切换：条形占比、耗时中位与直方图都跟本档口径走
+   （条宽不能用 .s03-u 逐字切换，占比必须与本档分子分母一致） */
+#s03 .s03-hitblk{display:none}
+#s03-r1:checked ~ .content .s03-hitblk[data-unit="1"],
+#s03-r7:checked ~ .content .s03-hitblk[data-unit="7"],
+#s03-r30:checked ~ .content .s03-hitblk[data-unit="30"]{display:block}
+/* 记录按日分组：组头是日期 + 当日次数，卡内不再重复 .tl 的时间线圆点 */
+#s03 .s03-day{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding:0 0 var(--space-2)}
+#s03 .s03-day-t{font-size:var(--text-sm);font-weight:600;color:var(--fg)}
+#s03 .s03-day-s{font-size:var(--text-sm);color:var(--fg-2)}
+/* 全屏 = 页面内浮窗最大化（遮罩 + 居中大面板 + 右上关闭） */
+#s03 .s03-fs-dialog{width:100%;max-width:100%;max-height:100%;overflow:auto;padding:var(--space-4);background:var(--surface-warm);border-radius:var(--radius-lg);box-shadow:var(--elev-3);display:grid;grid-template-rows:auto auto auto;gap:var(--space-3)}
+#s03 .s03-fs-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2)}
+#s03 .s03-fs-plot svg{width:100%;height:auto}
 
 /* 开屏期间不播入场 */
 .device-screen:has(#odSplash:not([hidden])) #s03 *{animation:none}
@@ -3678,7 +3796,7 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
       </div>
 
       <!-- ── 今日 ─────────────────────────────────────────────── -->
-      <div class="pad mt-3 s01-panel" data-panel="1">
+      <div class="pad mt-3 s01-panel" data-panel="1" data-od-id="s01-pane-today">
         <div class="grid-2 stg od-d1" data-od-id="s01-kpi"
              onanimationstart="if(event.target===this&&event.animationName==='od-rise'){['s01-k1v','s01-k2h','s01-k2m','s01-k3v','s01-k4v'].forEach(function(i){document.getElementById(i).textContent='0'})}"
              onanimationend="if(event.target===this&&event.animationName==='od-rise'){App.count('#s01-k1v',128);App.count('#s01-k2h',6,{suffix:'h'});App.count('#s01-k2m',12,{suffix:'m'});App.count('#s01-k3v',34);App.count('#s01-k4v',268,{prefix:'¥'})}">
@@ -3720,19 +3838,42 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
         </div>
 
         <div class="card stg od-d2 mt-3" data-od-id="s01-chart24h">
-          <div class="sec-head">
-            <h2 class="h3">最近 24 小时活跃</h2>
-            <span class="meta">合计 372 分钟</span>
+          <div class="sec-head" data-od-id="s01-chart24h-head">
+            <div>
+              <h2 class="h3">今日逐时活跃</h2>
+              <p class="fine">0–23 时 · 单位 分钟 · 横向拖动可跨桶读数</p>
+            </div>
+            <div class="s01-cardact">
+              <button class="icon-btn s01-fsbtn" type="button" data-s01-fs="24h" aria-label="今日逐时活跃全屏" data-od-id="s01-chart24h-fs">
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+              </button>
+            </div>
           </div>
-          <div data-chart="area"
-               data-chart-values="0,0,0,0,0,0,6,18,34,54,33,22,38,27,15,20,31,25,14,10,7,11,5,2"
-               data-chart-labels="00,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,21,22,23"
-               data-chart-label="最近 24 小时逐时活跃时长曲线"></div>
-          <div class="row-between mt-3">
+          <div class="s01-filterbar" data-s01-filterbar="24h" data-od-id="s01-chart24h-filterbar">
+            <button class="chip s01-filterchip" type="button" data-s01-filter-clear="24h" aria-label="清除「只看应用使用」筛选" data-od-id="s01-chart24h-filter-clear">只看 应用使用<span class="s01-filter-x" aria-hidden>✕</span></button>
+            <span class="fine">主图已切为「应用使用」逐时趋势 · 合计 214 分钟</span>
+          </div>
+          <div class="s01-fplot" data-s01-fplot="24h" hidden>
+            <div class="mt-3" data-chart="bars"
+                 data-chart-values="0,0,0,0,0,0,4,12,22,38,24,15,26,18,10,14,22,17,9,7,4,7,3,1"
+                 data-chart-labels="00,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,21,22,23"
+                 data-chart-tick="6" data-chart-vlabels="peak"
+                 data-chart-label="应用使用逐时趋势，合计 214 分钟"></div>
+            <p class="s01-readout">只看 <b>应用使用</b> · 合计 214 分钟 · 峰值 09 时 38 分钟</p>
+          </div>
+          <div class="s01-plot" data-od-id="s01-chart24h-area">
+            <div class="mt-3" data-chart="bars"
+                 data-chart-values="0,0,0,0,0,0,6,18,34,54,33,22,38,27,15,20,31,25,14,10,7,11,5,2"
+                 data-chart-labels="00,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,21,22,23"
+                 data-chart-tick="6" data-chart-vlabels="peak"
+                 data-chart-label="今日 0 到 23 时逐时活跃分钟柱，合计 372 分钟" data-od-id="s01-chart24h-bar"></div>
+            <p class="s01-readout" data-od-id="s01-chart24h-readout"><b>09 时</b> · 活跃 54 分钟 · 事件 12 条</p>
+          </div>
+          <div class="row-between mt-3" data-od-id="s01-chart24h-meta">
             <span class="meta">逐时活跃强度</span>
             <span class="meta">峰值 09:00 · 54 分钟</span>
           </div>
-          <div class="mt-2" data-chart="heat"
+          <div class="mt-2" data-chart="heat" data-od-id="s01-chart24h-heat"
                data-chart-values="0,0,0,0,0,0,6,18,34,54,33,22,38,27,15,20,31,25,14,10,7,11,5,2"
                data-chart-label="最近 24 小时活跃热力"></div>
         </div>
@@ -3770,21 +3911,29 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
 
         <div class="card stg od-d4 mt-3" data-od-id="s01-ring">
           <div class="sec-head">
-            <h2 class="h3">事件类型分布</h2>
-            <span class="meta">共 128 条</span>
+            <div>
+              <h2 class="h3">事件类型分布</h2>
+              <p class="fine">本档 128 条 · 点图例看占比，点「只看」下钻逐时</p>
+            </div>
+            <div class="s01-cardact">
+              <button class="icon-btn s01-fsbtn" type="button" data-s01-fs="ring" aria-label="事件类型分布全屏" data-od-id="s01-ring-fs">
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+              </button>
+            </div>
           </div>
           <div class="s01-ringrow">
-            <div class="s01-ringbox" data-chart="pie" data-chart-values="52,31,18,11,8,5,3" data-chart-label="事件类型分布扇形图"></div>
-            <ul class="legend">
-              <li><span class="legend-dot s1"></span>应用使用<span class="legend-num">52</span></li>
-              <li><span class="legend-dot s2"></span>屏幕<span class="legend-num">31</span></li>
-              <li><span class="legend-dot s3"></span>网络<span class="legend-num">18</span></li>
-              <li><span class="legend-dot s4"></span>充电<span class="legend-num">11</span></li>
-              <li><span class="legend-dot s5"></span>音频<span class="legend-num">8</span></li>
-              <li><span class="legend-dot s6"></span>安装<span class="legend-num">5</span></li>
-              <li><span class="legend-dot s7"></span>定位<span class="legend-num">3</span></li>
+            <div class="s01-ringbox" data-chart="pie" data-chart-values="52,31,18,11,8,5,3" data-chart-label="今日事件类型分布扇形图"></div>
+            <ul class="legend s01-legend" data-s01-legend="24h" data-od-id="s01-ring-legend">
+              <li data-cat="应用使用"><span class="legend-dot s1"></span>应用使用<span class="legend-num">52</span></li>
+              <li data-cat="屏幕"><span class="legend-dot s2"></span>屏幕<span class="legend-num">31</span></li>
+              <li data-cat="网络"><span class="legend-dot s3"></span>网络<span class="legend-num">18</span></li>
+              <li data-cat="充电"><span class="legend-dot s4"></span>充电<span class="legend-num">11</span></li>
+              <li data-cat="音频"><span class="legend-dot s5"></span>音频<span class="legend-num">8</span></li>
+              <li data-cat="安装"><span class="legend-dot s6"></span>安装<span class="legend-num">5</span></li>
+              <li data-cat="定位"><span class="legend-dot s7"></span>定位<span class="legend-num">3</span></li>
             </ul>
           </div>
+          <p class="s01-readout" data-od-id="s01-ring-readout"><b>应用使用</b> · 52 条 · 占 41%</p>
         </div>
 
         <div class="card stg od-d5 mt-3" data-od-id="s01-recent">
@@ -3824,35 +3973,33 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
             <span>记账 · 本月支出 ¥2,468 · 结余 ¥2,532</span>
           </button>
         </div>
-      </div>
-
-      <div class="pad mt-3 stg od-d6">
+      <div class="pad mt-3 stg od-d6 s01-finblk" data-unit="1" data-od-id="s01-finance">
         <div class="card glass">
-          <div class="row-between"><h2 class="h2">记账图表</h2><span class="meta">2026 年 10 月</span></div>
+          <div class="row-between"><h2 class="h2">记账图表</h2><span class="meta">今日 · 记账 tab 口径</span></div>
           <div class="grid-2 mt-3">
-            <div class="s01-ringbox"><div data-chart="pie" data-chart-values="686,214,862,328,268,110" data-chart-label="本月分类支出"></div></div>
+            <div class="s01-ringbox" data-od-id="s01-finance-pie"><div data-chart="pie" data-chart-values="86,38,86,58" data-chart-label="今日分类支出"></div></div>
             <div class="s01-kcol">
-              <div class="s01-krow"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥5,000</span></div>
-              <div class="s01-krow"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥2,468</span></div>
-              <div class="s01-krow"><span class="kpi-label">结余</span><span class="s04-amt num">¥2,532</span></div>
-              <div class="kpi-spark mt-2" data-od-id="s01-finance-spark" data-chart="spark" data-chart-values="132,86,246,38,120,96,114" data-chart-label="近 7 天支出走势"></div>
+              <div class="s01-krow"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥1,200</span></div>
+              <div class="s01-krow"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥268</span></div>
+              <div class="s01-krow"><span class="kpi-label">结余</span><span class="s04-amt num">¥932</span></div>
+              <div class="kpi-spark mt-2" data-od-id="s01-finance-spark" data-chart="spark" data-chart-values="18,52,0,86,0,58,54" data-chart-label="今日逐时支出走势"></div>
             </div>
           </div>
           <ul class="legend mt-3" data-od-id="s01-finance-legend">
-            <li><span class="legend-dot s1"></span>餐饮<span class="legend-num">¥686</span></li>
-            <li><span class="legend-dot s2"></span>交通<span class="legend-num">¥214</span></li>
-            <li><span class="legend-dot s3"></span>购物<span class="legend-num">¥862</span></li>
-            <li><span class="legend-dot s4"></span>娱乐<span class="legend-num">¥328</span></li>
-            <li><span class="legend-dot s5"></span>居住<span class="legend-num">¥268</span></li>
-            <li><span class="legend-dot s6"></span>医疗<span class="legend-num">¥110</span></li>
+            <li><span class="legend-dot s1"></span>餐饮<span class="legend-num">¥86</span></li>
+            <li><span class="legend-dot s2"></span>交通<span class="legend-num">¥38</span></li>
+            <li><span class="legend-dot s3"></span>购物<span class="legend-num">¥86</span></li>
+            <li><span class="legend-dot s4"></span>娱乐<span class="legend-num">¥58</span></li>
           </ul>
-          <button class="btn btn-ghost btn-block mt-3" type="button" data-goto="s04">去记账 · 查看全部交易</button>
+          <button class="btn btn-ghost btn-block mt-3" type="button" data-goto="s04" data-od-id="s01-finance-open">去记账 · 查看全部交易</button>
         </div>
       </div>
 
+      </div>
+
       <!-- ── 近 7 天 ──────────────────────────────────────────── -->
-      <div class="pad mt-3 s01-panel" data-panel="7">
-        <div class="grid-2 stg od-d1">
+      <div class="pad mt-3 s01-panel" data-panel="7" data-od-id="s01-pane-7d">
+        <div class="grid-2 stg od-d1" data-od-id="s01-kpi7d">
           <div class="kpi" data-od-id="s01-k7-events">
             <span class="kpi-label">事件</span>
             <span class="kpi-value"><span class="num">892</span><span class="kpi-unit">条</span></span>
@@ -3861,7 +4008,8 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
           <div class="kpi" data-od-id="s01-k7-active">
             <span class="kpi-label">活跃</span>
             <span class="kpi-value"><span class="num">42h</span><span class="num">05m</span></span>
-            <span class="kpi-delta">日均 6h01m</span>
+            <span class="kpi-delta">峰值 14 日 · 6h38m</span>
+            <span class="kpi-spark" data-chart="spark" data-chart-values="5.6,6.1,5.2,6.4,5.9,5.5,6.6" data-chart-label="近 7 天每日活跃小时"></span>
           </div>
           <div class="kpi" data-od-id="s01-k7-skip">
             <span class="kpi-label">跳过广告</span>
@@ -3877,13 +4025,77 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
 
         <div class="card stg od-d2 mt-3" data-od-id="s01-chart7d">
           <div class="sec-head">
-            <h2 class="h3">近 7 天每日事件量</h2>
-            <span class="meta">10 月 8 日 – 10 月 14 日</span>
+            <div>
+              <h2 class="h3">近 7 天每日事件量</h2>
+              <p class="fine">10 月 8 日 – 10 月 14 日 · 单位 条 · 横向拖动可跨桶读数</p>
+            </div>
+            <div class="s01-cardact">
+              <button class="icon-btn s01-fsbtn" type="button" data-s01-fs="7d" aria-label="近 7 天每日事件量全屏" data-od-id="s01-chart7d-fs">
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+              </button>
+            </div>
           </div>
-          <div data-chart="bars"
-               data-chart-values="118,132,96,141,128,105,172"
-               data-chart-labels="08,09,10,11,12,13,14"
-               data-chart-label="近 7 天每日事件量柱状图"></div>
+          <div class="s01-filterbar" data-s01-filterbar="7d" data-od-id="s01-chart7d-filterbar">
+            <button class="chip s01-filterchip" type="button" data-s01-filter-clear="7d" aria-label="清除「只看应用使用」筛选" data-od-id="s01-chart7d-filter-clear">只看 应用使用<span class="s01-filter-x" aria-hidden>✕</span></button>
+            <span class="fine">主图已切为「应用使用」逐日趋势 · 合计 356 条</span>
+          </div>
+          <div class="s01-fplot" data-s01-fplot="7d" hidden>
+            <div class="mt-3" data-chart="bars"
+                 data-chart-values="48,52,38,56,51,44,67"
+                 data-chart-labels="08,09,10,11,12,13,14" data-chart-vlabels="peak"
+                 data-chart-label="应用使用逐日趋势，合计 356 条"></div>
+            <p class="s01-readout">只看 <b>应用使用</b> · 合计 356 条 · 峰值 14 日 67 条</p>
+          </div>
+          <div class="s01-plot">
+            <div class="mt-3" data-chart="bars"
+                 data-chart-values="118,132,96,141,128,105,172"
+                 data-chart-labels="08,09,10,11,12,13,14" data-chart-vlabels="peak"
+                 data-chart-label="近 7 天每日事件量柱，合计 892 条" data-od-id="s01-chart7d-bar"></div>
+            <p class="s01-readout" data-od-id="s01-chart7d-readout"><b>14 日</b> · 事件 172 条 · 峰值日</p>
+          </div>
+        </div>
+
+        <div class="card stg od-d3 mt-3" data-od-id="s01-cum7d">
+          <div class="sec-head">
+            <div>
+              <h2 class="h3">近 7 天累计事件</h2>
+              <p class="fine">从 8 日起累计 · 单位 条 · 横向拖动可跨桶读数</p>
+            </div>
+            <div class="s01-cardact">
+              <button class="icon-btn s01-fsbtn" type="button" data-s01-fs="cum7d" aria-label="近 7 天累计事件全屏" data-od-id="s01-cum7d-fs">
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="s01-plot">
+            <div class="mt-3" data-chart="area"
+                 data-chart-values="118,250,346,487,615,720,892"
+                 data-chart-labels="08,09,10,11,12,13,14"
+                 data-chart-label="近 7 天累计事件曲线，合计 892 条" data-od-id="s01-cum7d-line"></div>
+            <p class="s01-readout" data-od-id="s01-cum7d-readout"><b>14 日</b> · 累计 892 条 · 本档合计 892 条</p>
+          </div>
+        </div>
+
+        <div class="card stg od-d4 mt-3" data-od-id="s01-ring7d">
+          <div class="sec-head">
+            <div>
+              <h2 class="h3">近 7 天类型分布</h2>
+              <p class="fine">本档 892 条 · 点图例高亮，点「只看」下钻逐日</p>
+            </div>
+          </div>
+          <div class="s01-ringrow">
+            <div class="s01-ringbox" data-chart="pie" data-chart-values="356,218,132,76,54,36,20" data-chart-label="近 7 天事件类型分布扇形图"></div>
+            <ul class="legend s01-legend" data-s01-legend="7d" data-od-id="s01-ring7d-legend">
+              <li data-cat="应用使用"><span class="legend-dot s1"></span>应用使用<span class="legend-num">356</span></li>
+              <li data-cat="屏幕"><span class="legend-dot s2"></span>屏幕<span class="legend-num">218</span></li>
+              <li data-cat="网络"><span class="legend-dot s3"></span>网络<span class="legend-num">132</span></li>
+              <li data-cat="充电"><span class="legend-dot s4"></span>充电<span class="legend-num">76</span></li>
+              <li data-cat="音频"><span class="legend-dot s5"></span>音频<span class="legend-num">54</span></li>
+              <li data-cat="安装"><span class="legend-dot s6"></span>安装<span class="legend-num">36</span></li>
+              <li data-cat="定位"><span class="legend-dot s7"></span>定位<span class="legend-num">20</span></li>
+            </ul>
+          </div>
+          <p class="s01-readout" data-od-id="s01-ring7d-readout"><b>应用使用</b> · 356 条 · 占 40%</p>
         </div>
 
         <div class="card stg od-d3 mt-3" data-od-id="s01-top7d">
@@ -3904,11 +4116,35 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
             <span class="row-tail num">41 次</span>
           </div>
         </div>
+
+      <div class="pad mt-3 stg od-d5 s01-finblk" data-unit="7">
+        <div class="card glass">
+          <div class="row-between"><h2 class="h2">记账图表</h2><span class="meta">近 7 天 · 记账 tab 口径</span></div>
+          <div class="grid-2 mt-3">
+            <div class="s01-ringbox"><div data-chart="pie" data-chart-values="246,132,214,158,86,42" data-chart-label="近 7 天分类支出"></div></div>
+            <div class="s01-kcol">
+              <div class="s01-krow"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥6,420</span></div>
+              <div class="s01-krow"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥1,846</span></div>
+              <div class="s01-krow"><span class="kpi-label">结余</span><span class="s04-amt num">¥4,574</span></div>
+              <div class="kpi-spark mt-2" data-chart="spark" data-chart-values="132,86,246,38,120,96,114" data-chart-label="近 7 天每日支出走势"></div>
+            </div>
+          </div>
+          <ul class="legend mt-3">
+            <li><span class="legend-dot s1"></span>餐饮<span class="legend-num">¥246</span></li>
+            <li><span class="legend-dot s2"></span>交通<span class="legend-num">¥132</span></li>
+            <li><span class="legend-dot s3"></span>购物<span class="legend-num">¥214</span></li>
+            <li><span class="legend-dot s4"></span>娱乐<span class="legend-num">¥158</span></li>
+            <li><span class="legend-dot s5"></span>居住<span class="legend-num">¥86</span></li>
+            <li><span class="legend-dot s6"></span>医疗<span class="legend-num">¥42</span></li>
+          </ul>
+          <button class="btn btn-ghost btn-block mt-3" type="button" data-goto="s04">去记账 · 查看全部交易</button>
+        </div>
+      </div>
       </div>
 
       <!-- ── 近 30 天 ─────────────────────────────────────────── -->
-      <div class="pad mt-3 s01-panel" data-panel="30">
-        <div class="grid-2 stg od-d1">
+      <div class="pad mt-3 s01-panel" data-panel="30" data-od-id="s01-pane-30d">
+        <div class="grid-2 stg od-d1" data-od-id="s01-kpi30d">
           <div class="kpi" data-od-id="s01-k30-events">
             <span class="kpi-label">事件</span>
             <span class="kpi-value"><span class="num">3,914</span><span class="kpi-unit">条</span></span>
@@ -3917,7 +4153,8 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
           <div class="kpi" data-od-id="s01-k30-active">
             <span class="kpi-label">活跃</span>
             <span class="kpi-value"><span class="num">186h</span></span>
-            <span class="kpi-delta">日均 6h12m</span>
+            <span class="kpi-delta">峰值 10-14 · 6h12m</span>
+            <span class="kpi-spark" data-chart="spark" data-chart-values="4.9,5.3,5.7,5.0,6.2,4.8,5.7,6.0,5.0,5.5,5.9,5.2,4.8,5.0,5.6,6.1,5.4,4.9,5.8,6.2,5.3,4.8,5.6,6.0" data-chart-label="近 30 天每日活跃小时走势"></span>
           </div>
           <div class="kpi" data-od-id="s01-k30-skip">
             <span class="kpi-label">跳过广告</span>
@@ -3927,43 +4164,138 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
           <div class="kpi" data-od-id="s01-k30-spend">
             <span class="kpi-label">支出</span>
             <span class="kpi-value"><span class="num">¥7,340</span></span>
-            <span class="kpi-delta">收入 ¥28,600 · 结余 ¥21,260</span>
+            <span class="kpi-delta">收入 ¥28,600<br>结余 ¥21,260</span>
           </div>
         </div>
 
         <div class="card stg od-d2 mt-3" data-od-id="s01-chart30d">
           <div class="sec-head">
-            <h2 class="h3">近 30 天活跃趋势</h2>
-            <span class="meta">单位 分钟</span>
+            <div>
+              <h2 class="h3">近 30 天每日活跃</h2>
+              <p class="fine">9 月 15 日 – 10 月 14 日 · 单位 分钟 · 横向拖动可跨桶读数</p>
+            </div>
+            <div class="s01-cardact">
+              <button class="icon-btn s01-fsbtn" type="button" data-s01-fs="30d" aria-label="近 30 天每日活跃全屏" data-od-id="s01-chart30d-fs">
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+              </button>
+            </div>
           </div>
-          <div data-chart="area"
-               data-chart-values="292,318,344,301,372,286,341,362,298,330,355,312,286,301,334,368,322,296,348,372,315,290,336,358,304,328,346,299,352,372"
-               data-chart-labels="09-15,09-20,09-25,09-30,10-05,10-10,10-14"
-               data-chart-label="近 30 天每日活跃时长曲线"></div>
+          <div class="s01-filterbar" data-s01-filterbar="30d" data-od-id="s01-chart30d-filterbar">
+            <button class="chip s01-filterchip" type="button" data-s01-filter-clear="30d" aria-label="清除「只看应用使用」筛选" data-od-id="s01-chart30d-filter-clear">只看 应用使用<span class="s01-filter-x" aria-hidden>✕</span></button>
+            <span class="fine">主图已切为「应用使用」逐日趋势 · 合计 1,523 条</span>
+          </div>
+          <div class="s01-fplot" data-s01-fplot="30d" hidden>
+            <div class="mt-3" data-chart="bars"
+                 data-chart-values="42,48,56,44,52,60,38,46,54,50,58,64,42,48,56,44,52,60,38,46,54,50,58,64,42,48,56,44,52,63"
+                 data-chart-labels="15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,01,02,03,04,05,06,07,08,09,10,11,12,13,14"
+                 data-chart-tick="5" data-chart-vlabels="peak"
+                 data-chart-label="应用使用逐日趋势，合计 1523 条"></div>
+            <p class="s01-readout">只看 <b>应用使用</b> · 合计 1,523 条 · 峰值 10-09 / 10-14 63 条</p>
+          </div>
+          <div class="s01-plot">
+            <div class="mt-3" data-chart="area"
+                 data-chart-values="292,318,344,301,372,286,341,362,298,330,355,312,286,301,334,368,322,296,348,372,315,290,336,358,304,328,346,299,352,372"
+                 data-chart-labels="09-15,09-20,09-25,09-30,10-05,10-10,10-14"
+                 data-chart-label="近 30 天每日活跃分钟曲线，峰值 372 分钟" data-od-id="s01-chart30d-line"></div>
+            <p class="s01-readout" data-od-id="s01-chart30d-readout"><b>10-14</b> · 活跃 6h12m · 本档峰值</p>
+          </div>
         </div>
 
-        <div class="card stg od-d3 mt-3" data-od-id="s01-ring30d">
-          <div class="sec-head"><h2 class="h3">近 30 天类型分布</h2><span class="meta">共 3,914 条</span></div>
-          <div class="s01-ringrow">
-            <div class="s01-ringbox" data-chart="pie" data-chart-values="1523,968,561,347,241,171,103" data-chart-label="近 30 天事件类型分布扇形图"></div>
-            <ul class="legend">
-              <li><span class="legend-dot s1"></span>应用使用<span class="legend-num">1523</span></li>
-              <li><span class="legend-dot s2"></span>屏幕<span class="legend-num">968</span></li>
-              <li><span class="legend-dot s3"></span>网络<span class="legend-num">561</span></li>
-              <li><span class="legend-dot s4"></span>充电<span class="legend-num">347</span></li>
-              <li><span class="legend-dot s5"></span>音频<span class="legend-num">241</span></li>
-              <li><span class="legend-dot s6"></span>安装<span class="legend-num">171</span></li>
-              <li><span class="legend-dot s7"></span>定位<span class="legend-num">103</span></li>
-            </ul>
+        <div class="card stg od-d3 mt-3" data-od-id="s01-cum30d">
+          <div class="sec-head">
+            <div>
+              <h2 class="h3">近 30 天累计事件</h2>
+              <p class="fine">从 9 月 15 日起累计 · 单位 条 · 横向拖动可跨桶读数</p>
+            </div>
+            <div class="s01-cardact">
+              <button class="icon-btn s01-fsbtn" type="button" data-s01-fs="cum30d" aria-label="近 30 天累计事件全屏" data-od-id="s01-cum30d-fs">
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="s01-plot">
+            <div class="mt-3" data-chart="bars"
+                 data-chart-values="118,132,96,141,128,105,172,118,132,96,141,128,105,172,118,132,96,141,128,105,172,118,132,96,141,128,105,172,118,132"
+                 data-chart-labels="15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,01,02,03,04,05,06,07,08,09,10,11,12,13,14"
+                 data-chart-tick="5" data-chart-vlabels="peak"
+                 data-chart-label="近 30 天每日事件量柱，合计 3914 条" data-od-id="s01-cum30d-bar"></div>
+            <p class="s01-readout" data-od-id="s01-cum30d-readout"><b>10-14</b> · 事件 132 条 · 本档合计 3,914 条</p>
           </div>
         </div>
+
+        <div class="card stg od-d4 mt-3" data-od-id="s01-ring30d">
+          <div class="sec-head">
+            <div>
+              <h2 class="h3">近 30 天类型分布</h2>
+              <p class="fine">本档 3,914 条 · 点图例高亮，点「只看」下钻逐日</p>
+            </div>
+          </div>
+          <div class="s01-ringrow">
+            <div class="s01-ringbox" data-chart="pie" data-chart-values="1523,968,561,347,241,171,103" data-chart-label="近 30 天事件类型分布扇形图"></div>
+            <ul class="legend s01-legend" data-s01-legend="30d" data-od-id="s01-ring30d-legend">
+              <li data-cat="应用使用"><span class="legend-dot s1"></span>应用使用<span class="legend-num">1523</span></li>
+              <li data-cat="屏幕"><span class="legend-dot s2"></span>屏幕<span class="legend-num">968</span></li>
+              <li data-cat="网络"><span class="legend-dot s3"></span>网络<span class="legend-num">561</span></li>
+              <li data-cat="充电"><span class="legend-dot s4"></span>充电<span class="legend-num">347</span></li>
+              <li data-cat="音频"><span class="legend-dot s5"></span>音频<span class="legend-num">241</span></li>
+              <li data-cat="安装"><span class="legend-dot s6"></span>安装<span class="legend-num">171</span></li>
+              <li data-cat="定位"><span class="legend-dot s7"></span>定位<span class="legend-num">103</span></li>
+            </ul>
+          </div>
+          <p class="s01-readout" data-od-id="s01-ring30d-readout"><b>应用使用</b> · 1,523 条 · 占 39%</p>
+        </div>
+
+      <div class="pad mt-3 stg od-d5 s01-finblk" data-unit="30">
+        <div class="card glass">
+          <div class="row-between"><h2 class="h2">记账图表</h2><span class="meta">近 30 天 · 记账 tab 口径</span></div>
+          <div class="grid-2 mt-3">
+            <div class="s01-ringbox"><div data-chart="pie" data-chart-values="1286,642,1864,928,1320,486" data-chart-label="近 30 天分类支出"></div></div>
+            <div class="s01-kcol">
+              <div class="s01-krow"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥28,600</span></div>
+              <div class="s01-krow"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥7,340</span></div>
+              <div class="s01-krow"><span class="kpi-label">结余</span><span class="s04-amt num">¥21,260</span></div>
+              <div class="kpi-spark mt-2" data-chart="spark" data-chart-values="138,92,180,76,214,88,146,102,58,268,274,86,74,168,52,96,88,268,120,180,96,132,208,74,88,152,132,104,96,268" data-chart-label="近 30 天每日支出走势"></div>
+            </div>
+          </div>
+          <ul class="legend mt-3">
+            <li><span class="legend-dot s1"></span>餐饮<span class="legend-num">¥1,286</span></li>
+            <li><span class="legend-dot s2"></span>交通<span class="legend-num">¥642</span></li>
+            <li><span class="legend-dot s3"></span>购物<span class="legend-num">¥1,864</span></li>
+            <li><span class="legend-dot s4"></span>娱乐<span class="legend-num">¥928</span></li>
+            <li><span class="legend-dot s5"></span>居住<span class="legend-num">¥1,320</span></li>
+            <li><span class="legend-dot s6"></span>医疗<span class="legend-num">¥486</span></li>
+          </ul>
+          <button class="btn btn-ghost btn-block mt-3" type="button" data-goto="s04">去记账 · 查看全部交易</button>
+        </div>
+      </div>
       </div>
 
     </div>
   </div>
+  <!-- 图表全屏：页面内浮窗最大化（遮罩 + 居中大面板 + 右上关闭），不是浏览器原生 Fullscreen。 -->
+  <div class="scrim" id="s01-fullscreen" hidden data-od-id="s01-fullscreen">
+    <div class="dialog s01-fs-dialog" role="dialog" aria-modal="true" aria-labelledby="s01-fs-title">
+      <div class="s01-fs-head">
+        <div>
+          <p class="h3" id="s01-fs-title">图表全屏</p>
+          <p class="meta" id="s01-fs-sub">整屏看趋势 · 读数随手指所在桶切换</p>
+        </div>
+        <button class="icon-btn s01-fsbtn" type="button" data-s01-fs-close aria-label="关闭全屏" data-od-id="s01-fullscreen-close"><svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
+      </div>
+      <div class="s01-fs-plot" id="s01-fs-plot"></div>
+      <p class="s01-readout" id="s01-fs-readout"></p>
+    </div>
+  </div>
+
   <script>
   /* s01 键盘可达：时间范围分段为真实 button（role=radio + aria-checked）；
-     隐藏 radio 仅作纯 CSS 状态钩子（:checked ~ 面板切换逻辑完全不变）。 */
+     隐藏 radio 仅作纯 CSS 状态钩子（:checked ~ 面板切换逻辑完全不变）。
+     ── 档位内交互（与 s07 统计页同一套口径）──
+     ① 点柱 / 点线 / 横向拖动：读数切到手指所在桶，离开后 1.6s 回落到档内稳态读数；
+     ② 图例点选：高亮该类型、其余 42% 透明度；再点取消；
+     ③ 分类下钻：点图例 → 主图卡出「只看 X」chip，主图换成该类型趋势；点 ✕ 清除；
+     ④ 全屏：卡头按钮 → #s01-fullscreen 从该档主图克隆并放大；Esc 或右上关闭。
+     切档不改选择（筛选 chip 跟着档位走），因为档位与类型是两个正交维度。 */
   (function () {
     var sec = document.currentScript ? document.currentScript.closest('.screen') : null;
     if (!sec) return;
@@ -3986,12 +4318,179 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
       sync();
     });
     sync();
+
+    /* ── 档位 → 键：data-panel 相同的三档共用一套交互代码 ── */
+    var UI = [['1', '24h'], ['7', '7d'], ['30', '30d']];
+    var READ_HOLD = 1600;
+    function qs(s, r) { return (r || sec).querySelector(s); }
+    function qsa(s, r) { return Array.prototype.slice.call((r || sec).querySelectorAll(s)); }
+    function byAnchor(id, r) { return (r || sec).querySelector('[data-od-id="' + id + '"]'); }
+    function panelKey() {
+      for (var i = 0; i < UI.length; i++) {
+        var r = document.getElementById('s01-r' + UI[i][0]);
+        if (r && r.checked) return UI[i][1];
+      }
+      return '24h';
+    }
+    /* 按锚点找元素统一走 byAnchor：脚本里拼选择器前缀会被锚点门禁当成新锚点 */
+    var PANE_OF = { '24h': 's01-pane-today', '7d': 's01-pane-7d', '30d': 's01-pane-30d' };
+    function plotHost(key) {
+      var pane = byAnchor(PANE_OF[key] || 's01-pane-today');
+      return pane ? qs('.s01-plot', pane) : null;
+    }
+    function readoutOf(host) { return host ? qs('.s01-readout', host) : null; }
+
+    /* 读数回落：稳态读数原样存下，1.6s 后恢复（与 App.toast 同一个消失时长） */
+    var readTimers = {};
+    function flash(host, html) {
+      var el = readoutOf(host); if (!el) return;
+      if (!el.getAttribute('data-steady')) el.setAttribute('data-steady', el.innerHTML);
+      el.innerHTML = html;
+      var k = host.getAttribute('data-od-id') || 'p';
+      window.clearTimeout(readTimers[k]);
+      readTimers[k] = window.setTimeout(function () { el.innerHTML = el.getAttribute('data-steady'); }, READ_HOLD);
+    }
+    /* 桶读数：柱/面积共用 chart 的 X 轴几何（与 App.chart.bars/area 同一套 padL/padR） */
+    function bucketAt(svg, clientX, n) {
+      var box = svg.getBoundingClientRect();
+      var padL = 30, padR = 12;
+      var frac = (clientX - box.left - padL * (box.width / 340)) / (box.width - (padL + padR) * (box.width / 340));
+      var i = Math.round(frac * (n - 1));
+      return Math.max(0, Math.min(n - 1, i));
+    }
+    function readBucket(svg, host, idx) {
+      var labels = (svg.getAttribute('data-chart-labels') || '').split(',');
+      var vals = (svg.getAttribute('data-chart-values') || '').split(',');
+      if (!vals.length || idx == null) return;
+      var lb = labels[idx] || (idx + 1) + '';
+      flash(host, '<b>' + lb + '</b> · 读数 ' + (vals[idx] || 0));
+    }
+    /* 拖动：pointerdown 起长按拖，横移连续换桶 */
+    function bindDrag(host) {
+      if (!host || host.getAttribute('data-s01-drag') === '1') return;
+      host.setAttribute('data-s01-drag', '1');
+      var svg = null, n = 0, down = false;
+      function pick(ev) {
+        if (!svg) return;
+        readBucket(svg, host, bucketAt(svg, ev.clientX, n));
+      }
+      host.addEventListener('pointerdown', function (ev) {
+        svg = host.querySelector('svg.chart');
+        if (!svg) return;
+        n = (svg.getAttribute('data-chart-values') || '').split(',').length;
+        down = true;
+        pick(ev);
+      });
+      host.addEventListener('pointermove', function (ev) { if (down) pick(ev); });
+      host.addEventListener('pointerup', function () { down = false; });
+      host.addEventListener('pointercancel', function () { down = false; });
+      host.addEventListener('pointerleave', function () { down = false; });
+    }
+
+    /* ── ② 图例点选高亮 / ③ 分类下钻 ── */
+    function setFilter(key, name) {
+      var bar = qs('[data-s01-filterbar="' + key + '"]');
+      var fplot = qs('[data-s01-fplot="' + key + '"]');
+      var host = plotHost(key);
+      if (!bar || !fplot || !host) return false;
+      var on = !!name;
+      bar.classList.toggle('is-on', on);
+      fplot.hidden = !on;
+      host.hidden = on;
+      if (on) {
+        var chip = qs('.s01-filterchip', bar);
+        if (chip && chip.firstChild && chip.firstChild.nodeType === 3) chip.firstChild.textContent = '只看 ' + name;
+        bindDrag(fplot);
+      }
+      return true;
+    }
+    function catOf(node) {
+      var li = node.closest ? node.closest('li[data-cat]') : null;
+      return li ? li.getAttribute('data-cat') : '';
+    }
+    function onClick(e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var fsBtn = t.closest('[data-s01-fs]');
+      if (fsBtn) { openFull(fsBtn.getAttribute('data-s01-fs')); return; }
+      if (t.closest('[data-s01-fs-close]')) { closeFull(); return; }
+      var clear = t.closest('[data-s01-filter-clear]');
+      if (clear) { setFilter(clear.getAttribute('data-s01-filter-clear') || panelKey(), ''); return; }
+      var hit = t.closest('.s01-legend li[data-cat]');
+      if (!hit) return;
+      var list = hit.parentNode;
+      var on = hit.classList.contains('is-on');
+      qsa('li', list).forEach(function (li) {
+        li.classList.toggle('is-on', !on && li === hit);
+        li.classList.toggle('is-dim', !on && li !== hit);
+      });
+      var key = list.getAttribute('data-s01-legend') || panelKey();
+      var name = catOf(hit);
+      /* 已高亮的同一项再点 = 取消高亮并清除下钻；其余点选 = 高亮 + 下钻该类型 */
+      setFilter(key, on ? '' : name);
+      if (window.App && App.haptic) App.haptic('light');
+    }
+
+    /* ── ④ 全屏：从该档主图克隆，柱图按全屏高度重绘 ── */
+    var FS_CARD = { '24h': 's01-chart24h', '7d': 's01-chart7d', cum7d: 's01-cum7d', '30d': 's01-chart30d', cum30d: 's01-cum30d', ring: 's01-ring' };
+    function openFull(which) {
+      var card = FS_CARD[which] ? byAnchor(FS_CARD[which]) : null;
+      var dlg = qs('#s01-fullscreen'), plot = qs('#s01-fs-plot'), read = qs('#s01-fs-readout'), title = qs('#s01-fs-title');
+      if (!card || !dlg || !plot || !read || !title) return;
+      var h2 = qs('h2', card);
+      title.textContent = h2 ? h2.textContent : '图表全屏';
+      plot.innerHTML = '';
+      var fplot = qs('.s01-fplot', card);
+      var host = (fplot && !fplot.hidden) ? fplot : qs('.s01-plot', card);
+      var node = host ? host.querySelector('[data-chart]') : null;
+      if (node && window.App && App.chart) {
+        var kind = node.getAttribute('data-chart');
+        plot.innerHTML = App.chart.render(kind === 'area' ? 'area' : (kind === 'pie' ? 'pie' : 'bars'), {
+          values: node.getAttribute('data-chart-values') || '',
+          labels: (node.getAttribute('data-chart-labels') || '').split(','),
+          tick: node.getAttribute('data-chart-tick') || '',
+          vlabels: 'peak',
+          h: kind === 'bars' ? 260 : 220,
+          size: 260,
+          label: node.getAttribute('data-chart-label') || ''
+        });
+      } else if (card.getAttribute('data-od-id') === 's01-ring' || /ring/.test(card.getAttribute('data-od-id') || '')) {
+        var row = qs('.s01-ringrow', card);
+        if (row) plot.appendChild(row.cloneNode(true));
+        if (window.App && App.chart) App.chart.hydrate(plot);
+      }
+      var rd = (host ? qs('.s01-readout', host) : null) || qs('.s01-readout', card);
+      read.innerHTML = rd ? rd.innerHTML : '';
+      if (window.App) App.open('#s01-fullscreen');
+      if (window.App && App.haptic) App.haptic('medium');
+    }
+    function closeFull() {
+      if (window.App) App.close('#s01-fullscreen');
+      if (window.App && App.haptic) App.haptic('light');
+    }
+
+    /* 拖动读数只挂在每档主图的绘图区上 */
+    ['24h', '7d', '30d'].forEach(function (k) {
+      var pane = byAnchor(PANE_OF[k]);
+      if (!pane) return;
+      var host = qs('.s01-plot', pane);
+      if (host) bindDrag(host);
+    });
+    sec.addEventListener('click', onClick, false);
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      var el = document.getElementById('s01-fullscreen');
+      if (el && !el.hidden) closeFull();
+    }, false);
   })();
   </script>
 
 </section>
 
 <section class="screen" data-screen="s02" data-title="实时事件流" id="s02" data-od-id="screen-s02">
+  <input class="od-ctl" type="radio" name="s02-range" id="s02-r1" checked />
+  <input class="od-ctl" type="radio" name="s02-range" id="s02-r7" />
+  <input class="od-ctl" type="radio" name="s02-range" id="s02-r30" />
   <input class="od-ctl" type="radio" name="s02-filter" id="s02-f-all" checked />
   <input class="od-ctl" type="radio" name="s02-filter" id="s02-f-screen" />
   <input class="od-ctl" type="radio" name="s02-filter" id="s02-f-app" />
@@ -4043,7 +4542,11 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
     <div class="s02-main" data-state-hide="loading empty error">
       <header class="screen-head" data-od-id="s02-head">
         <div>
-          <p class="meta">今日已记录 128 条 · 最近更新 09:41</p>
+          <p class="meta">
+            <span class="s02-u" data-unit="1">今日已记录 128 条 · 最近更新 09:41</span>
+            <span class="s02-u" data-unit="7">近 7 天已记录 892 条 · 最近更新 10-14 21:08</span>
+            <span class="s02-u" data-unit="30">近 30 天已记录 3,914 条 · 最近更新 10-14 21:08</span>
+          </p>
           <h1 class="h1 mt-2">实时事件流</h1>
         </div>
         <button class="icon-btn" type="button" aria-label="按时间倒序排列" onclick="App.toast('已按时间倒序排列')" data-od-id="s02-sort">
@@ -4051,40 +4554,113 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
         </button>
       </header>
 
-      <div class="s02-chips" role="radiogroup" aria-label="事件类型筛选" data-od-id="s02-chips">
-        <button class="chip" type="button" role="radio" aria-checked="true" data-ctl="s02-f-all">全部 <span class="num">128</span></button>
-        <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s02-f-screen">屏幕 <span class="num">31</span></button>
-        <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s02-f-app">应用 <span class="num">52</span></button>
-        <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s02-f-charging">充电 <span class="num">11</span></button>
-        <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s02-f-wifi">网络 <span class="num">18</span></button>
-        <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s02-f-audio">音频 <span class="num">8</span></button>
+      <div class="pad" data-od-id="s02-range">
+        <div class="segmented s02-range" role="radiogroup" aria-label="时间范围">
+          <button type="button" role="radio" aria-checked="true" data-ctl="s02-r1">今日</button>
+          <button type="button" role="radio" aria-checked="false" data-ctl="s02-r7">近 7 天</button>
+          <button type="button" role="radio" aria-checked="false" data-ctl="s02-r30">近 30 天</button>
+        </div>
       </div>
 
+      <div class="s02-chips" role="radiogroup" aria-label="事件类型筛选" data-od-id="s02-chips">
+        <button class="chip" type="button" role="radio" aria-checked="true" data-ctl="s02-f-all">全部 <span class="num s02-u" data-unit="1">128</span><span class="num s02-u" data-unit="7">892</span><span class="num s02-u" data-unit="30">3,914</span></button>
+        <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s02-f-screen">屏幕 <span class="num s02-u" data-unit="1">31</span><span class="num s02-u" data-unit="7">218</span><span class="num s02-u" data-unit="30">968</span></button>
+        <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s02-f-app">应用 <span class="num s02-u" data-unit="1">52</span><span class="num s02-u" data-unit="7">356</span><span class="num s02-u" data-unit="30">1,523</span></button>
+        <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s02-f-charging">充电 <span class="num s02-u" data-unit="1">11</span><span class="num s02-u" data-unit="7">76</span><span class="num s02-u" data-unit="30">347</span></button>
+        <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s02-f-wifi">网络 <span class="num s02-u" data-unit="1">18</span><span class="num s02-u" data-unit="7">132</span><span class="num s02-u" data-unit="30">561</span></button>
+        <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s02-f-audio">音频 <span class="num s02-u" data-unit="1">8</span><span class="num s02-u" data-unit="7">54</span><span class="num s02-u" data-unit="30">241</span></button>
+      </div>
+
+      <!-- ── 活跃强度：今日 = 逐时热力，7 / 30 天 = 逐日热力 ── -->
       <div class="pad" data-od-id="s02-heatwrap">
-        <div class="row-between"><span class="meta">今日活跃强度</span><span class="meta">峰值 09:00 · 54 分钟</span></div>
-        <div class="mt-2" data-chart="heat"
-             data-chart-values="0,0,0,0,0,0,6,18,34,54,33,22,38,27,15,20,31,25,14,10,7,11,5,2"
-             data-chart-label="今日逐时活跃强度热力条"></div>
+        <div class="s02-u" data-unit="1">
+          <div class="row-between"><span class="meta">今日活跃强度</span><span class="meta">峰值 09:00 · 54 分钟</span></div>
+          <div class="mt-2" data-chart="heat"
+               data-chart-values="0,0,0,0,0,0,6,18,34,54,33,22,38,27,15,20,31,25,14,10,7,11,5,2"
+               data-chart-label="今日逐时活跃强度热力条"></div>
+        </div>
+        <div class="s02-u" data-unit="7">
+          <div class="row-between"><span class="meta">近 7 天活跃强度</span><span class="meta">峰值 14 日 · 398 分钟</span></div>
+          <div class="mt-2" data-chart="heat"
+               data-chart-values="118,132,96,141,128,105,172"
+               data-chart-label="近 7 天逐日活跃强度热力条"></div>
+          <div class="row-between mt-2"><span class="meta">08</span><span class="meta">10</span><span class="meta">12</span><span class="meta">14</span></div>
+        </div>
+        <div class="s02-u" data-unit="30">
+          <div class="row-between"><span class="meta">近 30 天活跃强度</span><span class="meta">峰值 10-14 · 172 条</span></div>
+          <div class="mt-2" data-chart="heat"
+               data-chart-values="118,132,96,141,128,105,172,118,132,96,141,128,105,172,118,132,96,141,128,105,172,118,132,96,141,128,105,172,118,132"
+               data-chart-label="近 30 天逐日活跃强度热力条"></div>
+          <div class="row-between mt-2"><span class="meta">09-15</span><span class="meta">09-25</span><span class="meta">10-05</span><span class="meta">10-14</span></div>
+        </div>
         <p class="meta s02-tip mt-2" data-od-id="s02-filter-tip">已按类型筛选</p>
       </div>
 
+      <!-- ── 事件构成：跟随档位（7 / 30 天档用环 + 图例，点图例高亮） ── -->
       <div class="pad mt-3" data-od-id="s02-compose">
-        <div class="card stg od-d2">
-          <div class="sec-head">
-            <h2 class="h3">今日事件构成</h2>
-            <span class="meta">128 条 · 6 类</span>
+        <div class="s02-u" data-unit="1">
+          <div class="card stg od-d2">
+            <div class="sec-head">
+              <h2 class="h3">今日事件构成</h2>
+              <span class="meta">128 条 · 6 类</span>
+            </div>
+            <div class="barrows mt-2">
+              <div class="bar-row"><span class="bar-k">应用</span><span class="bar-t"><i style="--p:41%;--k:var(--chart-2)"></i></span><span class="bar-v"><b>52</b> 条</span></div>
+              <div class="bar-row"><span class="bar-k">屏幕</span><span class="bar-t"><i style="--p:24%;--k:var(--chart-1)"></i></span><span class="bar-v"><b>31</b> 条</span></div>
+              <div class="bar-row"><span class="bar-k">网络</span><span class="bar-t"><i style="--p:14%;--k:var(--chart-4)"></i></span><span class="bar-v"><b>18</b> 条</span></div>
+              <div class="bar-row"><span class="bar-k">充电</span><span class="bar-t"><i style="--p:9%;--k:var(--chart-3)"></i></span><span class="bar-v"><b>11</b> 条</span></div>
+              <div class="bar-row"><span class="bar-k">音频</span><span class="bar-t"><i style="--p:6%;--k:var(--chart-6)"></i></span><span class="bar-v"><b>8</b> 条</span></div>
+              <div class="bar-row"><span class="bar-k">其他</span><span class="bar-t"><i style="--p:6%;--k:var(--chart-8)"></i></span><span class="bar-v"><b>8</b> 条</span></div>
+            </div>
           </div>
-          <div class="barrows mt-2">
-            <div class="bar-row"><span class="bar-k">应用</span><span class="bar-t"><i style="--p:41%;--k:var(--chart-2)"></i></span><span class="bar-v"><b>52</b> 条</span></div>
-            <div class="bar-row"><span class="bar-k">屏幕</span><span class="bar-t"><i style="--p:24%;--k:var(--chart-1)"></i></span><span class="bar-v"><b>31</b> 条</span></div>
-            <div class="bar-row"><span class="bar-k">网络</span><span class="bar-t"><i style="--p:14%;--k:var(--chart-4)"></i></span><span class="bar-v"><b>18</b> 条</span></div>
-            <div class="bar-row"><span class="bar-k">充电</span><span class="bar-t"><i style="--p:9%;--k:var(--chart-3)"></i></span><span class="bar-v"><b>11</b> 条</span></div>
-            <div class="bar-row"><span class="bar-k">音频</span><span class="bar-t"><i style="--p:6%;--k:var(--chart-6)"></i></span><span class="bar-v"><b>8</b> 条</span></div>
-            <div class="bar-row"><span class="bar-k">其他</span><span class="bar-t"><i style="--p:6%;--k:var(--chart-8)"></i></span><span class="bar-v"><b>8</b> 条</span></div>
+        </div>
+        <div class="s02-u" data-unit="7">
+          <div class="card stg od-d2">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">近 7 天事件构成</h2>
+                <p class="fine">本档 892 条 · 点图例高亮该类型</p>
+              </div>
+            </div>
+            <div class="s02-ringrow">
+              <div class="s02-ringbox" data-chart="pie" data-chart-values="356,218,132,76,54,36,20" data-chart-label="近 7 天事件类型构成"></div>
+              <ul class="legend s02-legend" data-od-id="s02-legend7d">
+                <li data-cat="应用使用"><span class="legend-dot s1"></span>应用<span class="legend-num">356</span></li>
+                <li data-cat="屏幕"><span class="legend-dot s2"></span>屏幕<span class="legend-num">218</span></li>
+                <li data-cat="网络"><span class="legend-dot s3"></span>网络<span class="legend-num">132</span></li>
+                <li data-cat="充电"><span class="legend-dot s4"></span>充电<span class="legend-num">76</span></li>
+                <li data-cat="音频"><span class="legend-dot s5"></span>音频<span class="legend-num">54</span></li>
+                <li data-cat="安装"><span class="legend-dot s6"></span>安装<span class="legend-num">36</span></li>
+                <li data-cat="定位"><span class="legend-dot s7"></span>定位<span class="legend-num">20</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="s02-u" data-unit="30">
+          <div class="card stg od-d2">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">近 30 天事件构成</h2>
+                <p class="fine">本档 3,914 条 · 点图例高亮该类型</p>
+              </div>
+            </div>
+            <div class="s02-ringrow">
+              <div class="s02-ringbox" data-chart="pie" data-chart-values="1523,968,561,347,241,171,103" data-chart-label="近 30 天事件类型构成"></div>
+              <ul class="legend s02-legend" data-od-id="s02-legend30d">
+                <li data-cat="应用使用"><span class="legend-dot s1"></span>应用<span class="legend-num">1523</span></li>
+                <li data-cat="屏幕"><span class="legend-dot s2"></span>屏幕<span class="legend-num">968</span></li>
+                <li data-cat="网络"><span class="legend-dot s3"></span>网络<span class="legend-num">561</span></li>
+                <li data-cat="充电"><span class="legend-dot s4"></span>充电<span class="legend-num">347</span></li>
+                <li data-cat="音频"><span class="legend-dot s5"></span>音频<span class="legend-num">241</span></li>
+                <li data-cat="安装"><span class="legend-dot s6"></span>安装<span class="legend-num">171</span></li>
+                <li data-cat="定位"><span class="legend-dot s7"></span>定位<span class="legend-num">103</span></li>
+              </ul>
+            </div>
           </div>
         </div>
       </div>
 
+      <div class="s02-pane" data-panel="1" data-od-id="s02-pane-today">
       <div class="pad stack mt-3" data-od-id="s02-timeline">
       <div class="od-grp stg od-d1" data-has="APP_USAGE PAGE SCREEN WIFI AUDIO" data-od-id="s02-g09">
         <div class="grp-head"><span class="grp-time num">09:00</span><span class="badge grp-cnt" data-od-min-fs>5 条事件</span></div>
@@ -4200,6 +4776,155 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
       </div>
         </div>
       </div>
+      </div>
+
+      <!-- ── 近 7 天：逐日事件量 + 按日分组的列表（组头就是日期，不再按小时） ── -->
+      <div class="s02-pane" data-panel="7" data-od-id="s02-pane-7d">
+        <div class="pad" data-od-id="s02-chart7d">
+          <div class="card stg od-d1">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">近 7 天每日事件量</h2>
+                <p class="fine">10 月 8 日 – 10 月 14 日 · 单位 条 · 横向拖动可跨桶读数</p>
+              </div>
+              <div class="s02-cardact">
+                <button class="icon-btn s02-fsbtn" type="button" data-s02-fs="7d" aria-label="近 7 天每日事件量全屏" data-od-id="s02-chart7d-fs">
+                  <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="s02-plot" data-s02-plot="7d">
+              <div class="mt-3" data-chart="bars"
+                   data-chart-values="118,132,96,141,128,105,172"
+                   data-chart-labels="08,09,10,11,12,13,14" data-chart-vlabels="peak"
+                   data-chart-label="近 7 天每日事件量柱，合计 892 条"></div>
+              <p class="s02-readout"><b>14 日</b> · 事件 172 条 · 峰值日</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pad stack mt-3" data-od-id="s02-timeline7d">
+          <div class="sec-head"><h2 class="h3">按日查看</h2><span class="meta">近 7 天 · 倒序</span></div>
+          <div class="od-grp stg od-d1" data-has="APP_USAGE PAGE SCREEN WIFI AUDIO" data-od-id="s02-d14">
+            <div class="s02-day"><span class="s02-day-t num">10 月 14 日 · 周二</span><span class="s02-day-s num">172 条</span></div>
+            <button class="list-row s02-ev" type="button" data-ctl-open="s02-x1" data-type="APP_USAGE">
+              <span class="s02-t num">21:08</span>
+              <span class="app-icon" style="--app:var(--app-wechat-ink)" aria-hidden>微</span>
+              <span class="row-body"><span class="row-title">微信 · 前台 18 分钟</span><span class="row-sub">前台使用 · 无障碍服务</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9 5.5 15.5 12 9 18.5"/></svg>
+            </button>
+            <button class="list-row s02-ev" type="button" data-ctl-open="s02-x2" data-type="SCREEN">
+              <span class="s02-t num">20:41</span>
+              <span class="row-icon s2" aria-hidden><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 5.5h4"/></svg></span>
+              <span class="row-body"><span class="row-title">屏幕熄灭 · 锁屏</span><span class="row-sub">屏幕事件 · 广播接收</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9 5.5 15.5 12 9 18.5"/></svg>
+            </button>
+            <button class="list-row s02-ev" type="button" data-ctl-open="s02-x3" data-type="WIFI">
+              <span class="s02-t num">19:02</span>
+              <span class="row-icon s3" aria-hidden><svg viewBox="0 0 24 24"><path d="M2.5 9.5a15 15 0 0 1 19 0"/><path d="M6 13a10 10 0 0 1 12 0"/><path d="M9.5 16.5a5 5 0 0 1 5 0"/><circle cx="12" cy="19.8" r="1"/></svg></span>
+              <span class="row-body"><span class="row-title">Wi-Fi 连接 · Home-5G</span><span class="row-sub">网络事件 · 广播接收</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9 5.5 15.5 12 9 18.5"/></svg>
+            </button>
+          </div>
+          <div class="od-grp stg od-d2" data-has="CHARGING APP_USAGE AUDIO" data-od-id="s02-d13">
+            <div class="s02-day"><span class="s02-day-t num">10 月 13 日 · 周一</span><span class="s02-day-s num">105 条</span></div>
+            <button class="list-row s02-ev" type="button" data-ctl-open="s02-x4" data-type="AUDIO">
+              <span class="s02-t num">18:20</span>
+              <span class="app-icon" style="--app:var(--app-netease-music-ink)" aria-hidden>乐</span>
+              <span class="row-body"><span class="row-title">网易云音乐 · 开始播放「岛屿」</span><span class="row-sub">音频事件 · 音频焦点</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9 5.5 15.5 12 9 18.5"/></svg>
+            </button>
+            <button class="list-row s02-ev" type="button" data-ctl-open="s02-x5" data-type="CHARGING">
+              <span class="s02-t num">14:05</span>
+              <span class="row-icon s4" aria-hidden><svg viewBox="0 0 24 24"><path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12z"/></svg></span>
+              <span class="row-body"><span class="row-title">充电中 · 电量 42%</span><span class="row-sub">充电事件 · 广播接收</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9 5.5 15.5 12 9 18.5"/></svg>
+            </button>
+          </div>
+          <div class="od-grp stg od-d3" data-has="PAGE APP_USAGE" data-od-id="s02-d12">
+            <div class="s02-day"><span class="s02-day-t num">10 月 12 日 · 周日</span><span class="s02-day-s num">128 条</span></div>
+            <button class="list-row s02-ev" type="button" data-ctl-open="s02-x14" data-type="PAGE">
+              <span class="s02-t num">10:32</span>
+              <span class="app-icon" style="--app:var(--app-wechat-ink)" aria-hidden>微</span>
+              <span class="row-body"><span class="row-title">微信 › 朋友圈</span><span class="row-sub">页面轨迹 · 无障碍服务</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9 5.5 15.5 12 9 18.5"/></svg>
+            </button>
+            <button class="list-row s02-ev" type="button" data-ctl-open="s02-x7" data-type="APP_USAGE">
+              <span class="s02-t num">09:14</span>
+              <span class="app-icon" style="--app:var(--app-xhs-ink)" aria-hidden>小</span>
+              <span class="row-body"><span class="row-title">小红书 · 前台 22 分钟</span><span class="row-sub">前台使用 · 无障碍服务</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9 5.5 15.5 12 9 18.5"/></svg>
+            </button>
+          </div>
+          <button class="btn btn-ghost btn-block" type="button" onclick="App.toast('已加载更早的 4 天')" data-od-id="s02-loadmore7d">
+            <span>查看 10 月 8 日 – 10 月 11 日（共 686 条）</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ── 近 30 天：逐日事件量 + 按日分组的列表（5 天抽一样例） ── -->
+      <div class="s02-pane" data-panel="30" data-od-id="s02-pane-30d">
+        <div class="pad" data-od-id="s02-chart30d">
+          <div class="card stg od-d1">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">近 30 天每日事件量</h2>
+                <p class="fine">9 月 15 日 – 10 月 14 日 · 单位 条 · 横向拖动可跨桶读数</p>
+              </div>
+              <div class="s02-cardact">
+                <button class="icon-btn s02-fsbtn" type="button" data-s02-fs="30d" aria-label="近 30 天每日事件量全屏" data-od-id="s02-chart30d-fs">
+                  <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="s02-plot" data-s02-plot="30d">
+              <div class="mt-3" data-chart="bars"
+                   data-chart-values="118,132,96,141,128,105,172,118,132,96,141,128,105,172,118,132,96,141,128,105,172,118,132,96,141,128,105,172,118,132"
+                   data-chart-labels="15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,01,02,03,04,05,06,07,08,09,10,11,12,13,14"
+                   data-chart-tick="5" data-chart-vlabels="peak"
+                   data-chart-label="近 30 天每日事件量柱，合计 3914 条"></div>
+              <p class="s02-readout"><b>10-14</b> · 事件 132 条 · 本档合计 3,914 条</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pad stack mt-3" data-od-id="s02-timeline30d">
+          <div class="sec-head"><h2 class="h3">按日查看</h2><span class="meta">近 30 天 · 倒序</span></div>
+          <div class="od-grp stg od-d1" data-has="APP_USAGE NOTIFICATION CHARGING" data-od-id="s02-d30-14">
+            <div class="s02-day"><span class="s02-day-t num">10 月 14 日 · 周二</span><span class="s02-day-s num">132 条</span></div>
+            <button class="list-row s02-ev" type="button" data-ctl-open="s02-x1" data-type="APP_USAGE">
+              <span class="s02-t num">21:08</span>
+              <span class="app-icon" style="--app:var(--app-wechat-ink)" aria-hidden>微</span>
+              <span class="row-body"><span class="row-title">微信 · 前台 18 分钟</span><span class="row-sub">前台使用 · 无障碍服务</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9 5.5 15.5 12 9 18.5"/></svg>
+            </button>
+            <button class="list-row s02-ev" type="button" data-ctl-open="s02-x15" data-type="NOTIFICATION">
+              <span class="s02-t num">11:26</span>
+              <span class="row-icon" aria-hidden><svg viewBox="0 0 24 24"><path d="M6.5 9.5a5.5 5.5 0 1 1 11 0c0 4 1.5 5.5 1.5 5.5H5s1.5-1.5 1.5-5.5z"/><path d="M10 18.5a2 2 0 0 0 4 0"/></svg></span>
+              <span class="row-body"><span class="row-title">通知摘要 · 即时通讯</span><span class="row-sub">通知事件 · 正文不记录</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9 5.5 15.5 12 9 18.5"/></svg>
+            </button>
+          </div>
+          <div class="od-grp stg od-d2" data-has="SCREEN LOCATION" data-od-id="s02-d30-08">
+            <div class="s02-day"><span class="s02-day-t num">10 月 8 日 · 周三</span><span class="s02-day-s num">96 条</span></div>
+            <button class="list-row s02-ev" type="button" data-ctl-open="s02-x9" data-type="SCREEN">
+              <span class="s02-t num">07:46</span>
+              <span class="row-icon s2" aria-hidden><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 5.5h4"/></svg></span>
+              <span class="row-body"><span class="row-title">屏幕点亮 · 闹钟关闭</span><span class="row-sub">屏幕事件 · 广播接收</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9 5.5 15.5 12 9 18.5"/></svg>
+            </button>
+            <button class="list-row s02-ev" type="button" data-ctl-open="s02-x10" data-type="LOCATION">
+              <span class="s02-t num">07:31</span>
+              <span class="row-icon s7" aria-hidden><svg viewBox="0 0 24 24"><path d="M12 21.5s7-6.4 7-11.5a7 7 0 1 0-14 0c0 5.1 7 11.5 7 11.5z"/><circle cx="12" cy="10" r="2.6"/></svg></span>
+              <span class="row-body"><span class="row-title">定位请求 · 墨迹天气 前台</span><span class="row-sub">定位事件 · 位置服务</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9 5.5 15.5 12 9 18.5"/></svg>
+            </button>
+          </div>
+          <button class="btn btn-ghost btn-block" type="button" onclick="App.toast('已加载更早的 28 天')" data-od-id="s02-loadmore30d">
+            <span>查看 9 月 15 日 – 10 月 7 日（共 3,686 条）</span>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -4286,11 +5011,128 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
     });
     sync();
   })();
+
+  /* ── 档位内附加交互（档位切换本身是纯 CSS :checked，不写脚本）──
+     ① 图例点选：点构成环下的图例项 = 选中同类型 chip（沿用既有类型筛选，不另造第二套筛选状态）；
+     ② 主图拖动：7 天 / 30 天档的每日事件量柱图，读数切到手指所在桶；
+     ③ 全屏：卡头按钮 → #s02-fullscreen 克隆并放大该档主图；Esc 或右上关闭。 */
+  (function () {
+    var sec = document.currentScript ? document.currentScript.closest('.screen') : null;
+    if (!sec) return;
+    function qs(s, r) { return (r || sec).querySelector(s); }
+    function qsa(s, r) { return Array.prototype.slice.call((r || sec).querySelectorAll(s)); }
+    function byAnchor(id, r) { return (r || sec).querySelector('[data-od-id="' + id + '"]'); }
+    var CHIP = { 应用使用: 's02-f-app', 屏幕: 's02-f-screen', 充电: 's02-f-charging', 网络: 's02-f-wifi', 音频: 's02-f-audio' };
+    function selectChip(id) {
+      var input = document.getElementById(id);
+      if (!input) return;
+      input.checked = true;
+      qsa('[data-ctl]').forEach(function (b) {
+        if (b.getAttribute('role') === 'radio') b.setAttribute('aria-checked', b.getAttribute('data-ctl') === id ? 'true' : 'false');
+      });
+    }
+    function readBucket(svg, host, idx) {
+      var labels = (svg.getAttribute('data-chart-labels') || '').split(',');
+      var vals = (svg.getAttribute('data-chart-values') || '').split(',');
+      var el = qs('.s02-readout', host);
+      if (!el || !vals.length) return;
+      if (!el.getAttribute('data-steady')) el.setAttribute('data-steady', el.innerHTML);
+      el.innerHTML = '<b>' + (labels[idx] || idx + 1) + '</b> · 事件 ' + (vals[idx] || 0) + ' 条';
+      window.clearTimeout(el.__t);
+      el.__t = window.setTimeout(function () { el.innerHTML = el.getAttribute('data-steady'); }, 1600);
+    }
+    function bindDrag(host) {
+      if (!host || host.getAttribute('data-s02-drag') === '1') return;
+      host.setAttribute('data-s02-drag', '1');
+      var svg = null, n = 0, down = false;
+      function pick(ev) {
+        if (!svg) return;
+        var box = svg.getBoundingClientRect();
+        var frac = (ev.clientX - box.left - 30 * (box.width / 340)) / (box.width - 42 * (box.width / 340));
+        readBucket(svg, host, Math.max(0, Math.min(n - 1, Math.round(frac * (n - 1)))));
+      }
+      host.addEventListener('pointerdown', function (ev) {
+        svg = host.querySelector('svg.chart');
+        if (!svg) return;
+        n = (svg.getAttribute('data-chart-values') || '').split(',').length;
+        down = true; pick(ev);
+      });
+      host.addEventListener('pointermove', function (ev) { if (down) pick(ev); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { host.addEventListener(t, function () { down = false; }); });
+    }
+    var FS_SRC = { '7d': 's02-chart7d', '30d': 's02-chart30d' };
+    function openFull(which) {
+      var card = FS_SRC[which] ? byAnchor(FS_SRC[which]) : null;
+      var dlg = qs('#s02-fullscreen'), plot = qs('#s02-fs-plot'), read = qs('#s02-fs-readout'), title = qs('#s02-fs-title');
+      if (!card || !dlg || !plot || !read || !title) return;
+      var h2 = qs('h2', card);
+      title.textContent = h2 ? h2.textContent : '图表全屏';
+      plot.innerHTML = '';
+      var node = qs('[data-chart]', card);
+      if (node && window.App && App.chart) {
+        plot.innerHTML = App.chart.render('bars', {
+          values: node.getAttribute('data-chart-values') || '',
+          labels: (node.getAttribute('data-chart-labels') || '').split(','),
+          tick: node.getAttribute('data-chart-tick') || '',
+          vlabels: 'peak', h: 260,
+          label: node.getAttribute('data-chart-label') || ''
+        });
+      }
+      var rd = qs('.s02-readout', card);
+      read.innerHTML = rd ? rd.innerHTML : '';
+      if (window.App) App.open('#s02-fullscreen');
+      if (window.App && App.haptic) App.haptic('medium');
+    }
+    sec.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var fsBtn = t.closest('[data-s02-fs]');
+      if (fsBtn) { openFull(fsBtn.getAttribute('data-s02-fs')); return; }
+      if (t.closest('[data-s02-fs-close]')) { if (window.App) App.close('#s02-fullscreen'); return; }
+      var li = t.closest('.s02-legend li[data-cat]');
+      if (!li) return;
+      var on = li.classList.contains('is-on');
+      qsa('li', li.parentNode).forEach(function (x) {
+        x.classList.toggle('is-on', !on && x === li);
+        x.classList.toggle('is-dim', !on && x !== li);
+      });
+      var chip = CHIP[li.getAttribute('data-cat')];
+      if (chip) selectChip(on ? 's02-f-all' : chip);
+      if (window.App && App.haptic) App.haptic('light');
+    }, false);
+    ['7d', '30d'].forEach(function (k) {
+      var host = qs('[data-s02-plot="' + k + '"]');
+      if (host) bindDrag(host);
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      var el = document.getElementById('s02-fullscreen');
+      if (el && !el.hidden && window.App) App.close('#s02-fullscreen');
+    }, false);
+  })();
   </script>
+
+  <!-- 主图全屏：页面内浮窗最大化（遮罩 + 居中大面板 + 右上关闭），不是浏览器原生 Fullscreen -->
+  <div class="scrim" id="s02-fullscreen" hidden data-od-id="s02-fullscreen">
+    <div class="dialog s02-fs-dialog" role="dialog" aria-modal="true" aria-labelledby="s02-fs-title">
+      <div class="s02-fs-head">
+        <div>
+          <p class="h3" id="s02-fs-title">图表全屏</p>
+          <p class="meta" id="s02-fs-sub">整屏看趋势 · 读数随手指所在桶切换</p>
+        </div>
+        <button class="icon-btn s02-fsbtn" type="button" data-s02-fs-close aria-label="关闭全屏" data-od-id="s02-fullscreen-close"><svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
+      </div>
+      <div class="s02-fs-plot" id="s02-fs-plot"></div>
+      <p class="s02-readout" id="s02-fs-readout"></p>
+    </div>
+  </div>
 
 </section>
 
 <section class="screen" data-screen="s03" data-title="广告跳过记录" id="s03" data-od-id="screen-s03">
+  <input class="od-ctl" type="radio" name="s03-range" id="s03-r1" checked />
+  <input class="od-ctl" type="radio" name="s03-range" id="s03-r7" />
+  <input class="od-ctl" type="radio" name="s03-range" id="s03-r30" />
   <input class="od-ctl" type="radio" name="s03-method" id="s03-m-all" checked />
   <input class="od-ctl" type="radio" name="s03-method" id="s03-m-rule" />
   <input class="od-ctl" type="radio" name="s03-method" id="s03-m-coord" />
@@ -4339,7 +5181,11 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
     <div class="s03-main" data-state-hide="loading empty error">
       <header class="screen-head" data-od-id="s03-head">
         <div>
-          <p class="meta">今日 10 次 · 最近 17:34:04</p>
+          <p class="meta">
+            <span class="s03-u" data-unit="1">今日 10 次 · 最近 17:34:04</span>
+            <span class="s03-u" data-unit="7">近 7 天 34 次 · 最近 17:34:04</span>
+            <span class="s03-u" data-unit="30">近 30 天 96 次 · 最近 17:34:04</span>
+          </p>
           <h1 class="h1 mt-2">广告跳过记录</h1>
         </div>
         <button class="icon-btn" type="button" aria-label="刷新记录" onclick="App.toast('已刷新跳过记录')" data-od-id="s03-refresh">
@@ -4347,14 +5193,26 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
         </button>
       </header>
 
-      <div class="pad" data-od-id="s03-stat">
+      <div class="pad" data-od-id="s03-range">
+        <div class="segmented s03-range" role="radiogroup" aria-label="时间范围">
+          <button type="button" role="radio" aria-checked="true" data-ctl="s03-r1">今日</button>
+          <button type="button" role="radio" aria-checked="false" data-ctl="s03-r7">近 7 天</button>
+          <button type="button" role="radio" aria-checked="false" data-ctl="s03-r30">近 30 天</button>
+        </div>
+      </div>
+
+      <div class="pad mt-3" data-od-id="s03-stat">
         <div class="card s03-sum stg od-d1"
-             onanimationstart="if(event.target===this&&event.animationName==='od-rise'){document.getElementById('s03-total').textContent='0'}"
-             onanimationend="if(event.target===this&&event.animationName==='od-rise'){App.count('#s03-total',34,{dur:700})}">
+             onanimationstart="if(event.target===this&&event.animationName==='od-rise'){document.querySelectorAll('#s03-stat .s03-total').forEach(function(n){n.textContent='0'})}"
+             onanimationend="if(event.target===this&&event.animationName==='od-rise'){document.querySelectorAll('#s03-stat .s03-total').forEach(function(n){App.count(n,Number(n.getAttribute('data-total')),{dur:700})})}">
           <div class="s03-sum-row">
-            <button class="s03-sum-main" type="button" aria-label="近 7 天累计跳过 34 次，点击重播数字滚动"
-                    onclick="document.getElementById('s03-total').textContent='0';App.count('#s03-total',34,{dur:700})">
-              <span class="meta">近 7 天</span><span class="num" id="s03-total">34</span><span class="unit">次</span>
+            <button class="s03-sum-main" type="button" aria-label="本档累计跳过次数，点击重播数字滚动"
+                    onclick="var lit=[].slice.call(document.querySelectorAll('#s03-stat .s03-total')).filter(function(x){return x.offsetParent!==null})[0];if(!lit)return;lit.textContent='0';App.count(lit,Number(lit.getAttribute('data-total')),{dur:700})">
+              <span class="meta s03-u" data-unit="1">今日</span><span class="meta s03-u" data-unit="7">近 7 天</span><span class="meta s03-u" data-unit="30">近 30 天</span>
+              <span class="num s03-u s03-total" data-unit="1" data-total="10">10</span>
+              <span class="num s03-u s03-total" data-unit="7" data-total="34">34</span>
+              <span class="num s03-u s03-total" data-unit="30" data-total="96">96</span>
+              <span class="unit">次</span>
             </button>
             <button class="s03-sum-link" type="button" data-goto="s10" data-od-id="s03-rules">
               <span>跳过规则</span>
@@ -4364,32 +5222,95 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
         </div>
       </div>
 
+      <!-- ── 命中方式：本档口径（分母 = 当前档总数），与页头 / 摘要条同源 ── -->
       <div class="pad mt-3" data-od-id="s03-breakdown">
         <div class="card stg od-d2">
           <div class="sec-head">
             <h2 class="h3">命中方式</h2>
-            <span class="meta">近 7 天 · 10 次</span>
+            <span class="meta">
+              <span class="s03-u" data-unit="1">今日 · 10 次</span>
+              <span class="s03-u" data-unit="7">近 7 天 · 34 次</span>
+              <span class="s03-u" data-unit="30">近 30 天 · 96 次</span>
+            </span>
           </div>
-          <div class="barrows mt-2">
-            <div class="bar-row"><span class="bar-k">规则匹配</span><span class="bar-t"><i style="--p:70%;--k:var(--chart-2)"></i></span><span class="bar-v"><b>7</b> 次</span></div>
-            <div class="bar-row"><span class="bar-k">坐标兜底</span><span class="bar-t"><i style="--p:20%;--k:var(--chart-1)"></i></span><span class="bar-v"><b>2</b> 次</span></div>
-            <div class="bar-row"><span class="bar-k">无障碍</span><span class="bar-t"><i style="--p:10%;--k:var(--chart-3)"></i></span><span class="bar-v"><b>1</b> 次</span></div>
+          <div class="s03-hitblk" data-unit="1">
+            <div class="barrows mt-2">
+              <div class="bar-row"><span class="bar-k">规则匹配</span><span class="bar-t"><i style="--p:70%;--k:var(--chart-2)"></i></span><span class="bar-v"><b>7</b> 次</span></div>
+              <div class="bar-row"><span class="bar-k">坐标兜底</span><span class="bar-t"><i style="--p:20%;--k:var(--chart-1)"></i></span><span class="bar-v"><b>2</b> 次</span></div>
+              <div class="bar-row"><span class="bar-k">无障碍</span><span class="bar-t"><i style="--p:10%;--k:var(--chart-3)"></i></span><span class="bar-v"><b>1</b> 次</span></div>
+            </div>
+            <div class="row-between mt-3">
+              <span class="meta">跳过耗时</span>
+              <span class="meta">中位 128 ms · 最慢 512 ms</span>
+            </div>
+            <div class="mt-2" data-chart="bars"
+                 data-chart-values="4,3,2,1"
+                 data-chart-labels="&lt;100,100-200,200-400,&gt;400"
+                 data-chart-label="今日跳过耗时分布直方图（次）"></div>
           </div>
-          <div class="row-between mt-3">
-            <span class="meta">跳过耗时</span>
-            <span class="meta">中位 128 ms · 最慢 512 ms</span>
+          <div class="s03-hitblk" data-unit="7">
+            <div class="barrows mt-2">
+              <div class="bar-row"><span class="bar-k">规则匹配</span><span class="bar-t"><i style="--p:71%;--k:var(--chart-2)"></i></span><span class="bar-v"><b>24</b> 次</span></div>
+              <div class="bar-row"><span class="bar-k">坐标兜底</span><span class="bar-t"><i style="--p:21%;--k:var(--chart-1)"></i></span><span class="bar-v"><b>7</b> 次</span></div>
+              <div class="bar-row"><span class="bar-k">无障碍</span><span class="bar-t"><i style="--p:9%;--k:var(--chart-3)"></i></span><span class="bar-v"><b>3</b> 次</span></div>
+            </div>
+            <div class="row-between mt-3">
+              <span class="meta">跳过耗时</span>
+              <span class="meta">中位 128 ms · 最慢 512 ms</span>
+            </div>
+            <div class="mt-2" data-chart="bars"
+                 data-chart-values="17,9,5,3"
+                 data-chart-labels="&lt;100,100-200,200-400,&gt;400"
+                 data-chart-label="近 7 天跳过耗时分布直方图（次）"></div>
           </div>
-          <div class="mt-2" data-chart="bars"
-               data-chart-values="4,3,2,1"
-               data-chart-labels="&lt;100,100-200,200-400,&gt;400"
-               data-chart-label="跳过耗时分布直方图"></div>
+          <div class="s03-hitblk" data-unit="30">
+            <div class="barrows mt-2">
+              <div class="bar-row"><span class="bar-k">规则匹配</span><span class="bar-t"><i style="--p:70%;--k:var(--chart-2)"></i></span><span class="bar-v"><b>67</b> 次</span></div>
+              <div class="bar-row"><span class="bar-k">坐标兜底</span><span class="bar-t"><i style="--p:20%;--k:var(--chart-1)"></i></span><span class="bar-v"><b>19</b> 次</span></div>
+              <div class="bar-row"><span class="bar-k">无障碍</span><span class="bar-t"><i style="--p:10%;--k:var(--chart-3)"></i></span><span class="bar-v"><b>10</b> 次</span></div>
+            </div>
+            <div class="row-between mt-3">
+              <span class="meta">跳过耗时</span>
+              <span class="meta">中位 131 ms · 最慢 638 ms</span>
+            </div>
+            <div class="mt-2" data-chart="bars"
+                 data-chart-values="48,26,15,7"
+                 data-chart-labels="&lt;100,100-200,200-400,&gt;400"
+                 data-chart-label="近 30 天跳过耗时分布直方图（次）"></div>
+          </div>
         </div>
       </div>
+
+      <!-- ── 今日：逐时跳过柱 + 10 条记录（按时间倒序，不分组） ── -->
+      <div class="s03-pane" data-panel="1" data-od-id="s03-pane-today">
+        <div class="pad mt-3" data-od-id="s03-chart24h">
+          <div class="card stg od-d3">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">今日逐时跳过</h2>
+                <p class="fine">0–23 时 · 单位 次 · 横向拖动可跨桶读数</p>
+              </div>
+              <div class="s03-cardact">
+                <button class="icon-btn s03-fsbtn" type="button" data-s03-fs="24h" aria-label="今日逐时跳过全屏" data-od-id="s03-chart24h-fs">
+                  <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="s03-plot" data-s03-plot="24h">
+              <div class="mt-3" data-chart="bars"
+                   data-chart-values="0,0,0,0,0,0,0,0,0,0,1,0,1,0,1,0,0,1,0,0,1,0,1,1"
+                   data-chart-labels="00,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,21,22,23"
+                   data-chart-tick="6" data-chart-vlabels="peak"
+                   data-chart-label="今日 0 到 23 时逐时跳过次数柱，合计 10 次"></div>
+              <p class="s03-readout"><b>17 时</b> · 跳过 2 次 · 本日合计 10 次</p>
+            </div>
+          </div>
+        </div>
 
       <div class="pad stack mt-3" data-od-id="s03-records">
         <div class="sec-head">
           <h2 class="h3">跳过记录</h2>
-          <span class="meta">最近 10 次 · 倒序</span>
+          <span class="meta">今日 10 次 · 倒序</span>
         </div>
 
         <div class="s03-chips" role="radiogroup" aria-label="按跳过方式筛选" data-od-id="s03-chips">
@@ -4484,20 +5405,185 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
           </div>
         </div>
       </div>
+      </div>
 
-      <div class="pad mt-3" data-od-id="s03-bars">
-        <div class="card stg od-d4">
-          <div class="sec-head">
-            <h2 class="h3">近 7 天跳过趋势</h2>
-            <span class="meta">10 月 27 日 – 11 月 2 日</span>
+      <!-- ── 近 7 天：逐日趋势 + 方式构成环 + 30 条记录（按日分组） ── -->
+      <div class="s03-pane" data-panel="7" data-od-id="s03-pane-7d">
+        <div class="pad mt-3" data-od-id="s03-bars">
+          <div class="card stg od-d3">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">近 7 天跳过趋势</h2>
+                <p class="fine">10 月 27 日 – 11 月 2 日 · 单位 次 · 横向拖动可跨桶读数</p>
+              </div>
+              <div class="s03-cardact">
+                <button class="icon-btn s03-fsbtn" type="button" data-s03-fs="7d" aria-label="近 7 天跳过趋势全屏" data-od-id="s03-bars-fs">
+                  <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="s03-plot" data-s03-plot="7d">
+              <div class="mt-3" data-chart="bars"
+                   data-chart-values="4,4,1,4,7,3,10"
+                   data-chart-labels="27,28,29,30,31,01,02" data-chart-vlabels="peak"
+                   data-chart-label="近 7 天每日跳过广告次数柱，合计 34 次"></div>
+              <p class="s03-readout"><b>11-02</b> · 跳过 10 次 · 峰值日</p>
+            </div>
+            <!-- 回顾性补充数据：已确认 / 均耗 / 节省。任一缺失即整项不输出（原型只演示全有值的一次）。 -->
+            <p class="meta mt-2" id="s03-extra">已确认 30 次 · 均耗 128 ms · 共省 6m48s</p>
           </div>
-          <div data-chart="bars"
-               data-chart-values="4,4,1,4,7,3,10"
-               data-chart-labels="27,28,29,30,31,01,02"
-               data-chart-label="近 7 天每日跳过广告次数柱状图"></div>
-          <p class="meta mt-2">峰值 11 月 2 日 · 10 次</p>
-          <!-- 回顾性补充数据：已确认 / 均耗 / 节省。任一缺失即整项不输出（原型只演示全有值的一次）。 -->
-          <p class="meta mt-2" id="s03-extra">已确认 30 次 · 均耗 128 ms · 共省 6m48s</p>
+        </div>
+
+        <div class="pad mt-3" data-od-id="s03-method7d">
+          <div class="card stg od-d4">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">近 7 天方式构成</h2>
+                <p class="fine">本档 34 次 · 点图例高亮该方式</p>
+              </div>
+            </div>
+            <div class="s03-ringrow">
+              <div class="s03-ringbox" data-chart="pie" data-chart-values="7,24,3" data-chart-label="近 7 天命中方式构成（坐标兜底 / 规则匹配 / 无障碍，与图例同色）"></div>
+              <ul class="legend s03-legend" data-od-id="s03-legend7d">
+                <li data-cat="规则匹配"><span class="legend-dot s2"></span>规则匹配<span class="legend-num">24</span></li>
+                <li data-cat="坐标兜底"><span class="legend-dot s1"></span>坐标兜底<span class="legend-num">7</span></li>
+                <li data-cat="无障碍"><span class="legend-dot s3"></span>无障碍<span class="legend-num">3</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="pad stack mt-3" data-od-id="s03-records7d">
+          <div class="sec-head"><h2 class="h3">跳过记录</h2><span class="meta">近 7 天 · 倒序</span></div>
+          <div class="s03-chips" role="radiogroup" aria-label="按跳过方式筛选" data-od-id="s03-chips7d">
+            <button class="chip" type="button" role="radio" aria-checked="true" data-ctl="s03-m-all">全部 <span class="num">34</span></button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s03-m-rule">规则 <span class="num">24</span></button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s03-m-coord">坐标兜底 <span class="num">7</span></button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s03-m-a11y">无障碍 <span class="num">3</span></button>
+          </div>
+          <div class="card stg od-d5">
+            <div class="s03-day"><span class="s03-day-t num">11 月 2 日 · 周日</span><span class="s03-day-s num">10 次</span></div>
+            <div class="tl" role="list">
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x1" data-method="rule">
+                <span class="tl-time num">17:34:04</span>
+                <span class="app-icon" style="--app:var(--app-wechat-ink)">微</span>
+                <span class="tl-body"><span class="tl-title">微信</span><span class="tl-sub">规则匹配 · 128 ms</span></span>
+              </button>
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x2" data-method="rule">
+                <span class="tl-time num">17:33:51</span>
+                <span class="app-icon" style="--app:var(--app-bili-ink)">哔</span>
+                <span class="tl-body"><span class="tl-title">哔哩哔哩</span><span class="tl-sub">规则匹配 · 96 ms</span></span>
+              </button>
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x3" data-method="coord">
+                <span class="tl-time num">17:12:37</span>
+                <span class="app-icon" style="--app:var(--app-weibo-ink)">微</span>
+                <span class="tl-body"><span class="tl-title">微博</span><span class="tl-sub">坐标点击兜底 · 342 ms</span></span>
+              </button>
+            </div>
+          </div>
+          <div class="card stg od-d6">
+            <div class="s03-day"><span class="s03-day-t num">11 月 1 日 · 周六</span><span class="s03-day-s num">3 次</span></div>
+            <div class="tl" role="list">
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x6" data-method="a11y">
+                <span class="tl-time num">14:05:19</span>
+                <span class="app-icon" style="--app:var(--app-zhihu-ink)">知</span>
+                <span class="tl-body"><span class="tl-title">知乎</span><span class="tl-sub">无障碍事件兜底 · 512 ms</span></span>
+              </button>
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x8" data-method="coord">
+                <span class="tl-time num">12:58:33</span>
+                <span class="app-icon" style="--app:var(--app-taobao-ink)">淘</span>
+                <span class="tl-body"><span class="tl-title">淘宝</span><span class="tl-sub">坐标点击兜底 · 388 ms</span></span>
+              </button>
+            </div>
+          </div>
+          <button class="btn btn-ghost btn-block" type="button" onclick="App.toast('已加载更早的 5 天')" data-od-id="s03-loadmore7d"><span>查看 10 月 27 日 – 10 月 31 日（共 21 次）</span></button>
+        </div>
+      </div>
+
+      <!-- ── 近 30 天：逐日趋势 + 方式构成环 + 按日分组的记录 ── -->
+      <div class="s03-pane" data-panel="30" data-od-id="s03-pane-30d">
+        <div class="pad mt-3" data-od-id="s03-bars30d">
+          <div class="card stg od-d3">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">近 30 天跳过趋势</h2>
+                <p class="fine">9 月 15 日 – 10 月 14 日 · 单位 次 · 横向拖动可跨桶读数</p>
+              </div>
+              <div class="s03-cardact">
+                <button class="icon-btn s03-fsbtn" type="button" data-s03-fs="30d" aria-label="近 30 天跳过趋势全屏" data-od-id="s03-bars30d-fs">
+                  <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="s03-plot" data-s03-plot="30d">
+              <div class="mt-3" data-chart="bars"
+                   data-chart-values="3,4,4,3,5,2,4,3,4,5,3,4,3,5,2,4,3,4,5,3,4,3,5,2,4,3,4,5,3,4"
+                   data-chart-labels="15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,01,02,03,04,05,06,07,08,09,10,11,12,13,14"
+                   data-chart-tick="5" data-chart-vlabels="peak"
+                   data-chart-label="近 30 天每日跳过广告次数柱，合计 96 次"></div>
+              <p class="s03-readout"><b>10-14</b> · 跳过 4 次 · 本档合计 96 次</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pad mt-3" data-od-id="s03-method30d">
+          <div class="card stg od-d4">
+            <div class="sec-head">
+              <div>
+                <h2 class="h3">近 30 天方式构成</h2>
+                <p class="fine">本档 96 次 · 点图例高亮该方式</p>
+              </div>
+            </div>
+            <div class="s03-ringrow">
+              <div class="s03-ringbox" data-chart="pie" data-chart-values="19,67,10" data-chart-label="近 30 天命中方式构成（坐标兜底 / 规则匹配 / 无障碍，与图例同色）"></div>
+              <ul class="legend s03-legend" data-od-id="s03-legend30d">
+                <li data-cat="规则匹配"><span class="legend-dot s2"></span>规则匹配<span class="legend-num">67</span></li>
+                <li data-cat="坐标兜底"><span class="legend-dot s1"></span>坐标兜底<span class="legend-num">19</span></li>
+                <li data-cat="无障碍"><span class="legend-dot s3"></span>无障碍<span class="legend-num">10</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="pad stack mt-3" data-od-id="s03-records30d">
+          <div class="sec-head"><h2 class="h3">跳过记录</h2><span class="meta">近 30 天 · 倒序</span></div>
+          <div class="s03-chips" role="radiogroup" aria-label="按跳过方式筛选" data-od-id="s03-chips30d">
+            <button class="chip" type="button" role="radio" aria-checked="true" data-ctl="s03-m-all">全部 <span class="num">96</span></button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s03-m-rule">规则 <span class="num">67</span></button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s03-m-coord">坐标兜底 <span class="num">19</span></button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-ctl="s03-m-a11y">无障碍 <span class="num">10</span></button>
+          </div>
+          <div class="card stg od-d5">
+            <div class="s03-day"><span class="s03-day-t num">10 月 14 日 · 周二</span><span class="s03-day-s num">4 次</span></div>
+            <div class="tl" role="list">
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x4" data-method="rule">
+                <span class="tl-time num">16:48:02</span>
+                <span class="app-icon" style="--app:var(--app-amap-ink)">高</span>
+                <span class="tl-body"><span class="tl-title">高德地图</span><span class="tl-sub">规则匹配 · 87 ms</span></span>
+              </button>
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x5" data-method="rule">
+                <span class="tl-time num">15:20:44</span>
+                <span class="app-icon" style="--app:var(--app-xhs-ink)">小</span>
+                <span class="tl-body"><span class="tl-title">小红书</span><span class="tl-sub">规则匹配 · 104 ms</span></span>
+              </button>
+            </div>
+          </div>
+          <div class="card stg od-d6">
+            <div class="s03-day"><span class="s03-day-t num">10 月 8 日 · 周三</span><span class="s03-day-s num">4 次</span></div>
+            <div class="tl" role="list">
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x7" data-method="rule">
+                <span class="tl-time num">13:41:08</span>
+                <span class="app-icon" style="--app:var(--app-netease-music-ink)">网</span>
+                <span class="tl-body"><span class="tl-title">网易云音乐</span><span class="tl-sub">规则匹配 · 76 ms</span></span>
+              </button>
+              <button class="tl-item has-icon" type="button" data-ctl-open="s03-x9" data-method="rule">
+                <span class="tl-time num">11:30:26</span>
+                <span class="app-icon" style="--app:var(--app-wechat-ink)">微</span>
+                <span class="tl-body"><span class="tl-title">微信</span><span class="tl-sub">规则匹配 · 92 ms</span></span>
+              </button>
+            </div>
+          </div>
+          <button class="btn btn-ghost btn-block" type="button" onclick="App.toast('已加载更早的 28 天')" data-od-id="s03-loadmore30d"><span>查看 9 月 15 日 – 10 月 7 日（共 88 次）</span></button>
         </div>
       </div>
     </div>
@@ -4576,7 +5662,119 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
     });
     sync();
   })();
+
+  /* ── 档位内附加交互 ──
+     ① 图例点选：7 / 30 天档的方式构成环 → 高亮该方式并切到对应方式 chip（沿用既有筛选）；
+     ② 主图拖动：逐时 / 逐日柱图读数切到手指所在桶，1.6s 后回落；
+     ③ 全屏：卡头按钮 → #s03-fullscreen 克隆并放大该档主图；Esc 或右上关闭。 */
+  (function () {
+    var sec = document.currentScript ? document.currentScript.closest('.screen') : null;
+    if (!sec) return;
+    function qs(s, r) { return (r || sec).querySelector(s); }
+    function qsa(s, r) { return Array.prototype.slice.call((r || sec).querySelectorAll(s)); }
+    function byAnchor(id, r) { return (r || sec).querySelector('[data-od-id="' + id + '"]'); }
+    var CHIP = { 规则匹配: 's03-m-rule', 坐标兜底: 's03-m-coord', 无障碍: 's03-m-a11y' };
+    function readBucket(svg, host, idx) {
+      var labels = (svg.getAttribute('data-chart-labels') || '').split(',');
+      var vals = (svg.getAttribute('data-chart-values') || '').split(',');
+      var el = qs('.s03-readout', host);
+      if (!el || !vals.length) return;
+      if (!el.getAttribute('data-steady')) el.setAttribute('data-steady', el.innerHTML);
+      el.innerHTML = '<b>' + (labels[idx] || idx + 1) + '</b> · 跳过 ' + (vals[idx] || 0) + ' 次';
+      window.clearTimeout(el.__t);
+      el.__t = window.setTimeout(function () { el.innerHTML = el.getAttribute('data-steady'); }, 1600);
+    }
+    function bindDrag(host) {
+      if (!host || host.getAttribute('data-s03-drag') === '1') return;
+      host.setAttribute('data-s03-drag', '1');
+      var svg = null, n = 0, down = false;
+      function pick(ev) {
+        if (!svg) return;
+        var box = svg.getBoundingClientRect();
+        var frac = (ev.clientX - box.left - 30 * (box.width / 340)) / (box.width - 42 * (box.width / 340));
+        readBucket(svg, host, Math.max(0, Math.min(n - 1, Math.round(frac * (n - 1)))));
+      }
+      host.addEventListener('pointerdown', function (ev) {
+        svg = host.querySelector('svg.chart');
+        if (!svg) return;
+        n = (svg.getAttribute('data-chart-values') || '').split(',').length;
+        down = true; pick(ev);
+      });
+      host.addEventListener('pointermove', function (ev) { if (down) pick(ev); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { host.addEventListener(t, function () { down = false; }); });
+    }
+    var FS_SRC = { '24h': 's03-chart24h', '7d': 's03-bars', '30d': 's03-bars30d' };
+    function openFull(which) {
+      var card = FS_SRC[which] ? byAnchor(FS_SRC[which]) : null;
+      var dlg = qs('#s03-fullscreen'), plot = qs('#s03-fs-plot'), read = qs('#s03-fs-readout'), title = qs('#s03-fs-title');
+      if (!card || !dlg || !plot || !read || !title) return;
+      var h2 = qs('h2', card);
+      title.textContent = h2 ? h2.textContent : '图表全屏';
+      plot.innerHTML = '';
+      var node = qs('[data-chart]', card);
+      if (node && window.App && App.chart) {
+        plot.innerHTML = App.chart.render('bars', {
+          values: node.getAttribute('data-chart-values') || '',
+          labels: (node.getAttribute('data-chart-labels') || '').split(','),
+          tick: node.getAttribute('data-chart-tick') || '',
+          vlabels: 'peak', h: 260,
+          label: node.getAttribute('data-chart-label') || ''
+        });
+      }
+      var rd = qs('.s03-readout', card);
+      read.innerHTML = rd ? rd.innerHTML : '';
+      if (window.App) App.open('#s03-fullscreen');
+      if (window.App && App.haptic) App.haptic('medium');
+    }
+    sec.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var fsBtn = t.closest('[data-s03-fs]');
+      if (fsBtn) { openFull(fsBtn.getAttribute('data-s03-fs')); return; }
+      if (t.closest('[data-s03-fs-close]')) { if (window.App) App.close('#s03-fullscreen'); return; }
+      var li = t.closest('.s03-legend li[data-cat]');
+      if (!li) return;
+      var on = li.classList.contains('is-on');
+      qsa('li', li.parentNode).forEach(function (x) {
+        x.classList.toggle('is-on', !on && x === li);
+        x.classList.toggle('is-dim', !on && x !== li);
+      });
+      var chip = on ? 's03-m-all' : CHIP[li.getAttribute('data-cat')];
+      var input = chip && document.getElementById(chip);
+      if (input) {
+        input.checked = true;
+        qsa('[data-ctl]').forEach(function (b) {
+          if (b.getAttribute('role') === 'radio') b.setAttribute('aria-checked', b.getAttribute('data-ctl') === chip ? 'true' : 'false');
+        });
+      }
+      if (window.App && App.haptic) App.haptic('light');
+    }, false);
+    ['24h', '7d', '30d'].forEach(function (k) {
+      var host = qs('[data-s03-plot="' + k + '"]');
+      if (host) bindDrag(host);
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      var el = document.getElementById('s03-fullscreen');
+      if (el && !el.hidden && window.App) App.close('#s03-fullscreen');
+    }, false);
+  })();
   </script>
+
+  <!-- 主图全屏：页面内浮窗最大化（遮罩 + 居中大面板 + 右上关闭），不是浏览器原生 Fullscreen -->
+  <div class="scrim" id="s03-fullscreen" hidden data-od-id="s03-fullscreen">
+    <div class="dialog s03-fs-dialog" role="dialog" aria-modal="true" aria-labelledby="s03-fs-title">
+      <div class="s03-fs-head">
+        <div>
+          <p class="h3" id="s03-fs-title">图表全屏</p>
+          <p class="meta" id="s03-fs-sub">整屏看趋势 · 读数随手指所在桶切换</p>
+        </div>
+        <button class="icon-btn s03-fsbtn" type="button" data-s03-fs-close aria-label="关闭全屏" data-od-id="s03-fullscreen-close"><svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
+      </div>
+      <div class="s03-fs-plot" id="s03-fs-plot"></div>
+      <p class="s03-readout" id="s03-fs-readout"></p>
+    </div>
+  </div>
 
 </section>
 

@@ -119,6 +119,36 @@
 /* 顶部栏图标组：验证器入口 + 今日提醒并排（.icon-btn 自带 44px 点击区） */
 .s01-head-actions{display:flex;align-items:center;gap:var(--space-2)}
 
+/* 30 天档支出瓦片的「收入 / 结余」两串精确金额一行放不下（nowrap 会被卡边裁掉），
+   金额保持精确值并显式换行，不改成「¥2.86万」压缩形态（KPI 是等宽空间）。 */
+#s01 .kpi[data-od-id="s01-k30-spend"] .kpi-delta{white-space:normal;line-height:1.35}
+
+/* 记账卡跟随档位：今日 / 7 天 / 30 天各一套口径（与 s03 命中方式卡同一写法） */
+#s01 .s01-finblk{display:none}
+#s01-r1:checked ~ .content .s01-finblk[data-unit="1"],
+#s01-r7:checked ~ .content .s01-finblk[data-unit="7"],
+#s01-r30:checked ~ .content .s01-finblk[data-unit="30"]{display:block}
+
+/* ── 档位驱动整页：卡片动作 / 读数 / 下钻 chip（与 s07 同形态） ───── */
+#s01 .s01-cardact{display:inline-flex;align-items:center;justify-content:flex-end;gap:var(--space-2);flex:0 0 auto;min-width:0}
+#s01 .s01-fsbtn{width:32px;height:32px;min-height:32px}
+#s01 .s01-fsbtn svg{width:16px;height:16px}
+#s01 .s01-readout{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-1) var(--space-2);margin:var(--space-2) 0 0;font-size:var(--text-sm);color:var(--fg-2)}
+#s01 .s01-readout b{color:var(--fg);font-weight:600;font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+#s01 .s01-note{font-size:var(--text-sm);color:var(--fg-2);margin:var(--space-1) 0 0}
+#s01 .s01-filterbar{display:none;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-2)}
+#s01 .s01-filterbar.is-on{display:flex}
+#s01 .s01-filterchip{min-height:28px;padding:0 var(--space-2);font-size:var(--text-xs);font-weight:600;color:var(--fg);background:color-mix(in srgb,var(--fg) 7%,transparent);border-color:color-mix(in srgb,var(--fg) 24%,transparent)}
+#s01 .s01-filter-x{margin-left:var(--space-1);opacity:.55;font-weight:400}
+#s01 .legend li{cursor:pointer;border-radius:var(--radius-sm);transition:opacity var(--dur-state) var(--ease-standard),background var(--dur-state) var(--ease-standard)}
+#s01 .legend li.is-on{background:color-mix(in srgb,var(--fg) 7%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--fg) 14%,transparent)}
+#s01 .legend li.is-dim{opacity:.42}
+/* 全屏 = 页面内浮窗最大化（遮罩 + 居中大面板 + 右上关闭），复用 .scrim，不用浏览器 Fullscreen API */
+#s01 .s01-fs-dialog{width:100%;max-width:100%;max-height:100%;overflow:auto;padding:var(--space-4);background:var(--surface-warm);border-radius:var(--radius-lg);box-shadow:var(--elev-3);display:grid;grid-template-rows:auto auto auto;gap:var(--space-3)}
+#s01 .s01-fs-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2)}
+#s01 .s01-fs-plot svg{width:100%;height:auto}
+#s01 .s01-fs-plot .s01-ringrow{grid-template-columns:1fr;justify-items:center}
+
 /* 开屏未结束时先不播入场，等开屏收起再播（:has 不支持时自动退回「立即播」） */
 .device-screen:has(#odSplash:not([hidden])) #s01 *{animation:none}
 </style>
@@ -197,7 +227,7 @@
       </div>
 
       <!-- ── 今日 ─────────────────────────────────────────────── -->
-      <div class="pad mt-3 s01-panel" data-panel="1">
+      <div class="pad mt-3 s01-panel" data-panel="1" data-od-id="s01-pane-today">
         <div class="grid-2 stg od-d1" data-od-id="s01-kpi"
              onanimationstart="if(event.target===this&&event.animationName==='od-rise'){['s01-k1v','s01-k2h','s01-k2m','s01-k3v','s01-k4v'].forEach(function(i){document.getElementById(i).textContent='0'})}"
              onanimationend="if(event.target===this&&event.animationName==='od-rise'){App.count('#s01-k1v',128);App.count('#s01-k2h',6,{suffix:'h'});App.count('#s01-k2m',12,{suffix:'m'});App.count('#s01-k3v',34);App.count('#s01-k4v',268,{prefix:'¥'})}">
@@ -239,19 +269,42 @@
         </div>
 
         <div class="card stg od-d2 mt-3" data-od-id="s01-chart24h">
-          <div class="sec-head">
-            <h2 class="h3">最近 24 小时活跃</h2>
-            <span class="meta">合计 372 分钟</span>
+          <div class="sec-head" data-od-id="s01-chart24h-head">
+            <div>
+              <h2 class="h3">今日逐时活跃</h2>
+              <p class="fine">0–23 时 · 单位 分钟 · 横向拖动可跨桶读数</p>
+            </div>
+            <div class="s01-cardact">
+              <button class="icon-btn s01-fsbtn" type="button" data-s01-fs="24h" aria-label="今日逐时活跃全屏" data-od-id="s01-chart24h-fs">
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+              </button>
+            </div>
           </div>
-          <div data-chart="area"
-               data-chart-values="0,0,0,0,0,0,6,18,34,54,33,22,38,27,15,20,31,25,14,10,7,11,5,2"
-               data-chart-labels="00,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,21,22,23"
-               data-chart-label="最近 24 小时逐时活跃时长曲线"></div>
-          <div class="row-between mt-3">
+          <div class="s01-filterbar" data-s01-filterbar="24h" data-od-id="s01-chart24h-filterbar">
+            <button class="chip s01-filterchip" type="button" data-s01-filter-clear="24h" aria-label="清除「只看应用使用」筛选" data-od-id="s01-chart24h-filter-clear">只看 应用使用<span class="s01-filter-x" aria-hidden>✕</span></button>
+            <span class="fine">主图已切为「应用使用」逐时趋势 · 合计 214 分钟</span>
+          </div>
+          <div class="s01-fplot" data-s01-fplot="24h" hidden>
+            <div class="mt-3" data-chart="bars"
+                 data-chart-values="0,0,0,0,0,0,4,12,22,38,24,15,26,18,10,14,22,17,9,7,4,7,3,1"
+                 data-chart-labels="00,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,21,22,23"
+                 data-chart-tick="6" data-chart-vlabels="peak"
+                 data-chart-label="应用使用逐时趋势，合计 214 分钟"></div>
+            <p class="s01-readout">只看 <b>应用使用</b> · 合计 214 分钟 · 峰值 09 时 38 分钟</p>
+          </div>
+          <div class="s01-plot" data-od-id="s01-chart24h-area">
+            <div class="mt-3" data-chart="bars"
+                 data-chart-values="0,0,0,0,0,0,6,18,34,54,33,22,38,27,15,20,31,25,14,10,7,11,5,2"
+                 data-chart-labels="00,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,21,22,23"
+                 data-chart-tick="6" data-chart-vlabels="peak"
+                 data-chart-label="今日 0 到 23 时逐时活跃分钟柱，合计 372 分钟" data-od-id="s01-chart24h-bar"></div>
+            <p class="s01-readout" data-od-id="s01-chart24h-readout"><b>09 时</b> · 活跃 54 分钟 · 事件 12 条</p>
+          </div>
+          <div class="row-between mt-3" data-od-id="s01-chart24h-meta">
             <span class="meta">逐时活跃强度</span>
             <span class="meta">峰值 09:00 · 54 分钟</span>
           </div>
-          <div class="mt-2" data-chart="heat"
+          <div class="mt-2" data-chart="heat" data-od-id="s01-chart24h-heat"
                data-chart-values="0,0,0,0,0,0,6,18,34,54,33,22,38,27,15,20,31,25,14,10,7,11,5,2"
                data-chart-label="最近 24 小时活跃热力"></div>
         </div>
@@ -289,21 +342,29 @@
 
         <div class="card stg od-d4 mt-3" data-od-id="s01-ring">
           <div class="sec-head">
-            <h2 class="h3">事件类型分布</h2>
-            <span class="meta">共 128 条</span>
+            <div>
+              <h2 class="h3">事件类型分布</h2>
+              <p class="fine">本档 128 条 · 点图例看占比，点「只看」下钻逐时</p>
+            </div>
+            <div class="s01-cardact">
+              <button class="icon-btn s01-fsbtn" type="button" data-s01-fs="ring" aria-label="事件类型分布全屏" data-od-id="s01-ring-fs">
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+              </button>
+            </div>
           </div>
           <div class="s01-ringrow">
-            <div class="s01-ringbox" data-chart="pie" data-chart-values="52,31,18,11,8,5,3" data-chart-label="事件类型分布扇形图"></div>
-            <ul class="legend">
-              <li><span class="legend-dot s1"></span>应用使用<span class="legend-num">52</span></li>
-              <li><span class="legend-dot s2"></span>屏幕<span class="legend-num">31</span></li>
-              <li><span class="legend-dot s3"></span>网络<span class="legend-num">18</span></li>
-              <li><span class="legend-dot s4"></span>充电<span class="legend-num">11</span></li>
-              <li><span class="legend-dot s5"></span>音频<span class="legend-num">8</span></li>
-              <li><span class="legend-dot s6"></span>安装<span class="legend-num">5</span></li>
-              <li><span class="legend-dot s7"></span>定位<span class="legend-num">3</span></li>
+            <div class="s01-ringbox" data-chart="pie" data-chart-values="52,31,18,11,8,5,3" data-chart-label="今日事件类型分布扇形图"></div>
+            <ul class="legend s01-legend" data-s01-legend="24h" data-od-id="s01-ring-legend">
+              <li data-cat="应用使用"><span class="legend-dot s1"></span>应用使用<span class="legend-num">52</span></li>
+              <li data-cat="屏幕"><span class="legend-dot s2"></span>屏幕<span class="legend-num">31</span></li>
+              <li data-cat="网络"><span class="legend-dot s3"></span>网络<span class="legend-num">18</span></li>
+              <li data-cat="充电"><span class="legend-dot s4"></span>充电<span class="legend-num">11</span></li>
+              <li data-cat="音频"><span class="legend-dot s5"></span>音频<span class="legend-num">8</span></li>
+              <li data-cat="安装"><span class="legend-dot s6"></span>安装<span class="legend-num">5</span></li>
+              <li data-cat="定位"><span class="legend-dot s7"></span>定位<span class="legend-num">3</span></li>
             </ul>
           </div>
+          <p class="s01-readout" data-od-id="s01-ring-readout"><b>应用使用</b> · 52 条 · 占 41%</p>
         </div>
 
         <div class="card stg od-d5 mt-3" data-od-id="s01-recent">
@@ -343,35 +404,33 @@
             <span>记账 · 本月支出 ¥2,468 · 结余 ¥2,532</span>
           </button>
         </div>
-      </div>
-
-      <div class="pad mt-3 stg od-d6">
+      <div class="pad mt-3 stg od-d6 s01-finblk" data-unit="1" data-od-id="s01-finance">
         <div class="card glass">
-          <div class="row-between"><h2 class="h2">记账图表</h2><span class="meta">2026 年 10 月</span></div>
+          <div class="row-between"><h2 class="h2">记账图表</h2><span class="meta">今日 · 记账 tab 口径</span></div>
           <div class="grid-2 mt-3">
-            <div class="s01-ringbox"><div data-chart="pie" data-chart-values="686,214,862,328,268,110" data-chart-label="本月分类支出"></div></div>
+            <div class="s01-ringbox" data-od-id="s01-finance-pie"><div data-chart="pie" data-chart-values="86,38,86,58" data-chart-label="今日分类支出"></div></div>
             <div class="s01-kcol">
-              <div class="s01-krow"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥5,000</span></div>
-              <div class="s01-krow"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥2,468</span></div>
-              <div class="s01-krow"><span class="kpi-label">结余</span><span class="s04-amt num">¥2,532</span></div>
-              <div class="kpi-spark mt-2" data-od-id="s01-finance-spark" data-chart="spark" data-chart-values="132,86,246,38,120,96,114" data-chart-label="近 7 天支出走势"></div>
+              <div class="s01-krow"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥1,200</span></div>
+              <div class="s01-krow"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥268</span></div>
+              <div class="s01-krow"><span class="kpi-label">结余</span><span class="s04-amt num">¥932</span></div>
+              <div class="kpi-spark mt-2" data-od-id="s01-finance-spark" data-chart="spark" data-chart-values="18,52,0,86,0,58,54" data-chart-label="今日逐时支出走势"></div>
             </div>
           </div>
           <ul class="legend mt-3" data-od-id="s01-finance-legend">
-            <li><span class="legend-dot s1"></span>餐饮<span class="legend-num">¥686</span></li>
-            <li><span class="legend-dot s2"></span>交通<span class="legend-num">¥214</span></li>
-            <li><span class="legend-dot s3"></span>购物<span class="legend-num">¥862</span></li>
-            <li><span class="legend-dot s4"></span>娱乐<span class="legend-num">¥328</span></li>
-            <li><span class="legend-dot s5"></span>居住<span class="legend-num">¥268</span></li>
-            <li><span class="legend-dot s6"></span>医疗<span class="legend-num">¥110</span></li>
+            <li><span class="legend-dot s1"></span>餐饮<span class="legend-num">¥86</span></li>
+            <li><span class="legend-dot s2"></span>交通<span class="legend-num">¥38</span></li>
+            <li><span class="legend-dot s3"></span>购物<span class="legend-num">¥86</span></li>
+            <li><span class="legend-dot s4"></span>娱乐<span class="legend-num">¥58</span></li>
           </ul>
-          <button class="btn btn-ghost btn-block mt-3" type="button" data-goto="s04">去记账 · 查看全部交易</button>
+          <button class="btn btn-ghost btn-block mt-3" type="button" data-goto="s04" data-od-id="s01-finance-open">去记账 · 查看全部交易</button>
         </div>
       </div>
 
+      </div>
+
       <!-- ── 近 7 天 ──────────────────────────────────────────── -->
-      <div class="pad mt-3 s01-panel" data-panel="7">
-        <div class="grid-2 stg od-d1">
+      <div class="pad mt-3 s01-panel" data-panel="7" data-od-id="s01-pane-7d">
+        <div class="grid-2 stg od-d1" data-od-id="s01-kpi7d">
           <div class="kpi" data-od-id="s01-k7-events">
             <span class="kpi-label">事件</span>
             <span class="kpi-value"><span class="num">892</span><span class="kpi-unit">条</span></span>
@@ -380,7 +439,8 @@
           <div class="kpi" data-od-id="s01-k7-active">
             <span class="kpi-label">活跃</span>
             <span class="kpi-value"><span class="num">42h</span><span class="num">05m</span></span>
-            <span class="kpi-delta">日均 6h01m</span>
+            <span class="kpi-delta">峰值 14 日 · 6h38m</span>
+            <span class="kpi-spark" data-chart="spark" data-chart-values="5.6,6.1,5.2,6.4,5.9,5.5,6.6" data-chart-label="近 7 天每日活跃小时"></span>
           </div>
           <div class="kpi" data-od-id="s01-k7-skip">
             <span class="kpi-label">跳过广告</span>
@@ -396,13 +456,77 @@
 
         <div class="card stg od-d2 mt-3" data-od-id="s01-chart7d">
           <div class="sec-head">
-            <h2 class="h3">近 7 天每日事件量</h2>
-            <span class="meta">10 月 8 日 – 10 月 14 日</span>
+            <div>
+              <h2 class="h3">近 7 天每日事件量</h2>
+              <p class="fine">10 月 8 日 – 10 月 14 日 · 单位 条 · 横向拖动可跨桶读数</p>
+            </div>
+            <div class="s01-cardact">
+              <button class="icon-btn s01-fsbtn" type="button" data-s01-fs="7d" aria-label="近 7 天每日事件量全屏" data-od-id="s01-chart7d-fs">
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+              </button>
+            </div>
           </div>
-          <div data-chart="bars"
-               data-chart-values="118,132,96,141,128,105,172"
-               data-chart-labels="08,09,10,11,12,13,14"
-               data-chart-label="近 7 天每日事件量柱状图"></div>
+          <div class="s01-filterbar" data-s01-filterbar="7d" data-od-id="s01-chart7d-filterbar">
+            <button class="chip s01-filterchip" type="button" data-s01-filter-clear="7d" aria-label="清除「只看应用使用」筛选" data-od-id="s01-chart7d-filter-clear">只看 应用使用<span class="s01-filter-x" aria-hidden>✕</span></button>
+            <span class="fine">主图已切为「应用使用」逐日趋势 · 合计 356 条</span>
+          </div>
+          <div class="s01-fplot" data-s01-fplot="7d" hidden>
+            <div class="mt-3" data-chart="bars"
+                 data-chart-values="48,52,38,56,51,44,67"
+                 data-chart-labels="08,09,10,11,12,13,14" data-chart-vlabels="peak"
+                 data-chart-label="应用使用逐日趋势，合计 356 条"></div>
+            <p class="s01-readout">只看 <b>应用使用</b> · 合计 356 条 · 峰值 14 日 67 条</p>
+          </div>
+          <div class="s01-plot">
+            <div class="mt-3" data-chart="bars"
+                 data-chart-values="118,132,96,141,128,105,172"
+                 data-chart-labels="08,09,10,11,12,13,14" data-chart-vlabels="peak"
+                 data-chart-label="近 7 天每日事件量柱，合计 892 条" data-od-id="s01-chart7d-bar"></div>
+            <p class="s01-readout" data-od-id="s01-chart7d-readout"><b>14 日</b> · 事件 172 条 · 峰值日</p>
+          </div>
+        </div>
+
+        <div class="card stg od-d3 mt-3" data-od-id="s01-cum7d">
+          <div class="sec-head">
+            <div>
+              <h2 class="h3">近 7 天累计事件</h2>
+              <p class="fine">从 8 日起累计 · 单位 条 · 横向拖动可跨桶读数</p>
+            </div>
+            <div class="s01-cardact">
+              <button class="icon-btn s01-fsbtn" type="button" data-s01-fs="cum7d" aria-label="近 7 天累计事件全屏" data-od-id="s01-cum7d-fs">
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="s01-plot">
+            <div class="mt-3" data-chart="area"
+                 data-chart-values="118,250,346,487,615,720,892"
+                 data-chart-labels="08,09,10,11,12,13,14"
+                 data-chart-label="近 7 天累计事件曲线，合计 892 条" data-od-id="s01-cum7d-line"></div>
+            <p class="s01-readout" data-od-id="s01-cum7d-readout"><b>14 日</b> · 累计 892 条 · 本档合计 892 条</p>
+          </div>
+        </div>
+
+        <div class="card stg od-d4 mt-3" data-od-id="s01-ring7d">
+          <div class="sec-head">
+            <div>
+              <h2 class="h3">近 7 天类型分布</h2>
+              <p class="fine">本档 892 条 · 点图例高亮，点「只看」下钻逐日</p>
+            </div>
+          </div>
+          <div class="s01-ringrow">
+            <div class="s01-ringbox" data-chart="pie" data-chart-values="356,218,132,76,54,36,20" data-chart-label="近 7 天事件类型分布扇形图"></div>
+            <ul class="legend s01-legend" data-s01-legend="7d" data-od-id="s01-ring7d-legend">
+              <li data-cat="应用使用"><span class="legend-dot s1"></span>应用使用<span class="legend-num">356</span></li>
+              <li data-cat="屏幕"><span class="legend-dot s2"></span>屏幕<span class="legend-num">218</span></li>
+              <li data-cat="网络"><span class="legend-dot s3"></span>网络<span class="legend-num">132</span></li>
+              <li data-cat="充电"><span class="legend-dot s4"></span>充电<span class="legend-num">76</span></li>
+              <li data-cat="音频"><span class="legend-dot s5"></span>音频<span class="legend-num">54</span></li>
+              <li data-cat="安装"><span class="legend-dot s6"></span>安装<span class="legend-num">36</span></li>
+              <li data-cat="定位"><span class="legend-dot s7"></span>定位<span class="legend-num">20</span></li>
+            </ul>
+          </div>
+          <p class="s01-readout" data-od-id="s01-ring7d-readout"><b>应用使用</b> · 356 条 · 占 40%</p>
         </div>
 
         <div class="card stg od-d3 mt-3" data-od-id="s01-top7d">
@@ -423,11 +547,35 @@
             <span class="row-tail num">41 次</span>
           </div>
         </div>
+
+      <div class="pad mt-3 stg od-d5 s01-finblk" data-unit="7">
+        <div class="card glass">
+          <div class="row-between"><h2 class="h2">记账图表</h2><span class="meta">近 7 天 · 记账 tab 口径</span></div>
+          <div class="grid-2 mt-3">
+            <div class="s01-ringbox"><div data-chart="pie" data-chart-values="246,132,214,158,86,42" data-chart-label="近 7 天分类支出"></div></div>
+            <div class="s01-kcol">
+              <div class="s01-krow"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥6,420</span></div>
+              <div class="s01-krow"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥1,846</span></div>
+              <div class="s01-krow"><span class="kpi-label">结余</span><span class="s04-amt num">¥4,574</span></div>
+              <div class="kpi-spark mt-2" data-chart="spark" data-chart-values="132,86,246,38,120,96,114" data-chart-label="近 7 天每日支出走势"></div>
+            </div>
+          </div>
+          <ul class="legend mt-3">
+            <li><span class="legend-dot s1"></span>餐饮<span class="legend-num">¥246</span></li>
+            <li><span class="legend-dot s2"></span>交通<span class="legend-num">¥132</span></li>
+            <li><span class="legend-dot s3"></span>购物<span class="legend-num">¥214</span></li>
+            <li><span class="legend-dot s4"></span>娱乐<span class="legend-num">¥158</span></li>
+            <li><span class="legend-dot s5"></span>居住<span class="legend-num">¥86</span></li>
+            <li><span class="legend-dot s6"></span>医疗<span class="legend-num">¥42</span></li>
+          </ul>
+          <button class="btn btn-ghost btn-block mt-3" type="button" data-goto="s04">去记账 · 查看全部交易</button>
+        </div>
+      </div>
       </div>
 
       <!-- ── 近 30 天 ─────────────────────────────────────────── -->
-      <div class="pad mt-3 s01-panel" data-panel="30">
-        <div class="grid-2 stg od-d1">
+      <div class="pad mt-3 s01-panel" data-panel="30" data-od-id="s01-pane-30d">
+        <div class="grid-2 stg od-d1" data-od-id="s01-kpi30d">
           <div class="kpi" data-od-id="s01-k30-events">
             <span class="kpi-label">事件</span>
             <span class="kpi-value"><span class="num">3,914</span><span class="kpi-unit">条</span></span>
@@ -436,7 +584,8 @@
           <div class="kpi" data-od-id="s01-k30-active">
             <span class="kpi-label">活跃</span>
             <span class="kpi-value"><span class="num">186h</span></span>
-            <span class="kpi-delta">日均 6h12m</span>
+            <span class="kpi-delta">峰值 10-14 · 6h12m</span>
+            <span class="kpi-spark" data-chart="spark" data-chart-values="4.9,5.3,5.7,5.0,6.2,4.8,5.7,6.0,5.0,5.5,5.9,5.2,4.8,5.0,5.6,6.1,5.4,4.9,5.8,6.2,5.3,4.8,5.6,6.0" data-chart-label="近 30 天每日活跃小时走势"></span>
           </div>
           <div class="kpi" data-od-id="s01-k30-skip">
             <span class="kpi-label">跳过广告</span>
@@ -446,43 +595,138 @@
           <div class="kpi" data-od-id="s01-k30-spend">
             <span class="kpi-label">支出</span>
             <span class="kpi-value"><span class="num">¥7,340</span></span>
-            <span class="kpi-delta">收入 ¥28,600 · 结余 ¥21,260</span>
+            <span class="kpi-delta">收入 ¥28,600<br>结余 ¥21,260</span>
           </div>
         </div>
 
         <div class="card stg od-d2 mt-3" data-od-id="s01-chart30d">
           <div class="sec-head">
-            <h2 class="h3">近 30 天活跃趋势</h2>
-            <span class="meta">单位 分钟</span>
+            <div>
+              <h2 class="h3">近 30 天每日活跃</h2>
+              <p class="fine">9 月 15 日 – 10 月 14 日 · 单位 分钟 · 横向拖动可跨桶读数</p>
+            </div>
+            <div class="s01-cardact">
+              <button class="icon-btn s01-fsbtn" type="button" data-s01-fs="30d" aria-label="近 30 天每日活跃全屏" data-od-id="s01-chart30d-fs">
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+              </button>
+            </div>
           </div>
-          <div data-chart="area"
-               data-chart-values="292,318,344,301,372,286,341,362,298,330,355,312,286,301,334,368,322,296,348,372,315,290,336,358,304,328,346,299,352,372"
-               data-chart-labels="09-15,09-20,09-25,09-30,10-05,10-10,10-14"
-               data-chart-label="近 30 天每日活跃时长曲线"></div>
+          <div class="s01-filterbar" data-s01-filterbar="30d" data-od-id="s01-chart30d-filterbar">
+            <button class="chip s01-filterchip" type="button" data-s01-filter-clear="30d" aria-label="清除「只看应用使用」筛选" data-od-id="s01-chart30d-filter-clear">只看 应用使用<span class="s01-filter-x" aria-hidden>✕</span></button>
+            <span class="fine">主图已切为「应用使用」逐日趋势 · 合计 1,523 条</span>
+          </div>
+          <div class="s01-fplot" data-s01-fplot="30d" hidden>
+            <div class="mt-3" data-chart="bars"
+                 data-chart-values="42,48,56,44,52,60,38,46,54,50,58,64,42,48,56,44,52,60,38,46,54,50,58,64,42,48,56,44,52,63"
+                 data-chart-labels="15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,01,02,03,04,05,06,07,08,09,10,11,12,13,14"
+                 data-chart-tick="5" data-chart-vlabels="peak"
+                 data-chart-label="应用使用逐日趋势，合计 1523 条"></div>
+            <p class="s01-readout">只看 <b>应用使用</b> · 合计 1,523 条 · 峰值 10-09 / 10-14 63 条</p>
+          </div>
+          <div class="s01-plot">
+            <div class="mt-3" data-chart="area"
+                 data-chart-values="292,318,344,301,372,286,341,362,298,330,355,312,286,301,334,368,322,296,348,372,315,290,336,358,304,328,346,299,352,372"
+                 data-chart-labels="09-15,09-20,09-25,09-30,10-05,10-10,10-14"
+                 data-chart-label="近 30 天每日活跃分钟曲线，峰值 372 分钟" data-od-id="s01-chart30d-line"></div>
+            <p class="s01-readout" data-od-id="s01-chart30d-readout"><b>10-14</b> · 活跃 6h12m · 本档峰值</p>
+          </div>
         </div>
 
-        <div class="card stg od-d3 mt-3" data-od-id="s01-ring30d">
-          <div class="sec-head"><h2 class="h3">近 30 天类型分布</h2><span class="meta">共 3,914 条</span></div>
-          <div class="s01-ringrow">
-            <div class="s01-ringbox" data-chart="pie" data-chart-values="1523,968,561,347,241,171,103" data-chart-label="近 30 天事件类型分布扇形图"></div>
-            <ul class="legend">
-              <li><span class="legend-dot s1"></span>应用使用<span class="legend-num">1523</span></li>
-              <li><span class="legend-dot s2"></span>屏幕<span class="legend-num">968</span></li>
-              <li><span class="legend-dot s3"></span>网络<span class="legend-num">561</span></li>
-              <li><span class="legend-dot s4"></span>充电<span class="legend-num">347</span></li>
-              <li><span class="legend-dot s5"></span>音频<span class="legend-num">241</span></li>
-              <li><span class="legend-dot s6"></span>安装<span class="legend-num">171</span></li>
-              <li><span class="legend-dot s7"></span>定位<span class="legend-num">103</span></li>
-            </ul>
+        <div class="card stg od-d3 mt-3" data-od-id="s01-cum30d">
+          <div class="sec-head">
+            <div>
+              <h2 class="h3">近 30 天累计事件</h2>
+              <p class="fine">从 9 月 15 日起累计 · 单位 条 · 横向拖动可跨桶读数</p>
+            </div>
+            <div class="s01-cardact">
+              <button class="icon-btn s01-fsbtn" type="button" data-s01-fs="cum30d" aria-label="近 30 天累计事件全屏" data-od-id="s01-cum30d-fs">
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="s01-plot">
+            <div class="mt-3" data-chart="bars"
+                 data-chart-values="118,132,96,141,128,105,172,118,132,96,141,128,105,172,118,132,96,141,128,105,172,118,132,96,141,128,105,172,118,132"
+                 data-chart-labels="15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,01,02,03,04,05,06,07,08,09,10,11,12,13,14"
+                 data-chart-tick="5" data-chart-vlabels="peak"
+                 data-chart-label="近 30 天每日事件量柱，合计 3914 条" data-od-id="s01-cum30d-bar"></div>
+            <p class="s01-readout" data-od-id="s01-cum30d-readout"><b>10-14</b> · 事件 132 条 · 本档合计 3,914 条</p>
           </div>
         </div>
+
+        <div class="card stg od-d4 mt-3" data-od-id="s01-ring30d">
+          <div class="sec-head">
+            <div>
+              <h2 class="h3">近 30 天类型分布</h2>
+              <p class="fine">本档 3,914 条 · 点图例高亮，点「只看」下钻逐日</p>
+            </div>
+          </div>
+          <div class="s01-ringrow">
+            <div class="s01-ringbox" data-chart="pie" data-chart-values="1523,968,561,347,241,171,103" data-chart-label="近 30 天事件类型分布扇形图"></div>
+            <ul class="legend s01-legend" data-s01-legend="30d" data-od-id="s01-ring30d-legend">
+              <li data-cat="应用使用"><span class="legend-dot s1"></span>应用使用<span class="legend-num">1523</span></li>
+              <li data-cat="屏幕"><span class="legend-dot s2"></span>屏幕<span class="legend-num">968</span></li>
+              <li data-cat="网络"><span class="legend-dot s3"></span>网络<span class="legend-num">561</span></li>
+              <li data-cat="充电"><span class="legend-dot s4"></span>充电<span class="legend-num">347</span></li>
+              <li data-cat="音频"><span class="legend-dot s5"></span>音频<span class="legend-num">241</span></li>
+              <li data-cat="安装"><span class="legend-dot s6"></span>安装<span class="legend-num">171</span></li>
+              <li data-cat="定位"><span class="legend-dot s7"></span>定位<span class="legend-num">103</span></li>
+            </ul>
+          </div>
+          <p class="s01-readout" data-od-id="s01-ring30d-readout"><b>应用使用</b> · 1,523 条 · 占 39%</p>
+        </div>
+
+      <div class="pad mt-3 stg od-d5 s01-finblk" data-unit="30">
+        <div class="card glass">
+          <div class="row-between"><h2 class="h2">记账图表</h2><span class="meta">近 30 天 · 记账 tab 口径</span></div>
+          <div class="grid-2 mt-3">
+            <div class="s01-ringbox"><div data-chart="pie" data-chart-values="1286,642,1864,928,1320,486" data-chart-label="近 30 天分类支出"></div></div>
+            <div class="s01-kcol">
+              <div class="s01-krow"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥28,600</span></div>
+              <div class="s01-krow"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥7,340</span></div>
+              <div class="s01-krow"><span class="kpi-label">结余</span><span class="s04-amt num">¥21,260</span></div>
+              <div class="kpi-spark mt-2" data-chart="spark" data-chart-values="138,92,180,76,214,88,146,102,58,268,274,86,74,168,52,96,88,268,120,180,96,132,208,74,88,152,132,104,96,268" data-chart-label="近 30 天每日支出走势"></div>
+            </div>
+          </div>
+          <ul class="legend mt-3">
+            <li><span class="legend-dot s1"></span>餐饮<span class="legend-num">¥1,286</span></li>
+            <li><span class="legend-dot s2"></span>交通<span class="legend-num">¥642</span></li>
+            <li><span class="legend-dot s3"></span>购物<span class="legend-num">¥1,864</span></li>
+            <li><span class="legend-dot s4"></span>娱乐<span class="legend-num">¥928</span></li>
+            <li><span class="legend-dot s5"></span>居住<span class="legend-num">¥1,320</span></li>
+            <li><span class="legend-dot s6"></span>医疗<span class="legend-num">¥486</span></li>
+          </ul>
+          <button class="btn btn-ghost btn-block mt-3" type="button" data-goto="s04">去记账 · 查看全部交易</button>
+        </div>
+      </div>
       </div>
 
     </div>
   </div>
+  <!-- 图表全屏：页面内浮窗最大化（遮罩 + 居中大面板 + 右上关闭），不是浏览器原生 Fullscreen。 -->
+  <div class="scrim" id="s01-fullscreen" hidden data-od-id="s01-fullscreen">
+    <div class="dialog s01-fs-dialog" role="dialog" aria-modal="true" aria-labelledby="s01-fs-title">
+      <div class="s01-fs-head">
+        <div>
+          <p class="h3" id="s01-fs-title">图表全屏</p>
+          <p class="meta" id="s01-fs-sub">整屏看趋势 · 读数随手指所在桶切换</p>
+        </div>
+        <button class="icon-btn s01-fsbtn" type="button" data-s01-fs-close aria-label="关闭全屏" data-od-id="s01-fullscreen-close"><svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
+      </div>
+      <div class="s01-fs-plot" id="s01-fs-plot"></div>
+      <p class="s01-readout" id="s01-fs-readout"></p>
+    </div>
+  </div>
+
   <script>
   /* s01 键盘可达：时间范围分段为真实 button（role=radio + aria-checked）；
-     隐藏 radio 仅作纯 CSS 状态钩子（:checked ~ 面板切换逻辑完全不变）。 */
+     隐藏 radio 仅作纯 CSS 状态钩子（:checked ~ 面板切换逻辑完全不变）。
+     ── 档位内交互（与 s07 统计页同一套口径）──
+     ① 点柱 / 点线 / 横向拖动：读数切到手指所在桶，离开后 1.6s 回落到档内稳态读数；
+     ② 图例点选：高亮该类型、其余 42% 透明度；再点取消；
+     ③ 分类下钻：点图例 → 主图卡出「只看 X」chip，主图换成该类型趋势；点 ✕ 清除；
+     ④ 全屏：卡头按钮 → #s01-fullscreen 从该档主图克隆并放大；Esc 或右上关闭。
+     切档不改选择（筛选 chip 跟着档位走），因为档位与类型是两个正交维度。 */
   (function () {
     var sec = document.currentScript ? document.currentScript.closest('.screen') : null;
     if (!sec) return;
@@ -505,6 +749,170 @@
       sync();
     });
     sync();
+
+    /* ── 档位 → 键：data-panel 相同的三档共用一套交互代码 ── */
+    var UI = [['1', '24h'], ['7', '7d'], ['30', '30d']];
+    var READ_HOLD = 1600;
+    function qs(s, r) { return (r || sec).querySelector(s); }
+    function qsa(s, r) { return Array.prototype.slice.call((r || sec).querySelectorAll(s)); }
+    function byAnchor(id, r) { return (r || sec).querySelector('[data-od-id="' + id + '"]'); }
+    function panelKey() {
+      for (var i = 0; i < UI.length; i++) {
+        var r = document.getElementById('s01-r' + UI[i][0]);
+        if (r && r.checked) return UI[i][1];
+      }
+      return '24h';
+    }
+    /* 按锚点找元素统一走 byAnchor：脚本里拼选择器前缀会被锚点门禁当成新锚点 */
+    var PANE_OF = { '24h': 's01-pane-today', '7d': 's01-pane-7d', '30d': 's01-pane-30d' };
+    function plotHost(key) {
+      var pane = byAnchor(PANE_OF[key] || 's01-pane-today');
+      return pane ? qs('.s01-plot', pane) : null;
+    }
+    function readoutOf(host) { return host ? qs('.s01-readout', host) : null; }
+
+    /* 读数回落：稳态读数原样存下，1.6s 后恢复（与 App.toast 同一个消失时长） */
+    var readTimers = {};
+    function flash(host, html) {
+      var el = readoutOf(host); if (!el) return;
+      if (!el.getAttribute('data-steady')) el.setAttribute('data-steady', el.innerHTML);
+      el.innerHTML = html;
+      var k = host.getAttribute('data-od-id') || 'p';
+      window.clearTimeout(readTimers[k]);
+      readTimers[k] = window.setTimeout(function () { el.innerHTML = el.getAttribute('data-steady'); }, READ_HOLD);
+    }
+    /* 桶读数：柱/面积共用 chart 的 X 轴几何（与 App.chart.bars/area 同一套 padL/padR） */
+    function bucketAt(svg, clientX, n) {
+      var box = svg.getBoundingClientRect();
+      var padL = 30, padR = 12;
+      var frac = (clientX - box.left - padL * (box.width / 340)) / (box.width - (padL + padR) * (box.width / 340));
+      var i = Math.round(frac * (n - 1));
+      return Math.max(0, Math.min(n - 1, i));
+    }
+    function readBucket(svg, host, idx) {
+      var labels = (svg.getAttribute('data-chart-labels') || '').split(',');
+      var vals = (svg.getAttribute('data-chart-values') || '').split(',');
+      if (!vals.length || idx == null) return;
+      var lb = labels[idx] || (idx + 1) + '';
+      flash(host, '<b>' + lb + '</b> · 读数 ' + (vals[idx] || 0));
+    }
+    /* 拖动：pointerdown 起长按拖，横移连续换桶 */
+    function bindDrag(host) {
+      if (!host || host.getAttribute('data-s01-drag') === '1') return;
+      host.setAttribute('data-s01-drag', '1');
+      var svg = null, n = 0, down = false;
+      function pick(ev) {
+        if (!svg) return;
+        readBucket(svg, host, bucketAt(svg, ev.clientX, n));
+      }
+      host.addEventListener('pointerdown', function (ev) {
+        svg = host.querySelector('svg.chart');
+        if (!svg) return;
+        n = (svg.getAttribute('data-chart-values') || '').split(',').length;
+        down = true;
+        pick(ev);
+      });
+      host.addEventListener('pointermove', function (ev) { if (down) pick(ev); });
+      host.addEventListener('pointerup', function () { down = false; });
+      host.addEventListener('pointercancel', function () { down = false; });
+      host.addEventListener('pointerleave', function () { down = false; });
+    }
+
+    /* ── ② 图例点选高亮 / ③ 分类下钻 ── */
+    function setFilter(key, name) {
+      var bar = qs('[data-s01-filterbar="' + key + '"]');
+      var fplot = qs('[data-s01-fplot="' + key + '"]');
+      var host = plotHost(key);
+      if (!bar || !fplot || !host) return false;
+      var on = !!name;
+      bar.classList.toggle('is-on', on);
+      fplot.hidden = !on;
+      host.hidden = on;
+      if (on) {
+        var chip = qs('.s01-filterchip', bar);
+        if (chip && chip.firstChild && chip.firstChild.nodeType === 3) chip.firstChild.textContent = '只看 ' + name;
+        bindDrag(fplot);
+      }
+      return true;
+    }
+    function catOf(node) {
+      var li = node.closest ? node.closest('li[data-cat]') : null;
+      return li ? li.getAttribute('data-cat') : '';
+    }
+    function onClick(e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var fsBtn = t.closest('[data-s01-fs]');
+      if (fsBtn) { openFull(fsBtn.getAttribute('data-s01-fs')); return; }
+      if (t.closest('[data-s01-fs-close]')) { closeFull(); return; }
+      var clear = t.closest('[data-s01-filter-clear]');
+      if (clear) { setFilter(clear.getAttribute('data-s01-filter-clear') || panelKey(), ''); return; }
+      var hit = t.closest('.s01-legend li[data-cat]');
+      if (!hit) return;
+      var list = hit.parentNode;
+      var on = hit.classList.contains('is-on');
+      qsa('li', list).forEach(function (li) {
+        li.classList.toggle('is-on', !on && li === hit);
+        li.classList.toggle('is-dim', !on && li !== hit);
+      });
+      var key = list.getAttribute('data-s01-legend') || panelKey();
+      var name = catOf(hit);
+      /* 已高亮的同一项再点 = 取消高亮并清除下钻；其余点选 = 高亮 + 下钻该类型 */
+      setFilter(key, on ? '' : name);
+      if (window.App && App.haptic) App.haptic('light');
+    }
+
+    /* ── ④ 全屏：从该档主图克隆，柱图按全屏高度重绘 ── */
+    var FS_CARD = { '24h': 's01-chart24h', '7d': 's01-chart7d', cum7d: 's01-cum7d', '30d': 's01-chart30d', cum30d: 's01-cum30d', ring: 's01-ring' };
+    function openFull(which) {
+      var card = FS_CARD[which] ? byAnchor(FS_CARD[which]) : null;
+      var dlg = qs('#s01-fullscreen'), plot = qs('#s01-fs-plot'), read = qs('#s01-fs-readout'), title = qs('#s01-fs-title');
+      if (!card || !dlg || !plot || !read || !title) return;
+      var h2 = qs('h2', card);
+      title.textContent = h2 ? h2.textContent : '图表全屏';
+      plot.innerHTML = '';
+      var fplot = qs('.s01-fplot', card);
+      var host = (fplot && !fplot.hidden) ? fplot : qs('.s01-plot', card);
+      var node = host ? host.querySelector('[data-chart]') : null;
+      if (node && window.App && App.chart) {
+        var kind = node.getAttribute('data-chart');
+        plot.innerHTML = App.chart.render(kind === 'area' ? 'area' : (kind === 'pie' ? 'pie' : 'bars'), {
+          values: node.getAttribute('data-chart-values') || '',
+          labels: (node.getAttribute('data-chart-labels') || '').split(','),
+          tick: node.getAttribute('data-chart-tick') || '',
+          vlabels: 'peak',
+          h: kind === 'bars' ? 260 : 220,
+          size: 260,
+          label: node.getAttribute('data-chart-label') || ''
+        });
+      } else if (card.getAttribute('data-od-id') === 's01-ring' || /ring/.test(card.getAttribute('data-od-id') || '')) {
+        var row = qs('.s01-ringrow', card);
+        if (row) plot.appendChild(row.cloneNode(true));
+        if (window.App && App.chart) App.chart.hydrate(plot);
+      }
+      var rd = (host ? qs('.s01-readout', host) : null) || qs('.s01-readout', card);
+      read.innerHTML = rd ? rd.innerHTML : '';
+      if (window.App) App.open('#s01-fullscreen');
+      if (window.App && App.haptic) App.haptic('medium');
+    }
+    function closeFull() {
+      if (window.App) App.close('#s01-fullscreen');
+      if (window.App && App.haptic) App.haptic('light');
+    }
+
+    /* 拖动读数只挂在每档主图的绘图区上 */
+    ['24h', '7d', '30d'].forEach(function (k) {
+      var pane = byAnchor(PANE_OF[k]);
+      if (!pane) return;
+      var host = qs('.s01-plot', pane);
+      if (host) bindDrag(host);
+    });
+    sec.addEventListener('click', onClick, false);
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      var el = document.getElementById('s01-fullscreen');
+      if (el && !el.hidden) closeFull();
+    }, false);
   })();
   </script>
 
