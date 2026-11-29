@@ -2,8 +2,10 @@ package com.bsfeng.monitor.finance.ui
 
 // 来源：定稿原型 s07 第二轮（.open-design/src/screens/s07-统计分析.html:182-259）；
 // 职责：主图卡外壳（h2 + fine 副行 + 指标分段 + 图表 + 读数/口径行）、指标分段、指标柱图卡、概况卡。
-// 交互状态（指标 / 选中桶）都在卡片内 remember：切档或离开本页即丢，不写 ViewModel。
+// 交互状态（指标 / 选中桶 / 选中分类）由 PaneContent 持有：切档重置、不写 ViewModel。
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,12 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -44,14 +43,18 @@ import com.bsfeng.monitor.ui.components.ChartFrame
 import com.bsfeng.monitor.ui.components.ChartFrameKind
 import com.bsfeng.monitor.ui.components.ChartValueLabels
 import com.bsfeng.monitor.ui.components.SegmentedControl
+import com.bsfeng.monitor.ui.foundation.HapticTone
+import com.bsfeng.monitor.ui.foundation.rememberHaptic
 import com.bsfeng.monitor.ui.components.keyboardFocusRing
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import com.bsfeng.monitor.ui.theme.monitorMonoValue
-import kotlinx.coroutines.delay
 import java.time.LocalDate
 
 /** 读数 / 选中态的存活时长：1.6s 无操作回到默认口径行（与周卡读数同一口径）。 */
 internal const val S07_READOUT_HOLD_MS: Long = 1_600
+
+/** 读数行淡入淡出时长（原型 --dur-state 同档的 120ms）。 */
+internal const val S07_READOUT_FADE_MS: Int = 120
 
 /** 概况卡行间距（原型 .s07-statrows 的 gap = --space-2）。 */
 private val OVERVIEW_ROW_GAP = 8.dp
@@ -114,12 +117,15 @@ internal fun FinanceStatsMainCard(
         Spacer(Modifier.height(t.space2))
         chart()
         Spacer(Modifier.height(t.space2))
-        Text(
-            readout ?: note,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (readout != null) t.fg else t.meta,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // 读数行出现/消失走 120ms 淡入淡出（不新增层，卡高稳定）
+        Crossfade(targetState = readout, animationSpec = tween(S07_READOUT_FADE_MS), label = "s07Readout") { current ->
+            Text(
+                current ?: note,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (current != null) t.fg else t.meta,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
@@ -180,24 +186,22 @@ internal fun FinanceStatsMetricBarChartCard(
     xLabelMax: Int = CHART_X_TICKS_MAX,
     /** 横轴文案覆盖（今日档固定 0..23 单字，数据层给的是两位「00..23」）。 */
     labelsOverride: List<String>? = null,
+    /** 指标（页面级按档记忆）与共享选中桶（主图 ↔ 图 2，-1 = 无）。 */
+    metric: S07Metric,
+    onMetricChange: (S07Metric) -> Unit,
+    selectedIndex: Int,
+    onSelectIndex: (Int) -> Unit,
 ) {
-    var metric by remember(unit) { mutableStateOf(S07Metric.EXPENSE) }
-    var selected by remember(unit) { mutableIntStateOf(-1) }
+    val haptic = rememberHaptic()
     val labels = labelsOverride ?: stats?.labels?.takeIf { it.isNotEmpty() } ?: labelsFallback
     val values = s07MetricValues(stats, metric).takeIf { it.isNotEmpty() } ?: List(labels.size) { 0f }
-    val readout = stats?.buckets?.getOrNull(selected)?.let { bucket -> s07BarReadout(unit, bucket, metric) }
+    val readout = stats?.buckets?.getOrNull(selectedIndex)?.let { bucket -> s07BarReadout(unit, bucket, metric) }
     // 支出档没有正值可画（全退款）时，空白绘图区会被读成「图表坏了」：换成一句说明
     val shownNote = when {
         // 全退款（支出档没有正值可画）→ 说明行
         metric == S07Metric.EXPENSE && values.none { it > 0f } -> s07EmptyChartNote(stats)
         // 收入 / 笔数档每笔都有桶，图注不能再说「退款不画柱」
         else -> s07NoteForMetric(note, metric)
-    }
-    // 1.6s 无操作回到默认口径行（与周卡读数同一条口径）
-    LaunchedEffect(selected) {
-        if (selected < 0) return@LaunchedEffect
-        delay(S07_READOUT_HOLD_MS)
-        selected = -1
     }
     val a11y = if (readout != null) a11yBase + "，" + readout else a11yBase
     FinanceStatsMainCard(
@@ -207,19 +211,12 @@ internal fun FinanceStatsMetricBarChartCard(
         caption = s07MainCaption(unit, stats, today, metric),
         readout = readout,
         headerTrailing = {
-            FinanceStatsMetricBar(
-                metric = metric,
-                onSelect = {
-                    metric = it
-                    selected = -1
-                },
-                modifier = metricModifier,
-            )
+            FinanceStatsMetricBar(metric = metric, onSelect = onMetricChange, modifier = metricModifier)
         },
     ) {
         StatsChartBox(
             label = a11y,
-            modifier = Modifier.chartKeyNav(selected, values.size) { selected = it },
+            modifier = Modifier.chartKeyNav(selectedIndex, values.size, onSelectIndex),
         ) {
             ChartFrame(
                 values = values,
@@ -230,7 +227,11 @@ internal fun FinanceStatsMetricBarChartCard(
                 valueLabels = ChartValueLabels.Peak,
                 xTickStep = xTickStep,
                 xLabelMax = xLabelMax,
-                onIndexTap = { index -> selected = index },
+                onIndexTap = { index ->
+                    haptic(HapticTone.LIGHT)
+                    onSelectIndex(index)
+                },
+                selectedIndex = selectedIndex.takeIf { it >= 0 },
             )
         }
     }

@@ -2,6 +2,7 @@ package com.bsfeng.monitor.ui.components
 
 // 从 ui/components/Charts.kt 拆出：占比类图表 —— RingChart（环形）、PieChart（实心扇形）、RingProgress（圆环进度）。负责「整体中各部分占比」的扇形绘制。
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -20,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.atan2
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import com.bsfeng.monitor.ui.theme.chartRamp
 
@@ -33,7 +36,10 @@ import com.bsfeng.monitor.ui.theme.chartRamp
  * 每帧重建的对象放进缓存块，仅 values 或 size 变化时重建。
  */
 
-/** 环形图：从 -90° 逐段扫出，段间错峰。 */
+/** 选中分片的描边加重量（原型 li.is-on 的环分片 stroke-width 20 vs 默认）。 */
+private val RING_HIGHLIGHT_EXTRA = 4.dp
+
+/** 环形图：从 -90° 逐段扫出，段间错峰；可按分片点选（[onSegmentTap]）并加粗选中片（[highlightIndex]）。 */
 @Composable
 fun RingChart(
     segments: List<Float>,
@@ -50,6 +56,15 @@ fun RingChart(
      * 读起来「不是同心环」（s07 分类构成实测）。
      */
     cap: StrokeCap = StrokeCap.Round,
+    /**
+     * 点分片回调（片下标）。默认 null = 不可点（既有调用点零影响）。
+     *
+     * 命中判定用 atan2 + 半径区间：只有落在环带（radius ± 半个环宽）上才算点到分片，
+     * 点到中心空洞或环外不触发 —— 否则整张卡都变成了分片按钮。
+     */
+    onSegmentTap: ((Int) -> Unit)? = null,
+    /** 选中分片：同一片再画一道加粗弧（描边加重），其余分片的淡化由 colors 在调用方处理。 */
+    highlightIndex: Int? = null,
 ) {
     val t = LocalDesignTokens.current
     val ramp = colors ?: t.chartRamp
@@ -58,12 +73,50 @@ fun RingChart(
     val anim = chartAnim(segments, animated, t.durChart)
     Box(modifier, contentAlignment = Alignment.Center) {
         Spacer(
-            Modifier.fillMaxWidth().height(size).drawWithCache {
+            Modifier
+                .fillMaxWidth()
+                .height(size)
+                .then(
+                    if (onSegmentTap == null) {
+                        Modifier
+                    } else {
+                        Modifier.pointerInput(segments, sw) {
+                            detectTapGestures { offset ->
+                                if (segments.isEmpty()) return@detectTapGestures
+                                val strokePx = sw.toPx()
+                                val radius = (minOf(this.size.width, this.size.height) - strokePx) / 2f
+                                val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                                val distance = (offset - center).getDistance()
+                                // 环带以外（中心空洞 / 环外）不算点中分片
+                                if (distance < radius - strokePx / 2f || distance > radius + strokePx / 2f) {
+                                    return@detectTapGestures
+                                }
+                                // 12 点方向为 0°，顺时针累加
+                                val degrees = Math.toDegrees(
+                                    atan2((offset.y - center.y).toDouble(), (offset.x - center.x).toDouble()),
+                                )
+                                val angle = ((degrees + 90.0) % 360.0 + 360.0) % 360.0
+                                val total = segments.sum().takeIf { it > 0f } ?: return@detectTapGestures
+                                var cursor = 0.0
+                                segments.forEachIndexed { index, value ->
+                                    cursor += 360.0 * value / total
+                                    if (angle < cursor) {
+                                        onSegmentTap(index)
+                                        return@detectTapGestures
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+                .drawWithCache {
                 val strokePx = sw.toPx()
                 val total = segments.sum().takeIf { it > 0f } ?: 1f
                 // 段宽与取色只与数据有关，逐帧不变 → 缓存；每帧只按进度扫出
+                val sweeps = segments.map { 360f * (it / total) }
+                val starts = sweeps.runningFold(-90f) { acc, sweep -> acc + sweep }
                 val plan = segments.mapIndexed { i, v ->
-                    Triple(i, 360f * (v / total), ramp[i % ramp.size])
+                    Triple(i, sweeps[i], ramp[i % ramp.size])
                 }
                 onDrawBehind {
                     val radius = (this.size.minDimension - strokePx) / 2f
@@ -85,6 +138,19 @@ fun RingChart(
                             )
                         }
                         start += sweep
+                    }
+                    // 选中分片：同角度再画一道加粗弧（描边加重，不改变其它分片）
+                    val picked = highlightIndex
+                    if (picked != null && picked in plan.indices && plan[picked].second > 0f) {
+                        drawArc(
+                            color = plan[picked].third,
+                            startAngle = starts[picked],
+                            sweepAngle = plan[picked].second,
+                            useCenter = false,
+                            topLeft = Offset(center.x - radius, center.y - radius),
+                            size = Size(radius * 2f, radius * 2f),
+                            style = Stroke(width = strokePx + RING_HIGHLIGHT_EXTRA.toPx(), cap = cap),
+                        )
                     }
                 }
             },

@@ -85,6 +85,8 @@ fun DualLineChartFrame(
     height: Dp? = null,
     contentDescription: String? = null,
     onIndexTap: ((Int) -> Unit)? = null,
+    /** 选中桶（与主图 / 累计折线共享的桶索引）；null = 无选中。画两条线的同一月参考线 + 点。 */
+    selectedIndex: Int? = null,
 ) {
     val t = LocalDesignTokens.current
     val plotHeight = height ?: t.chartH
@@ -149,6 +151,7 @@ fun DualLineChartFrame(
                     height = plotHeight,
                     gridRows = yRows.coerceAtLeast(1),
                     a11yLabel = contentDescription,
+                    selectedIndex = selectedIndex,
                 )
             }
         }
@@ -179,6 +182,7 @@ private fun DualLinePlot(
     /** 网格行数：与 Y 轴刻度同源（2 → 3 条，原型 s07:79-94）。 */
     gridRows: Int,
     a11yLabel: String?,
+    selectedIndex: Int? = null,
 ) {
     val t = LocalDesignTokens.current
     val border = t.border
@@ -234,6 +238,21 @@ private fun DualLinePlot(
                     }
                     drawSeries(DUAL_PRIMARY_PATH_KEY, primaryPoints, primaryColor, showPrimary)
                     drawSeries(DUAL_SECONDARY_PATH_KEY, secondaryPoints, secondaryColor, showSecondary)
+                    // 选中月：竖向参考线 + 两条线在该月的点（与累计折线共享同一个桶索引）
+                    val picked = selectedIndex
+                    if (picked != null && picked in primaryPoints.indices) {
+                        val x = primaryPoints[picked].x
+                        drawLine(
+                            color = primaryColor.copy(alpha = 0.22f),
+                            start = Offset(x, 0f),
+                            end = Offset(x, size.height),
+                            strokeWidth = 1.5.dp.toPx(),
+                        )
+                        drawCircle(primaryColor, radius = 3.5.dp.toPx(), center = primaryPoints[picked])
+                        if (picked in secondaryPoints.indices && showSecondary) {
+                            drawCircle(secondaryColor, radius = 3.5.dp.toPx(), center = secondaryPoints[picked])
+                        }
+                    }
                 }
             },
     )

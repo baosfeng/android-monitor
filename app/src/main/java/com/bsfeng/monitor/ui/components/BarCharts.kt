@@ -60,6 +60,8 @@ fun BarChart(
     maxValue: Float? = null,
     /** 网格线条数-1（默认 4 → 5 条线）；柱图按原型只画 0 与 max 两条时传 1。 */
     gridRows: Int = 4,
+    /** 选中柱（外部联动：点柱 / 点另一张图后同一桶高亮）；null = 无选中（默认行为不变）。 */
+    selectedIndex: Int? = null,
 ) {
     val t = LocalDesignTokens.current
     val ramp = colors ?: listOf(t.chartSeq)
@@ -102,6 +104,16 @@ fun BarChart(
                 // 网格线画在柱区（padT..height）：与柱顶最高处 + Y 轴刻度共线（审计 s04 #27）
                 gridLines(border, gridRows, padT)
                 if (pts.isEmpty()) return@onDrawBehind
+                // 选中柱：先铺一条淡底（fg 7%）再画柱，柱色不变、位置一目了然
+                val picked = selectedIndex
+                if (picked != null && picked in pts.indices) {
+                    drawRoundRect(
+                        color = t.fg.copy(alpha = t.fg.alpha * 0.07f),
+                        topLeft = Offset(gap + picked * (bw + gap) - gap / 2f, padT),
+                        size = Size(bw + gap, size.height - padT),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                    )
+                }
                 val p = anim.value
                 pts.forEachIndexed { i, v ->
                     val per = ((p * pts.size) - i).coerceIn(0f, 1f)

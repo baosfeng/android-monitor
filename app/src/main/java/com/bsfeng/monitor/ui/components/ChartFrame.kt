@@ -206,6 +206,8 @@ fun ChartFrame(
     xLabelMax: Int = CHART_X_TICKS_MAX,
     xTickStep: Int? = null,
     onIndexTap: ((Int) -> Unit)? = null,
+    /** 选中桶（外部联动：点另一张图后同一桶高亮）；null = 无选中。 */
+    selectedIndex: Int? = null,
 ) {
     val t = LocalDesignTokens.current
     // 热力是「一条细带」（原型 s04:193 cellH 44、s07 热力卡同为 heatH）：按 chartH 铺 148dp
@@ -288,6 +290,7 @@ fun ChartFrame(
                 ChartPlot(
                     values, kind, labelMode, animated, plotHeight, axisMax,
                     gridRows = yRows.coerceAtLeast(1),
+                    selectedIndex = selectedIndex,
                 )
             }
         }
@@ -403,6 +406,8 @@ internal fun ChartPlot(
     axisMax: Float,
     /** 网格行数：与 Y 轴网格行数同源（柱 1 → 0 与 max 两条线，面积 4 → 5 条，原型口径）。 */
     gridRows: Int = CHART_Y_TICKS,
+    /** 选中桶：柱图铺淡底、折线画参考线与圆心点（默认 null 不改既有图形）。 */
+    selectedIndex: Int? = null,
 ) {
     // 柱高 / 曲线高度与 Y 轴刻度同源（axisMax）：否则柱顶标 468、刻度却把 468 画在 93% 处
     when (kind) {
@@ -414,6 +419,7 @@ internal fun ChartPlot(
             peakOnly = valueLabels == ChartValueLabels.Peak,
             maxValue = axisMax,
             gridRows = gridRows,
+            selectedIndex = selectedIndex,
         )
         ChartFrameKind.Area -> AreaChart(
             values,
@@ -431,6 +437,7 @@ internal fun ChartPlot(
             animated = animated,
             maxValue = axisMax,
             gridRows = gridRows,
+            selectedIndex = selectedIndex,
         )
         ChartFrameKind.Heat -> HeatBar(values, Modifier.fillMaxWidth().height(height), animated = animated)
     }

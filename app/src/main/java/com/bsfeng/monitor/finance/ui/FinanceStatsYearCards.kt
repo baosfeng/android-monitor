@@ -14,12 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.finance.CategoryAmount
@@ -27,13 +21,14 @@ import com.bsfeng.monitor.finance.FinancePeriod
 import com.bsfeng.monitor.finance.YEAR_TOP_CATEGORY_LIMIT
 import com.bsfeng.monitor.finance.model.PeriodStats
 import com.bsfeng.monitor.finance.yearBucketsOf
+import com.bsfeng.monitor.ui.foundation.HapticTone
+import com.bsfeng.monitor.ui.foundation.rememberHaptic
 import com.bsfeng.monitor.ui.components.AppCard
 import com.bsfeng.monitor.ui.components.ChartFrame
 import com.bsfeng.monitor.ui.components.ChartFrameKind
 import com.bsfeng.monitor.ui.components.ChartValueLabels
 import com.bsfeng.monitor.ui.components.DualLineChartFrame
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
-import kotlinx.coroutines.delay
 import java.time.LocalDate
 
 /** 年度趋势绘图区高：整图 150 − 单位行 18 − X 轴行 19（原型 svg 显示高 150）。 */
@@ -56,20 +51,19 @@ internal fun FinanceStatsYearTrendCard(
     today: LocalDate,
     note: String,
     a11yBase: String,
+    /** 指标（页面级按档记忆）与共享选中桶（主图 ↔ 累计折线）。 */
+    metric: S07Metric,
+    onMetricChange: (S07Metric) -> Unit,
+    selectedIndex: Int,
+    onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
     metricModifier: Modifier = Modifier,
 ) {
     val t = LocalDesignTokens.current
+    val haptic = rememberHaptic()
     val buckets = yearBucketsOf(stats)
     val labels = buckets.map { it.label }
-    var metric by remember { mutableStateOf(S07Metric.EXPENSE) }
-    var selected by remember { mutableIntStateOf(-1) }
-    val readout = buckets.getOrNull(selected)?.let { bucket -> s07YearReadout(bucket.label, bucket) }
-    LaunchedEffect(selected) {
-        if (selected < 0) return@LaunchedEffect
-        delay(S07_READOUT_HOLD_MS)
-        selected = -1
-    }
+    val readout = buckets.getOrNull(selectedIndex)?.let { bucket -> s07YearReadout(bucket.label, bucket) }
     val a11y = if (readout != null) a11yBase + "，" + readout else a11yBase
     val expenseColor = if (metric == S07Metric.INCOME) t.expenseText.copy(alpha = YEAR_DIMMED_SERIES_ALPHA) else t.expenseText
     val incomeColor = if (metric == S07Metric.EXPENSE) t.incomeText.copy(alpha = YEAR_DIMMED_SERIES_ALPHA) else t.incomeText
@@ -81,19 +75,12 @@ internal fun FinanceStatsYearTrendCard(
         caption = s07MainCaption(FinancePeriod.YEAR, stats, today, metric),
         readout = readout,
         headerTrailing = {
-            FinanceStatsMetricBar(
-                metric = metric,
-                onSelect = {
-                    metric = it
-                    selected = -1
-                },
-                modifier = metricModifier,
-            )
+            FinanceStatsMetricBar(metric = metric, onSelect = onMetricChange, modifier = metricModifier)
         },
     ) {
         StatsChartBox(
             label = a11y,
-            modifier = Modifier.chartKeyNav(selected, buckets.size) { selected = it },
+            modifier = Modifier.chartKeyNav(selectedIndex, buckets.size, onSelectIndex),
         ) {
             if (metric == S07Metric.COUNT) {
                 // 笔数态：原型未画，实现用同口径的单条折线（每月笔数），避免这一档点了没反应
@@ -106,7 +93,11 @@ internal fun FinanceStatsYearTrendCard(
                     yTicks = 2,
                     yLabelRows = 2,
                     valueLabels = ChartValueLabels.None,
-                    onIndexTap = { index -> selected = index },
+                    onIndexTap = { index ->
+                        haptic(HapticTone.LIGHT)
+                        onSelectIndex(index)
+                    },
+                    selectedIndex = selectedIndex.takeIf { it >= 0 },
                 )
             } else {
                 DualLineChartFrame(
@@ -118,7 +109,11 @@ internal fun FinanceStatsYearTrendCard(
                     primaryColor = expenseColor,
                     secondaryColor = incomeColor,
                     height = YEAR_TREND_PLOT_H,
-                    onIndexTap = { index -> selected = index },
+                    onIndexTap = { index ->
+                        haptic(HapticTone.LIGHT)
+                        onSelectIndex(index)
+                    },
+                    selectedIndex = selectedIndex.takeIf { it >= 0 },
                 )
             }
         }
@@ -138,12 +133,15 @@ internal fun FinanceStatsTopCategoriesCard(
     categories: List<CategoryAmount>,
     unit: FinancePeriod,
     totalExpense: Double,
+    /** 与环图例 / 排行共享的选中分类。 */
+    selectedCategory: String?,
+    onSelectCategory: (String?) -> Unit,
     modifier: Modifier = Modifier,
     legendModifier: Modifier = Modifier,
 ) {
     val t = LocalDesignTokens.current
     val shown = categories.take(YEAR_TOP_CATEGORY_LIMIT)
-    var selected by remember(unit) { mutableStateOf<String?>(null) }
+    val selected = selectedCategory
     val readout = shown.firstOrNull { it.name == selected }?.let { s07TopSelectReadout(it.name, it.amount, totalExpense) }
     Box(Modifier.padding(top = t.space3).then(modifier).fillMaxWidth()) {
         AppCard(modifier = Modifier.padding(horizontal = t.space4), padding = t.space4 + 1.dp) {
@@ -159,7 +157,7 @@ internal fun FinanceStatsTopCategoriesCard(
                             value = yen(item.amount, 0),
                             color = categoryColorOf(item.name),
                             selected = item.name == selected,
-                            onClick = { selected = if (item.name == selected) null else item.name },
+                            onClick = { onSelectCategory(if (item.name == selected) null else item.name) },
                         )
                     }
                 }

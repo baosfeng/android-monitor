@@ -151,22 +151,28 @@ internal fun FinanceStatsPeriodPane(
     today: LocalDate,
     yearMonth: String,
     transactions: List<Transaction>,
+    selectedCategory: String? = null,
+    onSelectCategory: (String?) -> Unit = {},
+    selectedBucket: Int = -1,
+    onSelectBucket: (Int) -> Unit = {},
+    metric: S07Metric = S07Metric.EXPENSE,
+    onMetricChange: (S07Metric) -> Unit = {},
 ) {
     when (unit) {
         FinancePeriod.DAY -> PaneColumn(Modifier.testTag("s07-pane-day")) {
-            PaneContent(unit, stats, breakdown, today, yearMonth, transactions)
+            PaneContent(unit, stats, breakdown, today, yearMonth, transactions, selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange)
         }
         FinancePeriod.WEEK -> PaneColumn(Modifier.testTag("s07-pane-week")) {
-            PaneContent(unit, stats, breakdown, today, yearMonth, transactions)
+            PaneContent(unit, stats, breakdown, today, yearMonth, transactions, selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange)
         }
         FinancePeriod.MONTH -> PaneColumn(Modifier.testTag("s07-pane-month")) {
-            PaneContent(unit, stats, breakdown, today, yearMonth, transactions)
+            PaneContent(unit, stats, breakdown, today, yearMonth, transactions, selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange)
         }
         FinancePeriod.YEAR -> PaneColumn(Modifier.testTag("s07-pane-year")) {
-            PaneContent(unit, stats, breakdown, today, yearMonth, transactions)
+            PaneContent(unit, stats, breakdown, today, yearMonth, transactions, selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange)
         }
         FinancePeriod.ALL -> PaneColumn(Modifier.testTag("s07-pane-all")) {
-            PaneContent(unit, stats, breakdown, today, yearMonth, transactions)
+            PaneContent(unit, stats, breakdown, today, yearMonth, transactions, selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange)
         }
     }
 }

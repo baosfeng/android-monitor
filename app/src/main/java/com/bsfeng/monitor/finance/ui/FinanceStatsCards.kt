@@ -29,12 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +58,6 @@ import com.bsfeng.monitor.ui.foundation.HapticTone
 import com.bsfeng.monitor.ui.foundation.rememberHaptic
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import com.bsfeng.monitor.ui.theme.fgFade
-import kotlinx.coroutines.delay
 
 /** 图例行间距（原型 .legend gap = --space-2 = 8px）。 */
 internal val LEGEND_ROW_GAP: Dp = 8.dp
@@ -126,19 +120,16 @@ internal fun FinanceStatsWeekCard(
     meta: String,
     note: String,
     a11yBase: String,
+    /** 与本周累计折线共享的选中日（-1 = 无）。 */
+    selectedIndex: Int,
+    onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val t = LocalDesignTokens.current
     val haptic = rememberHaptic()
     val values = remember(stats) { s07WeekValues(stats) }
-    var selected by remember { mutableIntStateOf(-1) }
-    val readout = stats?.buckets?.getOrNull(selected)?.let { bucket ->
-        s07WeekReadout(s07DayNumberOf(values.getOrNull(selected)?.third.orEmpty()), bucket)
-    }
-    LaunchedEffect(selected) {
-        if (selected < 0) return@LaunchedEffect
-        delay(S07_READOUT_HOLD_MS)
-        selected = -1
+    val readout = stats?.buckets?.getOrNull(selectedIndex)?.let { bucket ->
+        s07WeekReadout(s07DayNumberOf(values.getOrNull(selectedIndex)?.third.orEmpty()), bucket)
     }
     val density = LocalDensity.current
     val padLeftPx = with(density) { WEEK_AXIS_PAD_LEFT.toPx() }
@@ -167,11 +158,11 @@ internal fun FinanceStatsWeekCard(
                         else -> if (event.key == Key.Enter || event.key == Key.NumPadEnter) 0 else return@onPreviewKeyEvent false
                     }
                     if (step == 0) return@onPreviewKeyEvent true
-                    val current = if (selected < 0) 0 else selected
+                    val current = if (selectedIndex < 0) 0 else selectedIndex
                     val next = (current + step).coerceIn(0, values.lastIndex)
-                    if (next != selected) {
+                    if (next != selectedIndex) {
                         haptic(HapticTone.LIGHT)
-                        selected = next
+                        onSelectIndex(next)
                     }
                     true
                 }
@@ -183,8 +174,8 @@ internal fun FinanceStatsWeekCard(
                         return ((x - padLeftPx) / group).toInt().coerceIn(0, values.lastIndex)
                     }
                     detectTapGestures { offset ->
-                        selected = dayIndexAt(offset.x)
                         haptic(HapticTone.LIGHT)
+                        onSelectIndex(dayIndexAt(offset.x))
                     }
                 }
                 .pointerInput(values, padLeftPx, padRightPx) {
@@ -195,10 +186,10 @@ internal fun FinanceStatsWeekCard(
                         return ((x - padLeftPx) / group).toInt().coerceIn(0, values.lastIndex)
                     }
                     detectHorizontalDragGestures(
-                        onDragStart = { offset -> selected = dayIndexAt(offset.x) },
-                        onDragCancel = { selected = -1 },
+                        onDragStart = { offset -> onSelectIndex(dayIndexAt(offset.x)) },
+                        onDragCancel = { onSelectIndex(-1) },
                         onDragEnd = { },
-                    ) { change, _ -> selected = dayIndexAt(change.position.x) }
+                    ) { change, _ -> onSelectIndex(dayIndexAt(change.position.x)) }
                 },
         ) {
             GroupedBarChart(
@@ -207,7 +198,7 @@ internal fun FinanceStatsWeekCard(
                 xLabels = values.map { dayLabelOf(it.third) },
             )
             // 选中柱组加深一档（120ms）
-            val day = selected
+            val day = selectedIndex
             if (day in values.indices) {
                 val highlight = remember(day, values.size) { day to values.size }
                 Canvas(Modifier.fillMaxSize()) {

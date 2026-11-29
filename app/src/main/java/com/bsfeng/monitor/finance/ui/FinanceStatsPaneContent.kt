@@ -37,6 +37,15 @@ internal fun PaneContent(
     today: LocalDate,
     yearMonth: String,
     transactions: List<Transaction>,
+    /** 本档选中的分类（环图例 / 环分片 / 排行条 / Top5 共享）。 */
+    selectedCategory: String?,
+    onSelectCategory: (String?) -> Unit,
+    /** 本档选中的桶（主图 ↔ 图 2 共享；-1 = 无）。 */
+    selectedBucket: Int,
+    onSelectBucket: (Int) -> Unit,
+    /** 本档的主图指标（页面级按档记忆）。 */
+    metric: S07Metric,
+    onMetricChange: (S07Metric) -> Unit,
 ) {
     val note = s07MainNote(unit, stats, today, transactions)
     val a11y = s07MainA11y(unit, stats, today)
@@ -54,18 +63,26 @@ internal fun PaneContent(
                 xTickStep = DAY_X_TICK_STEP,
                 // 数据层的 day 桶标签是两位「00..23」，原型横轴是单字 0/6/12/18/23
                 labelsOverride = DAY_HOUR_LABELS,
+                metric = metric,
+                onMetricChange = onMetricChange,
+                selectedIndex = selectedBucket,
+                onSelectIndex = onSelectBucket,
             )
             FinanceStatsRankCard(
                 title = s07RankTitle(unit),
                 meta = s07RankMeta(unit, breakdown.size),
                 rows = s07RankRows(breakdown),
                 totalExpense = stats?.totalExpense ?: 0.0,
+                selectedCategory = selectedCategory,
+                onSelectCategory = onSelectCategory,
                 modifier = Modifier.testTag("s07-rank-day"),
             )
             FinanceStatsRingCard(
                 title = s07RingTitle(unit),
                 totalExpense = stats?.totalExpense ?: 0.0,
                 categories = breakdown,
+                selectedCategory = selectedCategory,
+                onSelectCategory = onSelectCategory,
                 modifier = Modifier.testTag("s07-ring-day"),
                 legendModifier = Modifier.testTag("s07-legend-day"),
             )
@@ -78,6 +95,8 @@ internal fun PaneContent(
                 meta = s07MainMeta(unit, stats, today),
                 note = note,
                 a11yBase = a11y,
+                selectedIndex = selectedBucket,
+                onSelectIndex = onSelectBucket,
                 modifier = Modifier.testTag("s07-chart-week"),
             )
             FinanceStatsCumulativeCard(
@@ -85,12 +104,16 @@ internal fun PaneContent(
                 stats = stats,
                 net = false,
                 a11yBase = "本周累计支出折线",
+                selectedIndex = selectedBucket,
+                onSelectIndex = onSelectBucket,
                 modifier = Modifier.testTag("s07-chart-week-extra"),
             )
             FinanceStatsRingCard(
                 title = s07RingTitle(unit),
                 totalExpense = stats?.totalExpense ?: 0.0,
                 categories = breakdown,
+                selectedCategory = selectedCategory,
+                onSelectCategory = onSelectCategory,
                 modifier = Modifier.testTag("s07-ring-week"),
                 legendModifier = Modifier.testTag("s07-legend-week"),
             )
@@ -107,18 +130,26 @@ internal fun PaneContent(
                 modifier = Modifier.testTag("s07-chart-month"),
                 metricModifier = Modifier.testTag("s07-metric-month"),
                 xTickStep = MONTH_X_TICK_STEP,
+                metric = metric,
+                onMetricChange = onMetricChange,
+                selectedIndex = selectedBucket,
+                onSelectIndex = onSelectBucket,
             )
             FinanceStatsCumulativeCard(
                 unit = unit,
                 stats = stats,
                 net = false,
                 a11yBase = "本月累计支出折线",
+                selectedIndex = selectedBucket,
+                onSelectIndex = onSelectBucket,
                 modifier = Modifier.testTag("s07-chart-month-extra"),
             )
             FinanceStatsRingCard(
                 title = s07RingTitle(unit),
                 totalExpense = stats?.totalExpense ?: 0.0,
                 categories = breakdown,
+                selectedCategory = selectedCategory,
+                onSelectCategory = onSelectCategory,
                 modifier = Modifier.testTag("s07-ring-month"),
                 legendModifier = Modifier.testTag("s07-legend-month"),
             )
@@ -127,6 +158,8 @@ internal fun PaneContent(
                 meta = s07RankMeta(unit, breakdown.size),
                 rows = s07RankRows(breakdown),
                 totalExpense = stats?.totalExpense ?: 0.0,
+                selectedCategory = selectedCategory,
+                onSelectCategory = onSelectCategory,
                 modifier = Modifier.testTag("s07-rank-month"),
             )
         }
@@ -139,18 +172,26 @@ internal fun PaneContent(
                 a11yBase = a11y,
                 modifier = Modifier.testTag("s07-chart-year"),
                 metricModifier = Modifier.testTag("s07-metric-year"),
+                metric = metric,
+                onMetricChange = onMetricChange,
+                selectedIndex = selectedBucket,
+                onSelectIndex = onSelectBucket,
             )
             FinanceStatsCumulativeCard(
                 unit = unit,
                 stats = stats,
                 net = false,
                 a11yBase = "本年累计支出折线",
+                selectedIndex = selectedBucket,
+                onSelectIndex = onSelectBucket,
                 modifier = Modifier.testTag("s07-chart-year-extra"),
             )
             FinanceStatsTopCategoriesCard(
                 categories = breakdown,
                 unit = unit,
                 totalExpense = stats?.totalExpense ?: 0.0,
+                selectedCategory = selectedCategory,
+                onSelectCategory = onSelectCategory,
                 modifier = Modifier.testTag("s07-top-year"),
                 legendModifier = Modifier.testTag("s07-legend-year"),
             )
@@ -167,18 +208,26 @@ internal fun PaneContent(
                 modifier = Modifier.testTag("s07-chart-all"),
                 metricModifier = Modifier.testTag("s07-metric-all"),
                 xLabelMax = PERIOD_ALL_X_LABEL_MAX,
+                metric = metric,
+                onMetricChange = onMetricChange,
+                selectedIndex = selectedBucket,
+                onSelectIndex = onSelectBucket,
             )
             FinanceStatsCumulativeCard(
                 unit = unit,
                 stats = stats,
                 net = true,
                 a11yBase = "历年累计净值折线",
+                selectedIndex = selectedBucket,
+                onSelectIndex = onSelectBucket,
                 modifier = Modifier.testTag("s07-chart-all-extra"),
             )
             FinanceStatsTopCategoriesCard(
                 categories = breakdown,
                 unit = unit,
                 totalExpense = stats?.totalExpense ?: 0.0,
+                selectedCategory = selectedCategory,
+                onSelectCategory = onSelectCategory,
                 modifier = Modifier.testTag("s07-top-all"),
                 legendModifier = Modifier.testTag("s07-legend-all"),
             )

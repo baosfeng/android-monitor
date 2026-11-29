@@ -8,6 +8,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,10 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
@@ -30,6 +28,8 @@ import com.bsfeng.monitor.finance.CategoryAmount
 import com.bsfeng.monitor.ui.components.GlassCard
 import com.bsfeng.monitor.ui.components.RingChart
 import com.bsfeng.monitor.ui.components.keyboardFocusRing
+import com.bsfeng.monitor.ui.foundation.HapticTone
+import com.bsfeng.monitor.ui.foundation.rememberHaptic
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 
 /** 未选中分片的不透明度（原型 .chart-arc{opacity:.4}）。 */
@@ -49,22 +49,27 @@ internal fun FinanceStatsRingCard(
     title: String,
     totalExpense: Double,
     categories: List<CategoryAmount>,
+    /** 与排行 / Top5 / 环分片共享的选中分类（PaneContent 持有，切档重置）。 */
+    selectedCategory: String?,
+    onSelectCategory: (String?) -> Unit,
     modifier: Modifier = Modifier,
     legendModifier: Modifier = Modifier,
 ) {
     val t = LocalDesignTokens.current
+    val haptic = rememberHaptic()
     val shown = categories.take(CATEGORY_LIMIT)
-    var selected by remember(title) { mutableStateOf<String?>(null) }
+    val selected = selectedCategory
     val baseColors = shown.map { categoryColorOf(it.name) }
+    val pickedIndex = shown.indexOfFirst { it.name == selected }.takeIf { it >= 0 }
     // 选中某类时其余分片降 alpha（RingChart 逐片取色，不改基元）
-    val sliceColors = if (selected == null) {
+    val sliceColors = if (pickedIndex == null) {
         baseColors
     } else {
         shown.mapIndexed { index, item ->
-            if (item.name == selected) baseColors[index] else baseColors[index].copy(alpha = S07_DIMMED_SLICE_ALPHA)
+            if (index == pickedIndex) baseColors[index] else baseColors[index].copy(alpha = S07_DIMMED_SLICE_ALPHA)
         }
     }
-    val picked = shown.firstOrNull { it.name == selected }
+    val picked = shown.getOrNull(pickedIndex ?: -1)
     val readout = picked?.let { s07RingReadout(it.name, it.amount, totalExpense) }
     val spoken = title + "，共 " + shown.size + " 个分类，总支出 " + yen(totalExpense, 0) + " 元"
     Box(
@@ -91,6 +96,15 @@ internal fun FinanceStatsRingCard(
                         strokeWidth = STATS_RING_STROKE,
                         // 平头端点：小分片用圆头会鼓成「非同心」的一块（原型是硬边扇形）
                         cap = StrokeCap.Butt,
+                        // 点环上分片 = 点该分类图例（命中判定在 RingChart 内：环带以内才算）
+                        onSegmentTap = { index ->
+                            val item = shown.getOrNull(index)
+                            if (item != null) {
+                                haptic(HapticTone.LIGHT)
+                                onSelectCategory(if (item.name == selected) null else item.name)
+                            }
+                        },
+                        highlightIndex = pickedIndex,
                     )
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -100,18 +114,28 @@ internal fun FinanceStatsRingCard(
                         Text("总支出", style = MaterialTheme.typography.bodySmall, color = t.muted)
                     }
                 }
+                // 图例两列（6 类 → 3 行）：行高仍是 44dp 触达下限，环卡高度收回到接近原型
                 Column(
                     legendModifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LEGEND_ROW_GAP),
                 ) {
-                    shown.forEachIndexed { index, item ->
-                        FinanceLegendRow(
-                            label = item.name,
-                            value = yen(item.amount, 0),
-                            color = baseColors[index],
-                            selected = item.name == selected,
-                            onClick = { selected = if (item.name == selected) null else item.name },
-                        )
+                    shown.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LEGEND_ROW_GAP)) {
+                            pair.forEach { item ->
+                                val index = shown.indexOf(item)
+                                Box(Modifier.weight(1f)) {
+                                    FinanceLegendRow(
+                                        label = item.name,
+                                        value = yen(item.amount, 0),
+                                        color = baseColors[index],
+                                        selected = item.name == selected,
+                                        onClick = { onSelectCategory(if (item.name == selected) null else item.name) },
+                                    )
+                                }
+                            }
+                            // 奇数个时最后一格留空，两列宽度不塌
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
                 Spacer(Modifier.height(t.space2))

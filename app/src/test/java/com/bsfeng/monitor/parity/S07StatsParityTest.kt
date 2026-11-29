@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -20,6 +21,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.bsfeng.monitor.finance.CategoryAmount
 import com.bsfeng.monitor.finance.FinancePeriod
 import com.bsfeng.monitor.finance.model.PeriodBucket
@@ -30,6 +36,7 @@ import com.bsfeng.monitor.finance.ui.FinanceStatsMonthBlock
 import com.bsfeng.monitor.finance.ui.FinanceStatsPeriodBar
 import com.bsfeng.monitor.finance.ui.FinanceStatsPeriodPane
 import com.bsfeng.monitor.finance.ui.FinanceStatsRangeHint
+import com.bsfeng.monitor.finance.ui.S07Metric
 import com.bsfeng.monitor.finance.ui.monthLabelOf
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import com.bsfeng.monitor.ui.theme.MonitorTheme
@@ -194,6 +201,10 @@ class S07StatsParityTest {
                             FinanceStatsKpiRow(stats, Modifier.testTag("s07-kpis"))
                         }
                         item(key = "pane") {
+                            // 与屏内一致：分类 / 桶 / 指标都是页面级状态（这里在测试壳里复刻）
+                            var category by remember { mutableStateOf<String?>(null) }
+                            var bucket by remember { mutableIntStateOf(-1) }
+                            var metric by remember { mutableStateOf(S07Metric.EXPENSE) }
                             FinanceStatsPeriodPane(
                                 unit = unit,
                                 stats = stats,
@@ -201,6 +212,12 @@ class S07StatsParityTest {
                                 today = today,
                                 yearMonth = month,
                                 transactions = if (unit == FinancePeriod.DAY) todayTxs else emptyList(),
+                                selectedCategory = category,
+                                onSelectCategory = { category = it },
+                                selectedBucket = bucket,
+                                onSelectBucket = { bucket = it },
+                                metric = metric,
+                                onMetricChange = { metric = it },
                             )
                         }
                     }
@@ -345,5 +362,36 @@ class S07StatsParityTest {
             "再点应恢复",
             compose.onAllNodesWithContentDescription("已高亮 购物", substring = true).fetchSemanticsNodes().isEmpty(),
         )
+    }
+
+    /** 第三轮联动：点排行行 → 环图例 / 分片同步高亮（同一 selectedCategory）。 */
+    @Test
+    fun `点排行行环同步高亮`() {
+        composeUnit(FinancePeriod.MONTH)
+        compose.onAllNodesWithTag("rank.row")[0].performClick()
+        compose.waitForIdle()
+        val highlighted = compose.onAllNodesWithContentDescription("已高亮 购物", substring = true).fetchSemanticsNodes()
+        assertTrue("点排行行后环上应出现同一分类的高亮读数", highlighted.isNotEmpty())
+        // 再点同一行取消：环上的高亮读数一起消失
+        compose.onAllNodesWithTag("rank.row")[0].performClick()
+        compose.waitForIdle()
+        assertTrue(
+            "再点应恢复",
+            compose.onAllNodesWithContentDescription("已高亮 购物", substring = true).fetchSemanticsNodes().isEmpty(),
+        )
+    }
+
+    /** 第三轮联动：点环分片（环带上的点）→ 环出现该分片的高亮读数。 */
+    @Test
+    fun `点环分片出高亮`() {
+        composeUnit(FinancePeriod.MONTH)
+        // 卡内坐标：17dp 内边距 + 22dp 标题 + 8dp 间距 + 环心 75dp = 122dp；环带半径 57dp
+        // → 12 点方向环带上的点 = (宽/2 + 10dp, 65dp)，落在第一片（购物）里
+        compose.onNodeWithTag("s07-ring-month").performTouchInput {
+            click(Offset(width / 2f + 10.dp.toPx(), 65.dp.toPx()))
+        }
+        compose.waitForIdle()
+        val highlighted = compose.onAllNodesWithContentDescription("已高亮", substring = true).fetchSemanticsNodes()
+        assertTrue("点环分片后应有高亮读数", highlighted.isNotEmpty())
     }
 }

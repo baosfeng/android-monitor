@@ -21,12 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +38,6 @@ import com.bsfeng.monitor.ui.foundation.rememberHaptic
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import com.bsfeng.monitor.ui.theme.fgFade
 import com.bsfeng.monitor.ui.theme.monitorMonoMeta
-import kotlinx.coroutines.delay
 
 /** 排行条一行的高度：可点行取触达下限 --tap-min(44)。 */
 private val RANK_ROW_H = 44.dp
@@ -69,23 +63,21 @@ internal fun FinanceStatsCumulativeCard(
     stats: PeriodStats?,
     net: Boolean,
     a11yBase: String,
+    /** 与主图共享的选中桶（-1 = 无）：两张图同一桶一起高亮、一起出读数。 */
+    selectedIndex: Int,
+    onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val t = LocalDesignTokens.current
+    val haptic = rememberHaptic()
     val labels = stats?.labels.orEmpty()
     val values = if (net) {
         s07CumulativeNet(stats?.incomeValues.orEmpty(), stats?.expenseValues.orEmpty())
     } else {
         s07Cumulative(stats?.expenseValues.orEmpty())
     }
-    var selected by remember(unit) { mutableIntStateOf(-1) }
-    val readout = labels.getOrNull(selected)?.let { label ->
-        s07CumulativeReadout(unit, label, values.getOrNull(selected) ?: 0f, net)
-    }
-    LaunchedEffect(selected) {
-        if (selected < 0) return@LaunchedEffect
-        delay(S07_READOUT_HOLD_MS)
-        selected = -1
+    val readout = labels.getOrNull(selectedIndex)?.let { label ->
+        s07CumulativeReadout(unit, label, values.getOrNull(selectedIndex) ?: 0f, net)
     }
     val a11y = if (readout != null) a11yBase + "，" + readout else a11yBase
     // 没有正值可画时给说明行，不留一条贴着基线的 0 线（与主图卡同一兜底）
@@ -99,7 +91,7 @@ internal fun FinanceStatsCumulativeCard(
     ) {
         StatsChartBox(
             label = a11y,
-            modifier = Modifier.chartKeyNav(selected, values.size) { selected = it },
+            modifier = Modifier.chartKeyNav(selectedIndex, values.size, onSelectIndex),
         ) {
             ChartFrame(
                 values = values,
@@ -111,7 +103,11 @@ internal fun FinanceStatsCumulativeCard(
                 yTicks = 2,
                 yLabelRows = 2,
                 valueLabels = com.bsfeng.monitor.ui.components.ChartValueLabels.None,
-                onIndexTap = { index -> selected = index },
+                onIndexTap = { index ->
+                    haptic(HapticTone.LIGHT)
+                    onSelectIndex(index)
+                },
+                selectedIndex = selectedIndex.takeIf { it >= 0 },
             )
         }
     }
@@ -129,11 +125,14 @@ internal fun FinanceStatsRankCard(
     meta: String,
     rows: List<S07RankRow>,
     totalExpense: Double,
+    /** 与环图例 / Top5 共享的选中分类（PaneContent 持有）。 */
+    selectedCategory: String?,
+    onSelectCategory: (String?) -> Unit,
     modifier: Modifier = Modifier,
     listModifier: Modifier = Modifier,
 ) {
     val t = LocalDesignTokens.current
-    var selected by remember(title) { mutableStateOf<String?>(null) }
+    val selected = selectedCategory
     val readout = rows.firstOrNull { it.name == selected }?.let { s07RankReadout(it.name, it.amount, totalExpense) }
     AppCard(
         modifier = Modifier.padding(top = t.space3).padding(horizontal = t.space4).then(modifier),
@@ -149,7 +148,7 @@ internal fun FinanceStatsRankCard(
                     RankRow(
                         row = row,
                         selected = row.name == selected,
-                        onClick = { selected = if (row.name == selected) null else row.name },
+                        onClick = { onSelectCategory(if (row.name == selected) null else row.name) },
                     )
                 }
             }

@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -108,6 +109,19 @@ fun FinanceStatsScreen(
     val stats = if (unit == FinancePeriod.MONTH) monthStats else vm?.periodStatsOf(allPeriods, unit)
     val breakdown = if (unit == FinancePeriod.MONTH) monthBreakdown else periodBreakdown[unit.key].orEmpty()
     val periodHasData = stats?.hasData == true
+
+    // 第三轮：跨图联动状态（分类 / 桶 / 指标）都在页面级 remember —— 切档重置选中项，
+    // 指标按档记忆（切回来还是上次那一档）。三者都不进 ViewModel。
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var selectedBucket by remember { mutableIntStateOf(-1) }
+    val metricByUnit = remember { mutableStateMapOf<FinancePeriod, S07Metric>() }
+    val metric = metricByUnit[unit] ?: S07Metric.EXPENSE
+    // 1.6s 无操作清除选中桶（读数行一起回到口径行）；分类高亮不自动清除，再点同一项取消
+    LaunchedEffect(selectedBucket) {
+        if (selectedBucket < 0) return@LaunchedEffect
+        delay(S07_READOUT_HOLD_MS)
+        selectedBucket = -1
+    }
 
     val control = rememberFinanceStateControl()
     var retrying by remember { mutableStateOf(false) }
@@ -255,7 +269,12 @@ fun FinanceStatsScreen(
                             item(key = "periodbar") {
                                 FinanceStatsPeriodBar(
                                     selected = unit,
-                                    onSelect = { period -> periodIndex = financePeriodIndexOf(period) },
+                                    onSelect = { period ->
+                                        // 切档：选中项重置；指标按档记忆（不重置成支出）
+                                        periodIndex = financePeriodIndexOf(period)
+                                        selectedCategory = null
+                                        selectedBucket = -1
+                                    },
                                     modifier = Modifier.testTag("s07-periodbar"),
                                 )
                             }
@@ -291,6 +310,12 @@ fun FinanceStatsScreen(
                                         today = today,
                                         yearMonth = currentMonth,
                                         transactions = transactions,
+                                        selectedCategory = selectedCategory,
+                                        onSelectCategory = { selectedCategory = it },
+                                        selectedBucket = selectedBucket,
+                                        onSelectBucket = { selectedBucket = it },
+                                        metric = metric,
+                                        onMetricChange = { metricByUnit[unit] = it },
                                     )
                                 }
                             } else {

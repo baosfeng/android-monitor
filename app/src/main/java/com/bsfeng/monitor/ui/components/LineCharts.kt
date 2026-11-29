@@ -46,6 +46,8 @@ fun LineChart(
     maxValue: Float? = null,
     /** 网格行数：与 Y 轴网格同源（外壳按原型 4 行 → 5 条；独立使用时仍是默认 4）。 */
     gridRows: Int = 4,
+    /** 选中点（外部联动）；null = 无选中（默认行为不变）。画一条竖向参考线 + 该点圆点。 */
+    selectedIndex: Int? = null,
 ) {
     val t = LocalDesignTokens.current
     // 序列色（--chart-seq）：跟随主题强调色（交接文档 §2.1）
@@ -72,6 +74,18 @@ fun LineChart(
                 if (showGrid) gridLines(border, gridRows)
                 if (path == null) return@onDrawBehind
                 drawPath(path, line, style = Stroke(width = stroke, cap = StrokeCap.Round))
+                // 选中点：竖向参考线 + 该点实心圆（与主图共享同一个桶索引）
+                val picked = selectedIndex
+                if (picked != null && picked in pts.indices) {
+                    val x = if (pts.size <= 1) size.width / 2f else size.width * picked / (pts.size - 1)
+                    drawLine(
+                        color = line.copy(alpha = 0.22f),
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = 1.5.dp.toPx(),
+                    )
+                    drawCircle(line, radius = dot, center = Offset(x, size.height * (1f - pts[picked])))
+                }
                 val last = pts.last()
                 drawCircle(line, radius = dot, center = Offset(size.width, size.height * (1f - last)))
                 drawCircle(
