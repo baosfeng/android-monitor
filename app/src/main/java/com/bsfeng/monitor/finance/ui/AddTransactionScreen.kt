@@ -179,10 +179,10 @@ fun AddTransactionScreen(
     val control = rememberFinanceStateControl()
     // 订单组数据：vm 为空时（预览 / 无 ViewModel 测试）用空流兜底，卡片照样渲染成「单独一笔」
     val emptyGroupFlow = remember { MutableStateFlow<List<Transaction>>(emptyList()) }
-    val groupMates by (vm?.groupMates ?: emptyGroupFlow).collectAsState()
-    val mergeCandidates by (vm?.mergeCandidates ?: emptyGroupFlow).collectAsState()
-    val groupBusy by (vm?.groupBusy ?: remember { MutableStateFlow(false) }).collectAsState()
-    LaunchedEffect(editingId) { vm?.loadGroupContext(editing) }
+    val groupMates by (vm?.groups?.mates ?: emptyGroupFlow).collectAsState()
+    val mergeCandidates by (vm?.groups?.candidates ?: emptyGroupFlow).collectAsState()
+    val groupBusy by (vm?.groups?.busy ?: remember { MutableStateFlow(false) }).collectAsState()
+    LaunchedEffect(editingId) { vm?.groups?.loadContext(editing) }
 
     // 分类树：MainActivity 传全量分类（一级 + 二级），这里构造成树供两级选择器使用。
     // 类型校正要按「该类型下所有分类名（一级 + 二级）」判断，否则编辑一笔二级分类的交易
@@ -346,16 +346,16 @@ fun AddTransactionScreen(
                                 mates = if (groupKey.isEmpty()) emptyList() else groupMates,
                                 busy = groupBusy,
                                 onMergeClick = {
-                                    vm?.loadMergeCandidates()
+                                    vm?.groups?.loadCandidates()
                                     showMergeSheet = true
                                 },
                                 onUnmergeClick = {
                                     val target = editing
                                     if (target != null) {
-                                        vm?.unmergeTransaction(target.id) { result ->
+                                        vm?.groups?.unmerge(target.id) { result ->
                                             if (result.getOrNull() == true) {
                                                 groupKey = ""
-                                                vm.loadGroupContext(target)
+                                                vm.groups.loadContext(target)
                                                 toast.show(UNMERGE_NOTICE)
                                             }
                                         }
@@ -451,12 +451,12 @@ fun AddTransactionScreen(
             busy = groupBusy,
             onDismiss = { showMergeSheet = false },
             onConfirm = { ids ->
-                vm?.mergeTransactions(ids) { result ->
+                vm?.groups?.merge(ids) { result ->
                     val key = result.getOrNull()
                     if (key != null) {
                         groupKey = key
                         showMergeSheet = false
-                        vm.loadGroupContext(editing)
+                        vm.groups.loadContext(editing)
                         toast.show(MERGE_NOTICE)
                     }
                 }

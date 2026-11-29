@@ -507,101 +507,18 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // ========== 订单组（合并 / 取消合并） ==========
-
-    /** 当前编辑的那笔所在组的全部成员（按发生时间升序）；未分组为空。 */
-    private val _groupMates = MutableStateFlow<List<Transaction>>(emptyList())
-    val groupMates: StateFlow<List<Transaction>> = _groupMates.asStateFlow()
-
-    /** 合并候选（近 180 天）；点开合并抽屉时才加载，避免每次进编辑页白读一次。 */
-    private val _mergeCandidates = MutableStateFlow<List<Transaction>>(emptyList())
-    val mergeCandidates: StateFlow<List<Transaction>> = _mergeCandidates.asStateFlow()
-
-    /** 合并 / 取消合并进行中：按钮据此禁用，挡住连点写两次。 */
-    private val _groupBusy = MutableStateFlow(false)
-    val groupBusy: StateFlow<Boolean> = _groupBusy.asStateFlow()
-
     /**
-     * 编辑页进入 / 合并后刷新组信息：传 null（新增）直接清空，不读库。
+     * 订单组交互（成员 / 候选 / 合并写操作）。
      *
-     * **按 id 重新读库**而不是用传进来的对象：合并刚发生时路由里的 `editing` 还是旧快照
-     * （groupKey 为空），拿旧对象查组会得到空列表，界面看起来像「合并没生效」。
+     * 抽到 [FinanceGroups]：这三块状态与四个方法各自完整，留在本类只会让「月份加载 + 统计 +
+     * 导入 + 预算」的聚合入口继续变胖；写成功后的刷新与提示文案由这里回注。
      */
-    fun loadGroupContext(transaction: Transaction?) {
-        val id = transaction?.id ?: 0L
-        if (id == 0L) {
-            _groupMates.value = emptyList()
-            return
-        }
-        viewModelScope.launch {
-            _groupMates.value = runCatching {
-                val fresh = manager.getTransactionById(id)
-                val key = fresh?.groupKey.orEmpty()
-                if (key.isEmpty()) emptyList() else manager.getGroupMembers(key)
-            }.getOrDefault(emptyList())
-        }
-    }
-
-    /** 点开「合并到同一订单」时加载候选；自身由 UI 侧按 id 排除。 */
-    fun loadMergeCandidates() {
-        viewModelScope.launch {
-            _mergeCandidates.value = runCatching { manager.getMergeCandidates() }.getOrDefault(emptyList())
-        }
-    }
-
-    /**
-     * 合并选中的若干笔；成功后刷新本月（折叠行立即生效）。
-     *
-     * @param onResult 真实结果：成功返回组键、不足两笔 / 写库失败返回 failure 或 null
-     */
-    fun mergeTransactions(ids: List<Long>, onResult: (Result<String?>) -> Unit = {}) {
-        if (_groupBusy.value) return
-        _groupBusy.value = true
-        viewModelScope.launch {
-            try {
-                val key = manager.mergeTransactions(ids)
-                if (key == null) {
-                    onResult(Result.success(null))
-                } else {
-                    _actionNotice.value = FinanceActionNotice(MERGE_NOTICE, deleted = false)
-                    loadMonth(_currentMonth.value)
-                    onResult(Result.success(key))
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("FinanceViewModel", "合并交易失败", e)
-                _actionNotice.value = FinanceActionNotice(MERGE_FAILED_NOTICE, deleted = false)
-                onResult(Result.failure(e))
-            } finally {
-                _groupBusy.value = false
-            }
-        }
-    }
-
-    /** 把当前这笔移出组；组内只剩一笔时后端一并解散。 */
-    fun unmergeTransaction(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
-        if (_groupBusy.value) return
-        _groupBusy.value = true
-        viewModelScope.launch {
-            try {
-                val changed = manager.unmergeTransaction(id)
-                if (changed) {
-                    _actionNotice.value = FinanceActionNotice(UNMERGE_NOTICE, deleted = false)
-                    loadMonth(_currentMonth.value)
-                }
-                onResult(Result.success(changed))
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("FinanceViewModel", "取消合并失败", e)
-                _actionNotice.value = FinanceActionNotice(UNMERGE_FAILED_NOTICE, deleted = false)
-                onResult(Result.failure(e))
-            } finally {
-                _groupBusy.value = false
-            }
-        }
-    }
+    internal val groups = FinanceGroups(
+        manager = manager,
+        scope = viewModelScope,
+        onCommitted = { loadMonth(_currentMonth.value) },
+        onNotice = { _actionNotice.value = it },
+    )
 
     // ========== 预算操作 ==========
 
