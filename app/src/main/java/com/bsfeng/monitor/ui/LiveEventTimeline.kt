@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -242,6 +243,14 @@ internal fun LiveEventTimeline(
     onFocusConsumed: () -> Unit = {},
     /** 当前档位：今日按小时分组（锚点 s02-timeline）、7/30 天按日分组（s02-timeline7d / -30d）。 */
     period: OverviewPeriod = OverviewPeriod.TODAY,
+    /**
+     * 时间线前面的整段内容（类型 chip / 主图卡 / 活跃强度 / 事件构成）。
+     *
+     * 必须放进这个 LazyColumn 而不是页面上的固定 Column：整块内容在 393×852 下远高于一屏
+     * （7/30 天档光是「构成环 + 7 行图例」就 500+dp），固定 Column 会把下方的环与图例直接裁掉
+     * ——真机验收看到的「只有卡头、环和图例不见了」就是这个裁切。
+     */
+    header: (LazyListScope.() -> Unit)? = null,
 ) {
     val t = LocalDesignTokens.current
     val listState = rememberLazyListState()
@@ -327,6 +336,7 @@ internal fun LiveEventTimeline(
         modifier = Modifier.fillMaxSize().testTag(timelineTagOf(period)),
         contentPadding = PaddingValues(start = t.space4, end = t.space4, bottom = t.space6),
     ) {
+        header?.invoke(this)
         // 筛选无命中（或数据里确实一行都没进当前分组）：只出一行说明，不出空态大图
         if (groups.isEmpty()) {
             item(key = "no-match") { LiveNoMatchRow() }

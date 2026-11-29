@@ -4,6 +4,7 @@ package com.bsfeng.monitor.ui
 // 负责「这条记录怎么读成人话」，不含任何 UI。
 
 import com.bsfeng.monitor.ui.live.PLACEHOLDER
+import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
 import java.util.Locale
 
 internal fun methodSubtitle(method: SkipMethod, costMs: Long?): String {
@@ -101,7 +102,18 @@ internal fun skipCostSummary(records: List<SkipRecord>): SkipCostSummary? {
     return SkipCostSummary(medianMs = median, maxMs = costs.last())
 }
 
-internal fun peakNote(values: List<Float>): String {
+/**
+ * 趋势卡峰值说明。
+ *
+ * [period] / [labels] 必须跟着档位走：这里以前写死「近 7 天」「N 日」，今日档（逐时桶）
+ * 会读成「峰值 17 日」，空数据时写「近 7 天暂无跳过记录」而用户正停在 30 天档 —— 同一类跨档假读数。
+ * 桶标签由调用方从当前档序列取（与 x 轴同源），这里只负责拼。
+ */
+internal fun peakNote(
+    values: List<Float>,
+    period: OverviewPeriod = OverviewPeriod.WEEK,
+    labels: List<String> = emptyList(),
+): String {
     var idx = 0
     var max = 0f
     values.forEachIndexed { i, v ->
@@ -110,6 +122,9 @@ internal fun peakNote(values: List<Float>): String {
             idx = i
         }
     }
-    if (max <= 0f) return "近 7 天暂无跳过记录"
-    return "峰值 " + (idx + 1) + " 日 · " + max.toInt() + " 次"
+    if (max <= 0f) return period.label + "暂无跳过记录"
+    // 标签是纯数字（30 天档的日号）时补「日」；「11-29」这种自带分隔符的日期原样用
+    val raw = labels.getOrNull(idx) ?: (idx + 1).toString()
+    val where = if (raw.all { it.isDigit() }) raw + " 日" else raw
+    return "峰值 " + where + " · " + max.toInt() + " 次"
 }

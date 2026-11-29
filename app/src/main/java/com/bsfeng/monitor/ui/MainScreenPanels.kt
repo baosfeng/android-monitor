@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.domain.model.RecordType
 import com.bsfeng.monitor.ui.components.AppCard
+import com.bsfeng.monitor.ui.components.staggerEnterAt
 import com.bsfeng.monitor.ui.components.BarRow
 import com.bsfeng.monitor.ui.components.BarRows
 import com.bsfeng.monitor.ui.components.HeatBar
@@ -87,8 +89,10 @@ internal fun LiveIntensityPanel(
     } else {
         peak.first.toString()
     }
+    // 热力编码的是**活跃分钟**，不是事件条数：单位必须走分钟 → 时分，否则会出现「峰值 11-29 · 156 条」
+    // 这种把分钟数当条数的假读数（真机验收发现）。
     val peakText = if (hasIntensity) {
-        "峰值 " + peakLabel + " · " + peak.second.toInt() + " 条"
+        "峰值 " + peakLabel + " · " + periodMinutesText(peak.second.toLong())
     } else {
         EMPTY_HEAT_TEXT
     }
@@ -189,18 +193,20 @@ internal fun LiveComposeRingCard(
     val selectedLabel = if (selectedFilter == LiveFilter.ALL) null else selectedFilter.label
     val pickedIndex = segmentLabels.indexOf(selectedLabel).takeIf { it >= 0 }
     val title = if (period == OverviewPeriod.TODAY) "今日事件构成" else period.label + "事件构成"
+    // 卡片由 OverviewRingCard 自己出（它内含 AppCard + 卡头）。
+    // 之前我在外面又包一层 AppCard + CardHead，嵌套卡把内层压成 0 高，环与图例整块不渲染（真机验收发现）。
     Box(modifier.fillMaxWidth()) {
         Box(Modifier.padding(horizontal = t.space4)) {
-            AppCard {
-                CardHead(title, total.toString() + " 条 · 点图例高亮该类型")
-                Spacer(Modifier.height(t.space3))
-                if (pickable.isEmpty()) {
+            if (pickable.isEmpty()) {
+                AppCard {
+                    CardHead(title, total.toString() + " 条")
+                    Spacer(Modifier.height(t.space3))
                     MetaText("本档还没有类型数据")
-                    return@AppCard
                 }
+            } else {
                 com.bsfeng.monitor.ui.overview.OverviewRingCard(
-                    title = "",
-                    caption = "",
+                    title = title,
+                    caption = total.toString() + " 条 · 点图例高亮该类型",
                     slices = pickable.map { TypeSlice(it.label, it.count) },
                     ringTag = "s02-compose-ring",
                     legendTag = legendTag,
@@ -222,7 +228,20 @@ internal fun LiveComposeRingCard(
 }
 
 /**
- * s02 的 7 / 30 天每日事件量卡（锚点 s02-chart7d / s02-chart30d + 全屏按钮 + 加载更早）。
+ * 分钟数的显示形态（与 s01 活跃卡同一口径）：<60 写 45m，否则 2h36m。
+ *
+ * 留本地副本是因为这里在 ui 包、s01 那份在 ui.overview 包；
+ * 两处都只是「分钟 → 时分」一条规则，跨包 import 反而更绕。
+ */
+private fun periodMinutesText(minutes: Long): String {
+    if (minutes < 60) return minutes.toString() + "m"
+    val h = minutes / 60
+    val m = minutes % 60
+    return if (m == 0L) h.toString() + "h" else h.toString() + "h" + m.toString() + "m"
+}
+
+/**
+ * s02 的 7 / 30 天每日事件量卡（锚点 s02-chart7d / s02-chart30d + 全屏按钮）。
  *
  * 复用 ChartFrame（点柱 / 拖动读数 / 压缩刻度）；全屏走 ChartFullscreenHost，
  * 面板锚点与关闭键锚点由这里给（s02-fullscreen / s02-fullscreen-close），不与 s01 共用。
@@ -264,10 +283,10 @@ internal fun S02PeriodChartCard(
                 ChartFrame(
                     values = values,
                     xLabels = labels,
-                    kind = com.bsfeng.monitor.ui.components.ChartFrameKind.Bars,
+                    kind = ChartFrameKind.Bars,
                     title = "",
                     unit = "单位 条",
-                    valueLabels = com.bsfeng.monitor.ui.components.ChartValueLabels.Peak,
+                    valueLabels = ChartValueLabels.Peak,
                     compactAxis = true,
                     onIndexTap = { selected = it },
                     onIndexDrag = { selected = it },
@@ -300,10 +319,10 @@ internal fun S02PeriodChartCard(
                 ChartFrame(
                     values = values,
                     xLabels = labels,
-                    kind = com.bsfeng.monitor.ui.components.ChartFrameKind.Bars,
+                    kind = ChartFrameKind.Bars,
                     title = "",
                     unit = "单位 条",
-                    valueLabels = com.bsfeng.monitor.ui.components.ChartValueLabels.Peak,
+                    valueLabels = ChartValueLabels.Peak,
                     compactAxis = true,
                     height = maxHeight,
                     onIndexTap = { selected = it },
@@ -313,4 +332,79 @@ internal fun S02PeriodChartCard(
             }
         }
     }
+}
+
+/**
+ * s02 一档内容的头部（作为时间线 LazyColumn 的 header 项）：类型 chip → 7/30 天主图 → 活跃强度 →
+ * 筛选提示 → 事件构成（今日横条 / 7·30 天环+图例）。
+ *
+ * 为什么整块走 LazyColumn 而不是固定 Column：393×852 下这堆内容 600+dp，固定列会把环和图例裁掉
+ * （真机验收看到的「只有卡头、环不见了」）。拆成独立函数让页面本体只剩「页头 + 档位条 + 时间线」。
+ */
+internal fun LazyListScope.s02HeaderItems(
+    period: OverviewPeriod,
+    filterItems: List<String>,
+    filterIndex: Int,
+    onSelectFilter: (Int) -> Unit,
+    activeMinutes: List<Float>,
+    activeLabels: List<String>,
+    composeEventCount: Int,
+    filterCounts: Map<RecordType, Int>,
+    composeTotal: Int,
+    eventsSeries: com.bsfeng.monitor.ui.overview.period.PeriodSeries,
+    selectedFilter: LiveFilter,
+    onPickType: (LiveFilter) -> Unit,
+    todayTypeCounts: Map<RecordType, Int>,
+    showFilterTip: Boolean,
+) {
+    item(key = "chips") {
+        LiveFilterChips(
+            items = filterItems,
+            selectedIndex = filterIndex,
+            onSelect = onSelectFilter,
+        )
+    }
+    if (period != OverviewPeriod.TODAY) {
+        item(key = "chart") {
+            Spacer(Modifier.height(LocalDesignTokens.current.space3))
+            S02PeriodChartCard(
+                period = period,
+                series = eventsSeries,
+                chartTag = if (period == OverviewPeriod.WEEK) "s02-chart7d" else "s02-chart30d",
+                fsTag = if (period == OverviewPeriod.WEEK) "s02-chart7d-fs" else "s02-chart30d-fs",
+            )
+        }
+    }
+    item(key = "heat") {
+        LiveIntensityPanel(
+            hourlyIntensity = activeMinutes,
+            period = period,
+            labels = activeLabels,
+            modifier = Modifier.testTag("s02-heatwrap"),
+        )
+    }
+    if (showFilterTip) {
+        item(key = "tip") { LiveFilterTip() }
+    }
+    item(key = "compose") {
+        Spacer(Modifier.height(LocalDesignTokens.current.space3))
+        if (period == OverviewPeriod.TODAY) {
+            LiveComposeCard(
+                typeCounts = todayTypeCounts,
+                total = composeEventCount,
+                modifier = Modifier.testTag("s02-compose").staggerEnterAt(1),
+            )
+        } else {
+            LiveComposeRingCard(
+                typeCounts = filterCounts,
+                total = composeTotal,
+                period = period,
+                legendTag = if (period == OverviewPeriod.WEEK) "s02-legend7d" else "s02-legend30d",
+                selectedFilter = selectedFilter,
+                onPickType = onPickType,
+                modifier = Modifier.testTag("s02-compose").staggerEnterAt(1),
+            )
+        }
+    }
+    item(key = "timeline-gap") { Spacer(Modifier.height(LocalDesignTokens.current.space3)) }
 }

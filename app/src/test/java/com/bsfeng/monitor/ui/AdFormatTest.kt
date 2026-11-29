@@ -1,5 +1,7 @@
 package com.bsfeng.monitor.ui
 
+import com.bsfeng.monitor.ui.components.chartXTicksByStep
+import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -110,5 +112,44 @@ class AdFormatTest {
     fun `全零与空列表都提示近七天暂无记录`() {
         assertEquals("近 7 天暂无跳过记录", peakNote(listOf(0f, 0f, 0f)))
         assertEquals("近 7 天暂无跳过记录", peakNote(emptyList()))
+    }
+}
+
+// ── 跨档口径（真机验收发现：30 天档 x 轴末位被挤成竖排 / 峰值说明写死「近 7 天」）──
+
+class AdPeriodAxisTest {
+
+    @Test
+    fun `30 天档 x 轴标签降成日号`() {
+        // 5 位 MM-dd × 30 格在 329dp 里放不下；降成日号后最宽 2 个字符
+        assertEquals(listOf("1", "6", "11", "30"), chartDayLabelsOf(listOf("11-01", "11-06", "11-11", "11-30")))
+    }
+
+    @Test
+    fun `非日期形态的标签原样返回`() {
+        // 今日档给的是 "00".."23"，没有 '-'，不能被当成日期截断
+        assertEquals(listOf("00", "23"), chartDayLabelsOf(listOf("00", "23")))
+    }
+
+    @Test
+    fun `抽稀到 6 格时首末刻度都保留`() {
+        val labels = (1..30).map { it.toString() }
+        val picks = chartXTicksByStep(labels, 6, keepLast = true)
+        assertEquals(0, picks.first().first)
+        assertEquals(29, picks.last().first)
+        // 0/6/12/18/24 + 末位 29 = 6 个刻度
+        assertEquals(listOf(0, 6, 12, 18, 24, 29), picks.map { it.first })
+    }
+
+    @Test
+    fun `峰值说明跟档位与桶标签走`() {
+        val values = listOf(0f, 0f, 0f, 7f)
+        // 30 天档：标签是日号，补「日」字
+        assertEquals("峰值 4 日 · 7 次", peakNote(values, OverviewPeriod.MONTH, listOf("1", "2", "3", "4")))
+        // 7 天档：标签自带 '-'，原样用
+        assertEquals("峰值 11-04 · 7 次", peakNote(values, OverviewPeriod.WEEK, listOf("11-01", "11-02", "11-03", "11-04")))
+        // 空数据：口径跟着档位，不写死「近 7 天」
+        assertEquals("近 30 天暂无跳过记录", peakNote(listOf(0f, 0f), OverviewPeriod.MONTH))
+        assertEquals("今日暂无跳过记录", peakNote(emptyList(), OverviewPeriod.TODAY))
     }
 }

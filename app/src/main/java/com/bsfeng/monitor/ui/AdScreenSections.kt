@@ -46,12 +46,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.ui.components.AnimatedNumber
 import com.bsfeng.monitor.ui.components.AppCard
+import com.bsfeng.monitor.ui.components.ChartFrameKind
+import com.bsfeng.monitor.ui.components.ChartXAxis
+import com.bsfeng.monitor.ui.components.chartXTicksByStep
+import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
 import com.bsfeng.monitor.ui.components.BarChart
 import com.bsfeng.monitor.ui.components.BarRow
 import com.bsfeng.monitor.ui.components.BarRows
 import com.bsfeng.monitor.ui.components.ChartAxisLabels
 import com.bsfeng.monitor.ui.components.ChartFrame
-import com.bsfeng.monitor.ui.components.ChartFrameKind
 import com.bsfeng.monitor.ui.components.keyboardFocusRing
 import com.bsfeng.monitor.ui.foundation.HapticTone
 import com.bsfeng.monitor.ui.foundation.pressFeedback
@@ -149,10 +152,13 @@ internal fun AdMethodChip(label: String, selected: Boolean, onClick: () -> Unit)
 }
 
 /**
- * 摘要条：单行「近 7 天 N 次」+ 右侧「跳过规则 ›」。
+ * 摘要条：单行「{本档} N 次」+ 右侧「跳过规则 ›」。
  *
  * 原设计是一张含大数字 + 三个 [StatBox] + 满宽主按钮的大卡，真机上三个格子有两个恒为「—」，
  * 且把记录挤到第二屏。这里压成一行：卡高 = tap-min(44) + space-1 上下各一，约 52dp。
+ *
+ * [period] 必须跟着档位走：这里以前写死「近 7 天」，切到今日/30 天档时数字换了、前缀没换，
+ * 就成了「我点本月、下面写着近 7 天」那类假读数（真机验收发现）。
  */
 @Composable
 internal fun AdSummaryStrip(
@@ -161,6 +167,7 @@ internal fun AdSummaryStrip(
     onReplay: () -> Unit,
     onOpenRules: () -> Unit,
     modifier: Modifier = Modifier,
+    period: OverviewPeriod = OverviewPeriod.WEEK,
 ) {
     val t = LocalDesignTokens.current
     val numberInteraction = remember { MutableInteractionSource() }
@@ -185,7 +192,7 @@ internal fun AdSummaryStrip(
                     ) { onReplay() },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MetaText("近 7 天")
+                MetaText(period.label)
                 Spacer(Modifier.width(t.space1))
                 key(replayTick) {
                     AnimatedNumber(
@@ -232,10 +239,34 @@ internal fun AdTrendBlock(
     rangeLabel: String,
     extras: String,
     modifier: Modifier = Modifier,
+    /** 卡头标题：按档写「今日逐时 / 近 7 天 / 近 30 天」；默认沿用旧的 7 天口径。 */
+    title: String = "近 7 天跳过趋势",
+    /** 全屏按钮锚点（s03-bars-fs / s03-bars30d-fs）；空串 = 不出按钮。 */
+    fsTag: String = "",
+    onFullscreen: (() -> Unit)? = null,
+    /**
+     * X 轴抽稀步长：null = 每个桶都标。
+     *
+     * 30 天档必须给（6）：30 个 5 位「MM-dd」在 329dp 里放不下，Row 会把末位挤成
+     * 「11-」「1」「2」「9」三行竖排（真机验收发现）。抽稀后由 [ChartXAxis] 真实定位，
+     * 末位刻度自动贴右（等价 textAnchor=end），不会溢出。
+     */
+    xTickStep: Int? = null,
+    /** 当前档位：峰值说明的口径（今日逐时 / 近 7 天 / 近 30 天）跟它走。 */
+    period: OverviewPeriod = OverviewPeriod.WEEK,
 ) {
     val t = LocalDesignTokens.current
     AppCard(modifier = modifier) {
-        CardHead("近 7 天跳过趋势", rangeLabel)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { CardHead(title, rangeLabel) }
+            if (onFullscreen != null && fsTag.isNotEmpty()) {
+                com.bsfeng.monitor.ui.overview.PeriodIconAction(
+                    contentDescription = title + "全屏",
+                    modifier = Modifier.testTag(fsTag),
+                    onClick = onFullscreen,
+                )
+            }
+        }
         Spacer(Modifier.height(t.space3))
         // 原型柱图是单个 <svg class="chart">：viewBox 340×150 里 padB=24 已含着轴标签，整体按
         // 卡宽缩放（329/340）到 145。实现的 BarChart 不含轴标签（ChartAxisLabels 是独立一行 19dp），
@@ -246,9 +277,18 @@ internal fun AdTrendBlock(
                 .fillMaxWidth()
                 .height(t.chartH - t.space4),
         )
-        ChartAxisLabels(labels)
+        if (xTickStep != null && xTickStep > 1) {
+            // 抽稀刻度：ChartXAxis 按桶序号真实定位，首末自动贴边（末位等价 textAnchor=end）
+            ChartXAxis(
+                picks = chartXTicksByStep(labels, xTickStep, keepLast = true),
+                count = dailyCounts7.size,
+                kind = ChartFrameKind.Bars,
+            )
+        } else {
+            ChartAxisLabels(labels)
+        }
         Spacer(Modifier.height(t.space2))
-        MetaText(peakNote(dailyCounts7))
+        MetaText(peakNote(dailyCounts7, period, labels))
         if (extras.isNotEmpty()) {
             Spacer(Modifier.height(t.space1))
             MetaText(extras)
@@ -259,22 +299,26 @@ internal fun AdTrendBlock(
 /**
  * 命中方式 + 跳过耗时（锚点 s03-breakdown）：三行横条 + 4 桶耗时柱图。
  *
- * 数据全部来自近 7 天真实记录：[SkipMethodCounts] 由 [SkipRecord.method] 计数，
+ * 数据来自**当前档**的真实记录：[SkipMethodCounts] 由 [SkipRecord.method] 计数，
  * 耗时取 cost_ms 分桶。没有任何 cost_ms 样本时，耗时段（说明行 + 柱图）整段不渲染 ——
  * 与趋势卡 [reviewExtras]「缺项不出现」同一口径，不留「中位 — ms」占位。
+ *
+ * [period] 必须跟着档位走：卡头以前写死「近 7 天 · N 次」，切档后数字变了、口径没变，
+ * 与摘要条是同一类跨档假读数（真机验收发现）。
  */
 @Composable
 internal fun AdBreakdownBlock(
     records: List<SkipRecord>,
     totalCount: Int,
     modifier: Modifier = Modifier,
+    period: OverviewPeriod = OverviewPeriod.WEEK,
 ) {
     val t = LocalDesignTokens.current
     val methodCounts = remember(records) { skipMethodCounts(records) }
     val costBuckets = remember(records) { skipCostBuckets(records) }
     val cost = remember(records) { skipCostSummary(records) }
     AppCard(modifier = modifier) {
-        CardHead("命中方式", "近 " + AD_WINDOW_DAYS + " 天 · " + totalCount + " 次")
+        CardHead("命中方式", period.label + " · " + totalCount + " 次")
         Spacer(Modifier.height(t.space2))
         // 原型 s03-广告跳过记录.html:191-195 的条色：规则匹配 chart-2 / 坐标兜底 chart-1 /
         // 无障碍 chart-3；分母是近 7 天总次数（与卡头 meta 同源）。

@@ -221,6 +221,7 @@ fun MainScreen(
                 count = periodEventCount,
                 lastUpdatedAt = lastUpdatedAt,
                 onSortClick = { toast.show(TOAST_SORTED) },
+                period = period,
             )
 
             // 档位条（锚点 s02-range）：今日 / 近 7 天 / 近 30 天
@@ -245,132 +246,108 @@ fun MainScreen(
                     },
                 ),
             ) {
-            LiveFilterChips(
-                items = LiveFilter.entries.map { it.label + " " + countOf(it) },
-                selectedIndex = filterIndex,
-                onSelect = { filterIndex = it },
-            )
-
-            // 7 / 30 天档的主图（今日档没有这张卡：它的图是下面的热力条 + 事件流）
-            if (period != OverviewPeriod.TODAY && shownState == FiveState.POPULATED) {
-                Spacer(Modifier.height(t.space3))
-                S02PeriodChartCard(
-                    period = period,
-                    series = periodStats.events,
-                    chartTag = if (period == OverviewPeriod.WEEK) "s02-chart7d" else "s02-chart30d",
-                    fsTag = if (period == OverviewPeriod.WEEK) "s02-chart7d-fs" else "s02-chart30d-fs",
-                )
-            }
-
-            LiveIntensityPanel(
-                // 今日逐时（24 格）、7/30 天逐日（7/30 格）：与图的桶同源
-                hourlyIntensity = periodStats.activeMinutes.values(),
-                period = period,
-                labels = periodStats.activeMinutes.buckets.map { it.label },
-                modifier = Modifier.testTag("s02-heatwrap"),
-            )
-
-            if (filter != LiveFilter.ALL) {
-                LiveFilterTip()
-            }
-
-            // 原型 s02-compose（今日事件构成）在 filter-tip 之后、时间线之前，且属于
-            // data-state-hide="loading empty error" 的内容区：只在有数据时出现。
+            // 一档的内容：有数据时整块（chip / 主图 / 活跃强度 / 事件构成 / 时间线）都进同一个
+            // LazyColumn —— 393×852 下一档的头部就有 600+dp（7/30 天的构成环 + 7 行图例占一半），
+            // 摆在固定 Column 里会把下方的环与图例直接裁掉（真机验收看到的「只有卡头」就是这个）。
+            // 空 / 错 / 边界三态内容短，仍走固定 Column。
             if (shownState == FiveState.POPULATED) {
-                Spacer(Modifier.height(t.space3))
-                if (period == OverviewPeriod.TODAY) {
-                    // 今日档沿用 6 行横条（原型 .barrows）
-                    LiveComposeCard(
-                        typeCounts = state.typeCounts,
-                        total = periodEventCount,
-                        modifier = Modifier.testTag("s02-compose").staggerEnterAt(1),
-                    )
-                } else {
-                    // 7/30 天档：环 + 可点图例（点图例同步顶部类型 chip）
-                    LiveComposeRingCard(
-                        typeCounts = filterCounts,
-                        total = periodStats.events.total.toInt(),
-                        period = period,
-                        legendTag = if (period == OverviewPeriod.WEEK) "s02-legend7d" else "s02-legend30d",
-                        selectedFilter = filter,
-                        onPickType = { pick -> filterIndex = LiveFilter.entries.indexOf(pick) },
-                        modifier = Modifier.testTag("s02-compose").staggerEnterAt(1),
-                    )
+                LiveEventTimeline(
+                    groups = groups,
+                    filter = filter,
+                    enterWindow = enterWindow,
+                    hasMore = state.hasMore,
+                    isLoadingMore = state.isLoadingMore,
+                    todayEventCount = periodEventCount,
+                    loadedCount = state.recentEvents.size,
+                    onSelect = { selected = it },
+                    onLoadMore = { viewModel.loadMore() },
+                    focusRequesterFor = { id -> rowRequesters.getOrPut(id) { FocusRequester() } },
+                    focusRecordId = pendingFocusId,
+                    onFocusConsumed = { viewModel.consumeLiveFocus() },
+                    period = period,
+                    header = {
+                        s02HeaderItems(
+                            period = period,
+                            filterItems = LiveFilter.entries.map { it.label + " " + countOf(it) },
+                            filterIndex = filterIndex,
+                            onSelectFilter = { filterIndex = it },
+                            activeMinutes = periodStats.activeMinutes.values(),
+                            activeLabels = periodStats.activeMinutes.buckets.map { it.label },
+                            composeEventCount = periodEventCount,
+                            filterCounts = filterCounts,
+                            composeTotal = periodStats.events.total.toInt(),
+                            eventsSeries = periodStats.events,
+                            selectedFilter = filter,
+                            onPickType = { pick -> filterIndex = LiveFilter.entries.indexOf(pick) },
+                            todayTypeCounts = state.typeCounts,
+                            showFilterTip = filter != LiveFilter.ALL,
+                        )
+                    },
+                )
+            } else {
+                LiveFilterChips(
+                    items = LiveFilter.entries.map { it.label + " " + countOf(it) },
+                    selectedIndex = filterIndex,
+                    onSelect = { filterIndex = it },
+                )
+                LiveIntensityPanel(
+                    hourlyIntensity = periodStats.activeMinutes.values(),
+                    period = period,
+                    labels = periodStats.activeMinutes.buckets.map { it.label },
+                    modifier = Modifier.testTag("s02-heatwrap"),
+                )
+                if (filter != LiveFilter.ALL) LiveFilterTip()
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    when (shownState) {
+                        FiveState.LOADING -> LiveLoadingBlock()
+                        FiveState.EMPTY -> EmptyState(
+                            text = if (state.accessibilityEnabled) EMPTY_DESC_READY else EMPTY_DESC_DENIED,
+                            title = EMPTY_TITLE,
+                            icon = Icons.Outlined.Widgets,
+                            actionLabel = EMPTY_ACTION,
+                            onAction = {
+                                toast.show(TOAST_WAITING)
+                                viewModel.retry()
+                            },
+                            actionModifier = Modifier.testTag("s02-empty-cta"),
+                            modifier = Modifier.testTag("s02-empty"),
+                        )
+                        FiveState.ERROR -> ErrorState(
+                            text = ERROR_DESC,
+                            title = ERROR_TITLE,
+                            actionLabel = ERROR_ACTION,
+                            onRetry = {
+                                reconnectBaseline = lastUpdatedAt
+                                reconnectTickBaseline = reconnectTick
+                                reconnecting = true
+                                toast.show(TOAST_RECONNECT)
+                                viewModel.retry()
+                            },
+                            actionModifier = Modifier.testTag("s02-error-retry"),
+                            modifier = Modifier.testTag("s02-error"),
+                        )
+                        FiveState.EDGE -> EdgeState(
+                            text = EDGE_TEXT + " · 缺失字段：" + PLACEHOLDER,
+                            modifier = Modifier.testTag("s02-edge"),
+                            content = {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = EDGE_SAMPLE,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = t.fg2,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Spacer(Modifier.width(t.space3))
+                                    Badge(EDGE_BADGE, tone = BadgeTone.Accent)
+                                }
+                            },
+                        )
+                        FiveState.POPULATED -> Unit
+                    }
                 }
             }
-
-            // 原型时间线容器是 .pad.stack.mt-3（上外边距 12）
-            Spacer(Modifier.height(t.space3))
-
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                when (shownState) {
-                    // 空 / 错 / 边界一律走 ui/components 的共享件：块级锚点走 modifier，
-                    // CTA 锚点走 actionModifier（页面不再自持第二份规格）。
-                    FiveState.LOADING -> LiveLoadingBlock()
-                    FiveState.EMPTY -> EmptyState(
-                        text = if (state.accessibilityEnabled) EMPTY_DESC_READY else EMPTY_DESC_DENIED,
-                        title = EMPTY_TITLE,
-                        icon = Icons.Outlined.Widgets,
-                        actionLabel = EMPTY_ACTION,
-                        onAction = {
-                            toast.show(TOAST_WAITING)
-                            viewModel.retry()
-                        },
-                        actionModifier = Modifier.testTag("s02-empty-cta"),
-                        modifier = Modifier.testTag("s02-empty"),
-                    )
-                    FiveState.ERROR -> ErrorState(
-                        text = ERROR_DESC,
-                        title = ERROR_TITLE,
-                        actionLabel = ERROR_ACTION,
-                        onRetry = {
-                            reconnectBaseline = lastUpdatedAt
-                            reconnectTickBaseline = reconnectTick
-                            reconnecting = true
-                            toast.show(TOAST_RECONNECT)
-                            viewModel.retry()
-                        },
-                        actionModifier = Modifier.testTag("s02-error-retry"),
-                        modifier = Modifier.testTag("s02-error"),
-                    )
-                    FiveState.EDGE -> EdgeState(
-                        // 该态真实数据不可达（只有调试演示条能强制），内容沿用原型样例，
-                        // 见 batch1.md §5 T2：产品页不会渲染到这里。
-                        text = EDGE_TEXT + " · 缺失字段：" + PLACEHOLDER,
-                        modifier = Modifier.testTag("s02-edge"),
-                        content = {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = EDGE_SAMPLE,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = t.fg2,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(Modifier.width(t.space3))
-                                Badge(EDGE_BADGE, tone = BadgeTone.Accent)
-                            }
-                        },
-                    )
-                    FiveState.POPULATED -> LiveEventTimeline(
-                        groups = groups,
-                        filter = filter,
-                        enterWindow = enterWindow,
-                        hasMore = state.hasMore,
-                        isLoadingMore = state.isLoadingMore,
-                        todayEventCount = periodEventCount,
-                        loadedCount = state.recentEvents.size,
-                        onSelect = { selected = it },
-                        onLoadMore = { viewModel.loadMore() },
-                        focusRequesterFor = { id -> rowRequesters.getOrPut(id) { FocusRequester() } },
-                        focusRecordId = pendingFocusId,
-                        onFocusConsumed = { viewModel.consumeLiveFocus() },
-                        period = period,
-                    )
-                }
-            }
-
             }
 
             FiveStateDemoBar()
@@ -402,9 +379,26 @@ internal fun <V> MutableMap<String, V>.retainOnly(visibleIds: Collection<String>
     keys.retainAll(visibleIds.toSet())
 }
 
-/** 页头：「今日已记录 N 条 · 最近更新 HH:mm」+ 大标题 + 排序按钮（44dp，0.96，LIGHT）。 */
+/**
+ * 页头副标题：按档写「今日已记录 / 近 7 天共 / 近 30 天共」。
+ *
+ * 原来固定写「今日已记录 N 条」，切到 30 天档就变成「今日已记录 491 条」——491 是 30 天的量，
+ * 冠以「今日」即假读数（真机验收发现）。
+ */
+internal fun liveHeadCountText(period: OverviewPeriod, count: Int): String = when (period) {
+    OverviewPeriod.TODAY -> "今日已记录 " + count + " 条"
+    OverviewPeriod.WEEK -> "近 7 天共 " + count + " 条"
+    OverviewPeriod.MONTH -> "近 30 天共 " + count + " 条"
+}
+
+/** 页头：「{按档计数文案} · 最近更新 HH:mm」+ 大标题 + 排序按钮（44dp，0.96，LIGHT）。 */
 @Composable
-internal fun LivePageHead(count: Int, lastUpdatedAt: Long, onSortClick: () -> Unit) {
+internal fun LivePageHead(
+    count: Int,
+    lastUpdatedAt: Long,
+    onSortClick: () -> Unit,
+    period: OverviewPeriod = OverviewPeriod.TODAY,
+) {
     val t = LocalDesignTokens.current
     val interaction = remember { MutableInteractionSource() }
     val haptic = rememberHaptic()
@@ -418,7 +412,7 @@ internal fun LivePageHead(count: Int, lastUpdatedAt: Long, onSortClick: () -> Un
     ) {
         Column(Modifier.weight(1f)) {
             MetaText(
-                "今日已记录 " + count + " 条 · 最近更新 " +
+                liveHeadCountText(period, count) + " · 最近更新 " +
                     (if (lastUpdatedAt > 0L) formatClock(lastUpdatedAt) else PLACEHOLDER),
             )
             Spacer(Modifier.height(t.space2))

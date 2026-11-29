@@ -76,24 +76,3 @@ s27-import-err	s27-验证器	待实现	s27-验证器 · 备份与导入屏（加
 s27-import-cancel	s27-验证器	待实现	s27-验证器 · 备份与导入屏（加密导出 / Aegis / 2FAS 导入 / 不支持格式报错）：屏已接线 screen-s27，内容级锚点未打
 s27-import-confirm	s27-验证器	待实现	s27-验证器 · 备份与导入屏（加密导出 / Aegis / 2FAS 导入 / 不支持格式报错）：屏已接线 screen-s27，内容级锚点未打
 s07-metric-week	s07-统计分析	待实现	实现任务 task-4 跟进：本周档指标分段沿用原型新增锚点，Kotlin 侧未打 tag
-s03-range	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-pane-today	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-chart24h	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-chart24h-fs	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-pane-7d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-bars-fs	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-method7d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-legend7d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-records7d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-chips7d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-loadmore7d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-pane-30d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-bars30d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-bars30d-fs	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-method30d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-legend30d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-records30d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-chips30d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-loadmore30d	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-fullscreen	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s03-fullscreen-close	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag

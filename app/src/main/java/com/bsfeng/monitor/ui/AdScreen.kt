@@ -96,6 +96,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
+import com.bsfeng.monitor.ui.components.rememberChartFullscreenState
+import com.bsfeng.monitor.ui.components.ChartFullscreenHost
+import com.bsfeng.monitor.ui.components.ChartFrame
+import com.bsfeng.monitor.ui.components.ChartFrameKind
+import com.bsfeng.monitor.ui.components.ChartValueLabels
+import androidx.compose.foundation.layout.BoxWithConstraints
+import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
 
 /**
  * 错态「重试」转骨架的展示窗口。
@@ -104,6 +111,9 @@ import java.time.ZoneId
  * 展示骨架（按钮已卸载、不可连点），窗口结束回到真实态。补完成回调后可删掉这个常量。
  */
 private const val RETRY_SKELETON_MS = 800L
+
+/** 「加载更早」一次追加的记录条数。 */
+private const val AD_PAGE_SIZE = 20
 
 /**
  * 记录行时间列宽。
@@ -152,6 +162,13 @@ fun AdScreen(
     val isLoading by adViewModel.isLoading.collectAsState()
     val loadError by adViewModel.loadError.collectAsState()
     val windowStart by adViewModel.windowStart.collectAsState()
+    // 档位（今日 / 近 7 天 / 近 30 天）：VM 持有；三档统计一次取齐，切档零查库
+    val period by adViewModel.period.collectAsState()
+    val periodStatsSet by adViewModel.periodStats.collectAsState()
+    val currentStats = periodStatsSet.of(period)
+    // 当前档的逐桶跳过次数（今日 24 小时 / 7·30 天逐日）
+    val periodSeries = currentStats.events
+    val fullscreen = rememberChartFullscreenState()
 
     val t = LocalDesignTokens.current
     val toast = rememberToastHostState()
@@ -231,6 +248,15 @@ fun AdScreen(
     }
     val chipItems = remember(records) { SkipMethod.entries.map { it.label + " " + countOf(it) } }
 
+    // 「加载更早」：只控制**展示条数**，不改窗口、不重查库（记录已按当前档取回）。
+    // 切档或换筛选回到首页长度，避免上一档翻了 5 页、切过来第一屏就是 300 行。
+    var shownCount by remember(period, methodIndex) { mutableIntStateOf(AD_PAGE_SIZE) }
+    val visiblePaged = remember(visible, shownCount) { visible.take(shownCount) }
+    // 方式构成按**本档全量**算（不是当前 chip 筛选后的）：环是构成，被筛选截断就成了一种方式独大。
+    val methodCounts = remember(records) {
+        SkipMethod.entries.filter { it != SkipMethod.ALL }.associateWith { m -> records.count { it.method == m } }
+    }
+
     fun refresh() {
         // 刷新中再点不叠加旋转、不追加 toast。
         if (refreshing) return
@@ -265,17 +291,39 @@ fun AdScreen(
     ) {
         Column(Modifier.fillMaxSize()) {
             AdScreenHead(
-                todayCount = todayCount,
+                todayCount = periodSeries.total.toInt(),
+                periodLabel = period.label,
                 lastSkipAt = lastSkipAt,
                 rotationZ = { refreshRotation.value },
                 onRefresh = { refresh() },
+            )
+
+            // 档位条（锚点 s03-range）：今日 / 近 7 天 / 近 30 天
+            AdRangeSegment(
+                selected = period,
+                onSelect = {
+                    if (it != period) {
+                        adViewModel.setPeriod(it)
+                        // 切档复位方式筛选：7 天的「规则 24」与 30 天的「规则 96」不是同一批（同 s02 口径）
+                        methodIndex = 0
+                    }
+                },
+                modifier = Modifier.padding(horizontal = t.space4, vertical = t.space2),
             )
 
             Box(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .testTag("s03-content"),
+                    .testTag("s03-content")
+                    // pane 锚点按档（原型 .s03-pane[data-panel]）：字面量 when，对账脚本认得出
+                    .then(
+                        when (period) {
+                            OverviewPeriod.TODAY -> Modifier.testTag("s03-pane-today")
+                            OverviewPeriod.WEEK -> Modifier.testTag("s03-pane-7d")
+                            OverviewPeriod.MONTH -> Modifier.testTag("s03-pane-30d")
+                        },
+                    ),
             ) {
                 when (state) {
                     // 五态一律走 ui/components 的共享件（骨架也走 StateSkeleton）：
@@ -321,7 +369,7 @@ fun AdScreen(
                     }
 
                     FiveState.POPULATED -> AdRecordList(
-                        visible = visible,
+                        visible = visiblePaged,
                         allRecords = records,
                         methodIndex = methodIndex,
                         chipItems = chipItems,
@@ -329,9 +377,17 @@ fun AdScreen(
                         confirmedCount = confirmedCount,
                         avgCost = avgCost,
                         savedTotal = savedTotal,
-                        dailyCounts7 = dailyCounts7,
-                        labels = labels,
-                        rangeLabel = rangeLabel,
+                        dailyCounts7 = periodSeries.values(),
+                        labels = periodSeries.buckets.map { it.label },
+                        rangeLabel = rangeLabelOf(period, periodSeries),
+                        period = period,
+                        periodSeries = periodSeries,
+                        fullscreen = fullscreen,
+                        methodCounts = methodCounts,
+                        totalOfPeriod = visible.size,
+                        hasMoreInPeriod = visiblePaged.size < visible.size,
+                        onLoadMore = { shownCount += AD_PAGE_SIZE },
+                        trendFullscreen = fullscreen,
                         replayTick = replayTick,
                         onReplay = {
                             haptic(HapticTone.LIGHT)
@@ -393,6 +449,8 @@ fun AdScreen(
 internal fun AdScreenHead(
     todayCount: Int,
     lastSkipAt: Long,
+    /** 档位名（今日 / 近 7 天 / 近 30 天）：副标题前缀跟它走，不再固定写「今日」。 */
+    periodLabel: String = "今日",
     rotationZ: () -> Float,
     onRefresh: () -> Unit,
 ) {
@@ -408,7 +466,7 @@ internal fun AdScreenHead(
     ) {
         Column(Modifier.weight(1f)) {
             MetaText(
-                "今日 " + todayCount + " 次 · 最近 " +
+                periodLabel + " " + todayCount + " 次 · 最近 " +
                     (if (lastSkipAt > 0L) formatClockSec(lastSkipAt) else PLACEHOLDER),
             )
             Spacer(Modifier.height(t.space2))
@@ -484,6 +542,16 @@ internal fun AdRecordList(
     dailyCounts7: List<Float>,
     labels: List<String>,
     rangeLabel: String,
+    /** 当前档位（今日 / 近 7 天 / 近 30 天）：锚点与卡头文案都跟它走。 */
+    period: OverviewPeriod = OverviewPeriod.WEEK,
+    /** 当前档的逐桶序列（趋势卡与主图共用）。 */
+    periodSeries: com.bsfeng.monitor.ui.overview.period.PeriodSeries? = null,
+    fullscreen: com.bsfeng.monitor.ui.components.ChartFullscreenState? = null,
+    methodCounts: Map<SkipMethod, Int> = emptyMap(),
+    totalOfPeriod: Int = visible.size,
+    hasMoreInPeriod: Boolean = false,
+    onLoadMore: () -> Unit = {},
+    trendFullscreen: com.bsfeng.monitor.ui.components.ChartFullscreenState? = null,
     replayTick: Int,
     onReplay: () -> Unit,
     onSelectMethod: (Int) -> Unit,
@@ -512,9 +580,27 @@ internal fun AdRecordList(
                         replayTick = replayTick,
                         onReplay = onReplay,
                         onOpenRules = onOpenRules,
+                        period = period,
                     )
                 }
             }
+        }
+
+        // 今日档的主图（锚点 s03-chart24h）：逐时跳过柱 + 全屏；7/30 天的图在列表底部（s03-bars / s03-bars30d）
+        if (period == OverviewPeriod.TODAY) {
+            item(key = "chart24h") {
+                Box(Modifier.fillMaxWidth().testTag("s03-chart24h").staggerEnterAt(1)) {
+                    Box(Modifier.padding(horizontal = t.space4)) {
+                        AdHourlyChartCard(
+                            values = dailyCounts7,
+                            labels = labels,
+                            fullscreen = fullscreen,
+                            onOpenRules = onOpenRules,
+                        )
+                    }
+                }
+            }
+            item(key = "gap-after-chart24h") { Spacer(Modifier.height(t.space3)) }
         }
 
         item(key = "gap-before-breakdown") { Spacer(Modifier.height(t.space3)) }
@@ -524,7 +610,7 @@ internal fun AdRecordList(
         item(key = "breakdown") {
             Box(Modifier.fillMaxWidth().testTag("s03-breakdown").staggerEnterAt(1)) {
                 Box(Modifier.padding(horizontal = t.space4)) {
-                    AdBreakdownBlock(records = allRecords, totalCount = totalCount)
+                    AdBreakdownBlock(records = allRecords, totalCount = totalCount, period = period)
                 }
             }
         }
@@ -535,7 +621,15 @@ internal fun AdRecordList(
         // 记录行本体是 LazyColumn 的 items（无法被同一 item 包住，同 s10-rules / s11-list 处置），
         // 所以这里包住前两段：x/w 与原型一致，h 只含小节头 + chip（原型含整张记录卡）。
         item(key = "records-head") {
-            Column(Modifier.fillMaxWidth().testTag("s03-records")) {
+            Column(
+                Modifier.fillMaxWidth().then(
+                    when (period) {
+                        OverviewPeriod.MONTH -> Modifier.testTag("s03-records30d")
+                        OverviewPeriod.WEEK -> Modifier.testTag("s03-records7d")
+                        else -> Modifier.testTag("s03-records")
+                    },
+                ),
+            ) {
                 Column(Modifier.padding(horizontal = t.space4)) {
                     // 原型 .sec-head 没有上内边距（h3 行盒紧贴 .pad.stack 的起点），原先的 space1 会让 chip 组下移。
                     Row(
@@ -559,7 +653,13 @@ internal fun AdRecordList(
                         items = chipItems,
                         selectedIndex = methodIndex,
                         onSelect = onSelectMethod,
-                        modifier = Modifier.testTag("s03-chips"),
+                        modifier = Modifier.then(
+                            when (period) {
+                                OverviewPeriod.MONTH -> Modifier.testTag("s03-chips30d")
+                                OverviewPeriod.WEEK -> Modifier.testTag("s03-chips7d")
+                                else -> Modifier.testTag("s03-chips")
+                            },
+                        ),
                     )
                 }
             }
@@ -609,9 +709,49 @@ internal fun AdRecordList(
 
         item(key = "gap-before-trend") { Spacer(Modifier.height(t.space3)) }
 
+        if (period != OverviewPeriod.TODAY) {
+            item(key = "method") {
+                Box(
+                    Modifier.fillMaxWidth().staggerEnterAt(3).then(
+                        when (period) {
+                            OverviewPeriod.WEEK -> Modifier.testTag("s03-method7d")
+                            else -> Modifier.testTag("s03-method30d")
+                        },
+                    ),
+                ) {
+                    AdMethodRingCard(
+                        title = if (period == OverviewPeriod.WEEK) "近 7 天方式构成" else "近 30 天方式构成",
+                        caption = "本档 " + methodCounts.values.sum() + " 次 · 点图例高亮该方式",
+                        legendTag = if (period == OverviewPeriod.WEEK) "s03-legend7d" else "s03-legend30d",
+                        readoutTag = "s03-method-readout",
+                        counts = methodCounts,
+                        selectedMethod = SkipMethod.entries[methodIndex],
+                        onPickMethod = { pick -> onSelectMethod(SkipMethod.entries.indexOf(pick)) },
+                    )
+                }
+            }
+            if (hasMoreInPeriod) {
+                item(key = "loadmore") {
+                    AdLoadMore(
+                        anchorTag = if (period == OverviewPeriod.WEEK) "s03-loadmore7d" else "s03-loadmore30d",
+                        remaining = (totalOfPeriod - visible.size).coerceAtLeast(0),
+                        step = AD_PAGE_SIZE,
+                        onClick = onLoadMore,
+                    )
+                }
+            }
+        }
+
         item(key = "trend") {
-            // 原型锚点 s03-bars 挂在 .pad 外层（x=0 / w=393），趋势卡在内层吃 16 内边距。
-            Box(Modifier.fillMaxWidth().testTag("s03-bars").staggerEnterAt(2)) {
+            // 原型锚点 s03-bars（7 天）/ s03-bars30d（30 天）挂在 .pad 外层，卡片在内层吃 16 内边距
+            Box(
+                Modifier.fillMaxWidth().staggerEnterAt(2).then(
+                    when (period) {
+                        OverviewPeriod.MONTH -> Modifier.testTag("s03-bars30d")
+                        else -> Modifier.testTag("s03-bars")
+                    },
+                ),
+            ) {
                 Box(Modifier.padding(horizontal = t.space4)) {
                     AdTrendBlock(
                         dailyCounts7 = dailyCounts7,
@@ -619,6 +759,11 @@ internal fun AdRecordList(
                         rangeLabel = rangeLabel,
                         // 回顾性补充数据：任一项缺失即整项不出现，三项全空则整行不渲染。
                         extras = reviewExtras(confirmedCount, avgCost, savedTotal),
+                        title = trendTitleOf(period),
+                        fsTag = if (period == OverviewPeriod.MONTH) "s03-bars30d-fs" else "s03-bars-fs",
+                        onFullscreen = trendFullscreen?.let { state -> { state.open() } },
+                        // 30 天档 30 个 5 位日期放不下：抽稀到 6 格（末位由 ChartXAxis 贴右，不溢出）
+                        xTickStep = if (period == OverviewPeriod.MONTH) 6 else null,
                     )
                 }
             }
@@ -725,5 +870,29 @@ private fun AdEdgeContent() {
     Spacer(Modifier.height(t.space2))
     DetailRow("命中规则", PLACEHOLDER, first = true)
 }
-
-
+/** s03 档位条（锚点 s03-range）：今日 / 近 7 天 / 近 30 天，复用公共 SegmentedControl。 */
+@Composable
+internal fun AdRangeSegment(
+    selected: OverviewPeriod,
+    onSelect: (OverviewPeriod) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    com.bsfeng.monitor.ui.components.SegmentedControl(
+        options = listOf("今日", "近 7 天", "近 30 天"),
+        selectedIndex = when (selected) {
+            OverviewPeriod.TODAY -> 0
+            OverviewPeriod.WEEK -> 1
+            OverviewPeriod.MONTH -> 2
+        },
+        onSelect = { index ->
+            onSelect(
+                when (index) {
+                    0 -> OverviewPeriod.TODAY
+                    1 -> OverviewPeriod.WEEK
+                    else -> OverviewPeriod.MONTH
+                },
+            )
+        },
+        modifier = modifier.testTag("s03-range"),
+    )
+}

@@ -119,7 +119,8 @@ class AdViewModel : ViewModel() {
      * 查询窗口同步跟着它走：切到「近 30 天」时 [records] 才需要 30 天的量；
      * 若固定只查 7 天，30 天档的柱子会有一半永远是 0 —— 那种「没有数据」是假的。
      */
-    private val _period = MutableStateFlow(OverviewPeriod.WEEK)
+    // 默认「今日」：原型 s03-r1 checked，页头副标题也写「今日 N 次」（与档位同源，不再出现跨档口径）
+    private val _period = MutableStateFlow(OverviewPeriod.TODAY)
     val period: StateFlow<OverviewPeriod> = _period.asStateFlow()
 
     /** 三档的跳过次数序列 + 方式构成（一次取齐，切档零查库；失败保留旧值）。 */
