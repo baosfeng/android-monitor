@@ -39,25 +39,26 @@ internal class FinanceStatsService(private val dao: FinanceDao) {
     }
 
     /**
-     * 年度 Top 一级分类（s07「年度 Top 分类」卡）。
+     * 区间内的一级分类金额（降序**全量**）：s07 各档环形图 / Top 分类的唯一数据源。
      *
-     * 走 [FinanceDao.getCategoryBreakdownByDateRange] 的区间聚合，再按 [CategoryTree.aggregateByTopLevel]
-     * 把二级归到一级 —— 与分类环、预算进度同一套归并口径，同一个分类在三处不会出现两个名字。
-     * 排序 / 截断在纯函数 [topCategoriesOf] 里，可 JVM 单测。
+     * 聚合路径：区间 SQL（[FinanceDao.getCategoryBreakdownByDateRange]）
+     * + [CategoryTree.aggregateByTopLevel] 把二级归到一级 —— 与分类环、预算进度同一套归并口径，
+     * 同一个分类在三处不会出现两个名字。排序与「滤掉净额 ≤ 0」复用 [topCategoriesOf]，
+     * 只把「取前 N 个」交给调用方，所以同一份数据在两处不会排出两种顺序。
      *
-     * @return 金额降序的前 [limit] 个一级分类；区间为空（未来年 / 无数据）返回空列表
+     * @param type [FinanceManager.TYPE_EXPENSE] / [FinanceManager.TYPE_INCOME]
+     * @return 金额降序的全部一级分类；区间反了（fromDate > toDate）返回空列表
      */
-    fun yearTopCategories(
+    fun periodBreakdown(
         fromDate: String,
         toDate: String,
-        limit: Int = YEAR_TOP_CATEGORY_LIMIT,
+        type: Int = FinanceManager.TYPE_EXPENSE,
     ): List<CategoryAmount> {
         if (fromDate > toDate) return emptyList()
         val rows = CategoryTree(dao.getAllCategories())
-            .aggregateByTopLevel(
-                dao.getCategoryBreakdownByDateRange(fromDate, toDate, FinanceManager.TYPE_EXPENSE),
-            )
-        return topCategoriesOf(rows, limit)
+            .aggregateByTopLevel(dao.getCategoryBreakdownByDateRange(fromDate, toDate, type))
+        // 全量交给调用方：先按同一套排序 / 过滤取完，再按需要截断（Top 5 / 环形图前 6 片）
+        return topCategoriesOf(rows, Int.MAX_VALUE)
     }
 
     /** 分类占比（一律归到一级）：环形图/图例只出现一级名 */

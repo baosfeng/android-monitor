@@ -150,3 +150,7 @@ s19	s19-sw-back	几何	同上：开关宽 56 / 原型 52（y 差 3.4 是组内�
 s19	s19-save-all	几何	原型自身缺陷：.s19-save-all 的 width:calc(100% - var(--space-8)) 因变量未定义整条失效，退回 .save 的 width:100% → x=16/w=393 右溢出 16px；实现按左右 16（361 宽）绘制，不复刻溢出
 s19	s19-int-off	几何	字体字宽：五个 chip 里「关闭」累计 x 差 3.3（其余四个 ≤2.3），12sp 与原型 11px 的中文字宽差
 s18	s18-foot	文案	原型是演示声明（「演示数据：…原型示例值…」），生产界面改成产品文案（数据来自官方接口、只存本机）；leader 要求不把演示声明搬上真实界面
+s07	s07-chart-month	几何	未到期日期画 0 高柱：原型把「已过日期之后」画成虚线点，实现只画 0 高柱（A 类翻译损耗，不为虚线新增组件）；主图卡高 258.7 / 原型 240.9，因 ChartFrame 的 X 轴刻度行在 canvas 之外（原型把轴画在同一张 svg 内）
+s07	s07-chart-week	几何	与 s07-chart-month 同族：分组柱自绘 Canvas 的 Y 轴列（padL 30）与 X 轴日号行在绘图区之外，原型是一张 viewBox 340×176 的 svg
+s07	s07-chart-year	几何	与 s07-chart-month 同族：双线图的 Y 轴刻度列与 X 轴月份行在 canvas 之外（原型 svg 自带轴）
+s07	s07-stats-day	文案	数据源边界：今日「最大一笔」与今日逐笔图注取自**浏览月**交易列表（FinanceViewModel.monthlyTransactions），浏览月≠当前月时该格给「—」、图注退回「逐时桶 · 合计 ¥X」；数据层只按月交付交易列表

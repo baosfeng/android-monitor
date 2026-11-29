@@ -44,6 +44,12 @@ fun RingChart(
     size: Dp = 128.dp,
     centerLabel: String? = null,
     animated: Boolean = rememberMotionEnabled(),
+    /**
+     * 分片端点样式。默认 [StrokeCap.Round]（既有调用点不变）；厚环 + 占比很小的分片时改
+     * [StrokeCap.Butt]：圆头端帽会让 9.5% 的一片看起来像 20%，端帽的圆弧在环内外两侧鼓出，
+     * 读起来「不是同心环」（s07 分类构成实测）。
+     */
+    cap: StrokeCap = StrokeCap.Round,
 ) {
     val t = LocalDesignTokens.current
     val ramp = colors ?: t.chartRamp
@@ -75,7 +81,7 @@ fun RingChart(
                                 useCenter = false,
                                 topLeft = Offset(center.x - radius, center.y - radius),
                                 size = Size(radius * 2f, radius * 2f),
-                                style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                                style = Stroke(width = strokePx, cap = cap),
                             )
                         }
                         start += sweep

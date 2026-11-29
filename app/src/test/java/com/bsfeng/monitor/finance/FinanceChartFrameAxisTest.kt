@@ -5,7 +5,6 @@ package com.bsfeng.monitor.finance
 
 import com.bsfeng.monitor.finance.model.PeriodBucket
 import com.bsfeng.monitor.finance.model.PeriodStats
-import com.bsfeng.monitor.finance.ui.YEAR_TREND_X_TICKS
 import com.bsfeng.monitor.ui.components.CHART_X_TICKS_MAX
 import com.bsfeng.monitor.ui.components.ChartFrameKind
 import com.bsfeng.monitor.ui.components.chartLabelRowIndex
@@ -98,11 +97,12 @@ class FinanceChartFrameAxisTest {
     }
 
     @Test
-    fun `双线图可用原型固定刻度 1 3 5 7 9 12`() {
+    fun `双线图可显式指定全部十二个刻度`() {
+        // s07 本年档按定稿原型把 1..12 全标（旧的 1/3/5/7/9/12 六点口径已废止）
         val labels = (1..12).map { it.toString() }
-        val picks = dualLineXTicks(labels, YEAR_TREND_X_TICKS)
-        assertEquals(listOf("1", "3", "5", "7", "9", "12"), picks.map { it.second })
-        assertEquals(listOf(0, 2, 4, 6, 8, 11), picks.map { it.first })
+        val picks = dualLineXTicks(labels, labels.indices.toList())
+        assertEquals(labels, picks.map { it.second })
+        assertEquals(12, picks.size)
     }
 
     @Test

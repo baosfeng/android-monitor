@@ -5,6 +5,7 @@ package com.bsfeng.monitor.finance
 
 import com.bsfeng.monitor.finance.model.PeriodBucket
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 
 /** day 档分桶数（按小时） */
@@ -66,6 +67,25 @@ internal object FinancePeriodRange {
         }
     }
 
+    /**
+     * 浏览月的整月区间（含两端）：1 日 .. 月末。
+     *
+     * 与 [rangeOf] 的 MONTH 档（1 日 .. 今天）不同：本月档的主图是**整个月**的逐日柱，
+     * 三值也要与月度 KPI（`date >= 月初 && < 下月初`）对齐，否则同一屏的「本月支出」与
+     * 柱状图之和会对不上。未到的日子库里没有账，桶自然是 0。
+     *
+     * 未来月退化为该月 1 日这一天 —— 与 [yearRangeOf] 的未来年同构，不把还没到的月份
+     * 当成统计范围（与 [monthElapsedDays] 未来月 = 0 同一条口径）。
+     */
+    fun monthRangeOf(yearMonth: String, today: LocalDate): Pair<String, String> {
+        // 脏月份字符串不猜一个月出来：区间原样返回，桶序列为空（[monthDates] 解析失败）
+        val target = runCatching { YearMonth.parse(yearMonth) }.getOrNull()
+            ?: return yearMonth to yearMonth
+        val start = target.atDay(1).toString()
+        val current = YearMonth.of(today.year, today.monthValue)
+        return if (target.isAfter(current)) start to start else start to target.atEndOfMonth().toString()
+    }
+
     /** 分桶标签序列（长度即图表桶数）。 */
     fun labelsOf(period: FinancePeriod, fromDate: String, toDate: String): List<String> = when (period) {
         FinancePeriod.DAY -> hourLabels()
@@ -100,6 +120,17 @@ internal object FinancePeriodRange {
     fun lastDaysDates(today: LocalDate): List<String> =
         (LAST_DAYS - 1 downTo 0).map { today.minusDays(it.toLong()).toString() }
 
+    /**
+     * 整月逐日日期序列（1 日 .. 月末，yyyy-MM-dd）：浏览月分桶的边界。
+     *
+     * 解析不出来返回空列表（与 [monthRangeOf] 同一条口径：脏月份不猜一个月出来，
+     * 宁可桶序列为空）。
+     */
+    fun monthDates(fromDate: String): List<String> {
+        val start = runCatching { LocalDate.parse(fromDate) }.getOrNull() ?: return emptyList()
+        return (1..start.lengthOfMonth()).map { start.withDayOfMonth(it).toString() }
+    }
+
     /** 日期标签 yyyy-MM-dd → MM-dd（原型给 08..14，补上月份避免跨月时两个「05」撞车）。 */
     fun shortDateLabel(date: String): String = if (date.length >= 7) date.substring(5) else date
 
@@ -110,6 +141,20 @@ internal object FinancePeriodRange {
     fun fillDays(dates: List<String>, rows: Map<String, PeriodBucket>): List<PeriodBucket> =
         dates.map { date ->
             val label = shortDateLabel(date)
+            val bucket = rows[date]
+            if (bucket == null) PeriodBucket(label = label) else bucket.copy(label = label)
+        }
+
+    /**
+     * 整月按日铺满：SQL 侧分桶键是完整日期（[FinancePeriodAggregator.dailyRows]），
+     * x 轴标签改写成**日号**（"1".."31"），与 [labelsOf] 的 MONTH 档标签同源。
+     *
+     * 为什么不用 [fillDays] 的 MM-dd：本月档的横轴就是这个月的第几天，31 格一一对应，
+     * 每个刻度重复同一个 "10-" 前缀只是噪音。
+     */
+    fun fillMonthDays(dates: List<String>, rows: Map<String, PeriodBucket>): List<PeriodBucket> =
+        dates.map { date ->
+            val label = runCatching { LocalDate.parse(date).dayOfMonth.toString() }.getOrDefault(date)
             val bucket = rows[date]
             if (bucket == null) PeriodBucket(label = label) else bucket.copy(label = label)
         }

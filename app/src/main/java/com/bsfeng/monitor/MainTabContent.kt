@@ -224,8 +224,6 @@ internal fun MainTabContent(
                 }
                 is FinanceRoute.Stats -> FinanceStatsScreen(
                     currentMonth = fvm.currentMonth.collectAsState().value,
-                    stats = fvm.monthlyStats.collectAsState().value,
-                    categoryBreakdown = fvm.categoryBreakdown.collectAsState().value,
                     onPreviousMonth = { fvm.previousMonth() },
                     onNextMonth = { fvm.nextMonth() },
                     // s07-empty-add：空态「新增一笔」跳到新增表单，浏览月按当前统计月带过去；

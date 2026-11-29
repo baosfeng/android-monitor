@@ -5,6 +5,7 @@ package com.bsfeng.monitor.finance
 
 import com.bsfeng.monitor.finance.model.PeriodStats
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * 近 7 天滚动统计的 unitKey（不属五档，单独一个键；界面按它取 [PeriodStats] 时不会与 WEEK 撞车）。
@@ -80,29 +81,40 @@ internal class FinancePeriodService(private val dao: FinanceDao) {
         FinancePeriod.entries.map { periodStats(it, today) }
 
     /**
-     * 指定自然年的年度统计（s07 年度趋势 / 年度 Top 分类 / 年累计 / 周均共用）。
+     * 浏览月的整月统计（s07 本月档：逐日柱 + 三值 + 笔数）。
      *
-     * 与 [periodStats] 的 YEAR 档只差区间：YEAR 档恒为「今天所在的年」，这里按调用方给的年份取 ——
-     * 统计页的月份条能翻到往年，年度区块必须跟着浏览月走，否则翻到 2025 年看到的仍是今年的趋势。
+     * 与五档里的 [FinancePeriod.MONTH] 只差区间：五档是「1 日 .. 今天」，这里是「1 日 .. 月末」
+     * （[FinancePeriodRange.monthRangeOf]）。本月档的主图要看整个月的逐日柱，三值又要与月度 KPI
+     * 对得上，所以两端都取整月；未来月退化为该月首日，得到全 0 桶。
      *
-     * 分桶键仍复用 [FinancePeriod.YEAR]（12 个月、标签 1..12），与五档图表同一套口径。
+     * 三值仍走 SQL SUM（与 [periodStats] 同一口径，退款负额抵扣支出），分桶按日聚合后铺成
+     * 「1 .. 当月天数」的定长序列，标签是日号（见 [FinancePeriodRange.fillMonthDays]）。
+     *
+     * @param today 宿主本地日期（默认取系统时区今天）；只在判定「未来月」时用到，单测注入固定值
      */
-    fun yearStats(year: Int, today: LocalDate = LocalDate.now()): PeriodStats {
-        val (fromDate, toDate) = FinancePeriodRange.yearRangeOf(year, today)
+    fun monthStats(yearMonth: String, today: LocalDate = LocalDate.now()): PeriodStats {
+        val (fromDate, toDate) = FinancePeriodRange.monthRangeOf(yearMonth, today)
+        val dates = FinancePeriodRange.monthDates(fromDate)
         val expense = dao.sumByPeriod(fromDate, toDate, FinanceManager.TYPE_EXPENSE)
         val income = dao.sumByPeriod(fromDate, toDate, FinanceManager.TYPE_INCOME)
         val count = dao.countByPeriod(fromDate, toDate)
-        val buckets = dao.bucketsByPeriod(FinancePeriod.YEAR, fromDate, toDate)
+        val rows = dao.dailyBuckets(fromDate, toDate)
 
         return PeriodStats(
-            unitKey = FinancePeriod.YEAR.key,
-            unitLabel = year.toString() + " 年",
+            unitKey = FinancePeriod.MONTH.key,
+            unitLabel = monthLabelOf(yearMonth),
             fromDate = fromDate,
             toDate = toDate,
             totalExpense = expense,
             totalIncome = income,
             transactionCount = count,
-            buckets = buckets,
+            buckets = FinancePeriodRange.fillMonthDays(dates, rows),
         )
+    }
+
+    /** 浏览月标题 "yyyy 年 M 月"（本月档 KPI 的档名）；解析失败原样返回，不猜年月。 */
+    private fun monthLabelOf(yearMonth: String): String {
+        val parsed = runCatching { YearMonth.parse(yearMonth) }.getOrNull() ?: return yearMonth
+        return parsed.year.toString() + " 年 " + parsed.monthValue + " 月"
     }
 }

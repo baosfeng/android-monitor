@@ -255,29 +255,30 @@ class FinanceManager internal constructor(context: Context) {
         withContext(Dispatchers.IO) { periodService.lastDaysStats(today) }
 
     /**
-     * 指定自然年的年度统计（s07 年度趋势 / 年累计 / 周均）；年份跟统计页月份条走。
+     * 浏览月的整月统计（s07 本月档：逐日桶 + 三值 + 笔数）。
      *
-     * 与五档里的 YEAR 档同一套分桶与三值口径，只是年由调用方指定，见 [FinancePeriodService.yearStats]。
+     * 与五档里的 MONTH 档只差区间：这档是「该月 1 日 .. 月末」，跟月份条走；
+     * 五档 MONTH 恒为「今天所在月 1 日 .. 今天」。见 [FinancePeriodService.monthStats]。
      */
-    suspend fun getYearStats(year: Int): PeriodStats = withContext(Dispatchers.IO) {
-        periodService.yearStats(year)
+    suspend fun getMonthStats(yearMonth: String): PeriodStats = withContext(Dispatchers.IO) {
+        periodService.monthStats(yearMonth)
     }
 
-    /** 单测注入固定「今天」的版本（区间边界：往年整年、今年到今天、未来年为空）。 */
-    internal suspend fun getYearStatsAt(year: Int, today: java.time.LocalDate): PeriodStats =
-        withContext(Dispatchers.IO) { periodService.yearStats(year, today) }
+    /** 单测注入固定「今天」的版本（未来月 / 闰年桶数边界）。 */
+    internal suspend fun getMonthStatsAt(yearMonth: String, today: java.time.LocalDate): PeriodStats =
+        withContext(Dispatchers.IO) { periodService.monthStats(yearMonth, today) }
 
     /**
-     * 指定区间的年度 Top 一级分类（s07「年度 Top 分类」）。
+     * 任意区间内的一级分类金额（降序全量）：s07 各档环形图 / Top 分类共用。
      *
-     * 区间来自 [getYearStats] 的 fromDate/toDate，两处同源 —— 趋势图与 Top 分类永远数的是同一段时间。
+     * 可见性是 internal：[CategoryAmount] 是模块内类型，public 方法暴露它会构建失败。
      */
-    internal suspend fun getYearTopCategories(
+    internal suspend fun getPeriodBreakdown(
         fromDate: String,
         toDate: String,
-        limit: Int = YEAR_TOP_CATEGORY_LIMIT,
+        type: Int = TYPE_EXPENSE,
     ): List<CategoryAmount> = withContext(Dispatchers.IO) {
-        statsService.yearTopCategories(fromDate, toDate, limit)
+        statsService.periodBreakdown(fromDate, toDate, type)
     }
 
     // ========== 分类 ==========

@@ -146,30 +146,38 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     private val periodSequence = AtomicInteger(0)
     private var periodJob: Job? = null
 
-    // ========== 年度聚合（s07 年度趋势 / 年度 Top 分类 / 年累计 / 周均） ==========
+    // ========== 浏览月聚合（s07 本月档：逐日柱 + 环形图） ==========
 
     /**
-     * 当前**浏览月所属自然年**的年度统计（12 个月分桶 + 支出 / 收入合计）。
+     * 浏览月的整月统计（区间 1 日 .. 月末，逐日桶）：s07 本月档的 KPI 与主图。
      *
-     * 口径跟月份条走而不是写死「今年」：统计页能翻到往年，翻到 2025 年时年度趋势与 Top 分类
-     * 必须跟着变成 2025 年（见 [FinancePeriodRange.yearRangeOf]）。null = 还没取到。
+     * 与 [allPeriodStats] 里的 MONTH 档不是一回事：那档恒为「今天所在月 1 日 .. 今天」，
+     * 这档跟月份条走（可翻到往年 / 未来月），翻月后本月档的三值才不会与月度 KPI 分叉。
+     * null = 还没取到。
      */
-    private val _yearStats = MutableStateFlow<PeriodStats?>(null)
-    val yearStats: StateFlow<PeriodStats?> = _yearStats.asStateFlow()
+    private val _monthStats = MutableStateFlow<PeriodStats?>(null)
+    val monthStats: StateFlow<PeriodStats?> = _monthStats.asStateFlow()
 
-    /** 年度 Top 一级分类（金额降序，最多 [YEAR_TOP_CATEGORY_LIMIT] 个）；与 [yearStats] 同一次刷新写入。 */
-    private val _yearTopCategories = MutableStateFlow<List<CategoryAmount>>(emptyList())
+    /** 浏览月一级分类金额（降序全量，环形图 / 图例的数据源）；与 [monthStats] 同批写入。 */
+    private val _monthBreakdown = MutableStateFlow<List<CategoryAmount>>(emptyList())
+
+    /** 可见性必须是 internal：[CategoryAmount] 是模块内类型，public 会报 exposing internal type。 */
+    internal val monthBreakdown: StateFlow<List<CategoryAmount>> = _monthBreakdown.asStateFlow()
+
+    // ========== 各档分类构成（s07 环形图：今日 / 本周 / 本年 / 全部） ==========
 
     /**
-     * 可见性必须是 internal：[CategoryAmount] 是模块内类型，写成 public 会报
-     * 「public property exposes its internal type argument」（构建期硬错误）。
-     * 统计页与本 ViewModel 同模块，读它不受影响。
+     * 档位 unitKey → 该档区间内的一级分类金额（降序全量）。
+     *
+     * 一次取齐：五档统计到手后的同一次刷新里，每档按自己的 fromDate..toDate 各查一次，切档不再查库。
+     * **不含 month**：本月档的构成跟浏览月走（区间 1 日 .. 月末，读 [monthBreakdown]），而五档 MONTH
+     * 的区间是「1 日 .. 今天」—— 两个口径同时挂在同一个 key 上必然被读错一个。
+     *
+     * 键仍用 [FinancePeriod.key]（"day" / "week" / "year" / "all"），与五档的 unitKey 同一套标识。
      */
-    internal val yearTopCategories: StateFlow<List<CategoryAmount>> = _yearTopCategories.asStateFlow()
-
-    /** 年度聚合加载序号（切月 / 切页会连着触发，只让最新一次写状态）。 */
-    private val yearSequence = AtomicInteger(0)
-    private var yearJob: Job? = null
+    private val _periodBreakdown = MutableStateFlow<Map<String, List<CategoryAmount>>>(emptyMap())
+    internal val periodBreakdown: StateFlow<Map<String, List<CategoryAmount>>> =
+        _periodBreakdown.asStateFlow()
 
     // ========== 近 7 天滚动统计（s04「近 7 天收支」卡） ==========
 
@@ -240,10 +248,14 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             try {
                 val all = manager.getPeriodStatsAll()
                 if (token != periodSequence.get()) return@launch
+                // 每档的分类构成在同一批里取齐（不含 month，理由见 [breakdownByPeriod]）
+                val breakdowns = breakdownByPeriod(all)
+                if (token != periodSequence.get()) return@launch
                 _allPeriodStats.value = all
-                // 五档取齐的同时把年度聚合（趋势 / Top 分类）与近 7 天滚动统计一起刷新：
-                // 统计页进入与写入后的重取都走这里，几块内容不会一新一旧。
-                loadYearSummary()
+                // 构成取失败时保留上一次的值：图表的分类块继续显示上次算出的结果，
+                // 不因为一次读库抖动把整块变成空白（与三值同一口径）。
+                if (breakdowns != null) _periodBreakdown.value = breakdowns
+                // 五档取齐的同时把近 7 天滚动统计一起刷新：统计页进入与写入后的重取都走这里。
                 loadLastDays()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -256,32 +268,40 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * 重新取「浏览月所属自然年」的年度聚合：12 个月趋势 + 一级分类 Top5（s07 三块年度内容的数据源）。
+     * 一次取齐各档分类构成（key = unitKey）；失败返回 null，调用方保留旧值。
      *
-     * 与 [loadPeriods] 分开是因为它的口径跟**月份条**走（往年 / 今年末），而五档里的 YEAR 档恒为
-     * 「今天所在的年」。切月只触发 [loadMonth]，所以这里必须由 [loadMonth] 与统计页入口各自调一次，
-     * 否则翻到 2025 年看到的还是今年的趋势与 Top 分类。
-     *
-     * 失败不清空已有结果（与 [loadPeriods] 同一口径）：一次读库抖动不该把已经算出来的图表变空。
+     * **跳过 MONTH**：本月档的构成跟**浏览月**走（区间 1 日 .. 月末，[readMonthAggregates] 取），
+     * 而五档 MONTH 的区间是「1 日 .. 今天」。两个口径挂在同一个 key 上，实现方必然读错一个。
      */
-    fun loadYearSummary(yearMonth: String = _currentMonth.value) {
-        val year = yearMonth.take(4).toIntOrNull() ?: return
-        val token = yearSequence.incrementAndGet()
-        yearJob?.cancel()
-        yearJob = viewModelScope.launch {
-            try {
-                val stats = manager.getYearStats(year)
-                val tops = manager.getYearTopCategories(stats.fromDate, stats.toDate)
-                if (token != yearSequence.get()) return@launch
-                _yearStats.value = stats
-                _yearTopCategories.value = tops
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("FinanceViewModel", "读取 " + year + " 年年度聚合失败", e)
-            }
+    private suspend fun breakdownByPeriod(all: List<PeriodStats>): Map<String, List<CategoryAmount>>? =
+        try {
+            all.filterNot { it.unitKey == FinancePeriod.MONTH.key }
+                .associate { it.unitKey to manager.getPeriodBreakdown(it.fromDate, it.toDate) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("FinanceViewModel", "读取各档分类构成失败", e)
+            null
         }
-    }
+
+    /**
+     * 浏览月聚合（整月统计 + 一级分类构成）：读失败返回 null，调用方保留旧值。
+     *
+     * 与页面其余数据分开 catch：这两块只喂本月档的柱与环，读失败不该把整页推到错态
+     * （交易列表、月度 KPI、预算都还能正常显示）。
+     *
+     * @return (整月统计, 该区间的一级分类构成)
+     */
+    private suspend fun readMonthAggregates(yearMonth: String): Pair<PeriodStats, List<CategoryAmount>>? =
+        try {
+            val stats = manager.getMonthStats(yearMonth)
+            stats to manager.getPeriodBreakdown(stats.fromDate, stats.toDate)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("FinanceViewModel", "读取 " + yearMonth + " 本月聚合失败", e)
+            null
+        }
 
     /** 由设置页的「多周期查询入口」开关驱动：关闭后不再取数，直接把结果清空。 */
     fun setPeriodEnabled(enabled: Boolean) {
@@ -289,6 +309,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         if (!enabled) {
             periodJob?.cancel()
             _allPeriodStats.value = emptyList()
+            _periodBreakdown.value = emptyMap()
         } else {
             loadPeriods()
         }
@@ -368,6 +389,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 val categories = manager.getAllCategories()
                 val accounts = manager.getAllAccounts()
                 val months = manager.getAvailableMonths()
+                // 本月档的整月统计与分类构成和上面这批一起取：同一次刷新里几块内容不会一新一旧。
+                // 单独 catch（readMonthAggregates 内），读失败只保留旧值，不把整页推到错态。
+                val aggregates = readMonthAggregates(yearMonth)
                 if (token != loadSequence.get()) return@launch
                 _monthlyTransactions.value = transactions
                 _groupCounts.value = counts
@@ -377,9 +401,11 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 _categories.value = categories
                 _accounts.value = accounts
                 _availableMonths.value = months
+                if (aggregates != null) {
+                    _monthStats.value = aggregates.first
+                    _monthBreakdown.value = aggregates.second
+                }
                 _loadFailed.value = false
-                // 月份条翻页只走 loadMonth：年度区块（趋势 / Top 分类 / 年累计）必须跟着浏览月重取。
-                loadYearSummary(yearMonth)
                 // 近 7 天卡与浏览月无关，但写操作后可能有新的一笔落进这 7 天，所以一起重取。
                 loadLastDays()
                 onResult(Result.success(Unit))
