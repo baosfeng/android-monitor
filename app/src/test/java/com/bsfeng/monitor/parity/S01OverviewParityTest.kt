@@ -30,7 +30,9 @@ import com.bsfeng.monitor.ui.OverviewState
 import com.bsfeng.monitor.ui.OverviewHead
 import com.bsfeng.monitor.ui.RangeSegment
 import com.bsfeng.monitor.ui.TypeSlice
-import com.bsfeng.monitor.ui.todayPanelS01
+import com.bsfeng.monitor.ui.components.rememberChartFullscreenState
+import com.bsfeng.monitor.ui.s01PaneContextOf
+import com.bsfeng.monitor.ui.todayPaneS01
 import com.bsfeng.monitor.ui.theme.MonitorTheme
 import org.junit.Rule
 import org.junit.Test
@@ -155,6 +157,8 @@ class S01OverviewParityTest {
 
     @Test
     fun exportOverviewS01() {
+        // LazyListScope 的 DSL 是非组合作用域：需要 Composable 的状态必须在外面取好
+        val fullscreenHolder = com.bsfeng.monitor.ui.components.ChartFullscreenState()
         compose.setContent {
             MonitorTheme(themeId = "apple") {
                 Column(Modifier.fillMaxSize().background(Color.White)) {
@@ -177,8 +181,17 @@ class S01OverviewParityTest {
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        todayPanelS01(
-                            state = fakeState(),
+                        val fake = fakeState()
+                        todayPaneS01(
+                            ctx = s01PaneContextOf(
+                                state = fake,
+                                period = fake.period,
+                                now = fake.lastUpdatedAt,
+                                selectedCategory = null,
+                                onSelectCategory = {},
+                                fullscreen = fullscreenHolder,
+                            ),
+                            state = fake,
                             onOpenLive = {},
                             onOpenFinance = {},
                             onOpenTrip = {},

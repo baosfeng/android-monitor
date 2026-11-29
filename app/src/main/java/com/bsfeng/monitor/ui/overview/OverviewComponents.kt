@@ -792,3 +792,21 @@ internal fun dailyHoursMinutes(totalMinutes: Long, days: Int): String {
     val perDay = if (days <= 0) 0L else totalMinutes / days
     return (perDay / 60).toString() + "h" + String.format(Locale.US, "%02d", perDay % 60) + "m"
 }
+
+/**
+ * KPI 副行的色调：涨走 success、跌走 danger、持平 / 无基数走 muted。
+ *
+ * 从 OverviewPanels.kt 搬过来（那个文件随三档 pane 重写被删除）：DeltaText 与两处 KPI 卡都在本文件，
+ * 枚举跟着它的消费者走，别留一个只剩四行的文件。
+ */
+internal enum class DeltaTone { MUTED, SUCCESS, DANGER }
+
+internal fun toneOf(delta: Long): DeltaTone = when {
+    delta > 0 -> DeltaTone.SUCCESS
+    delta < 0 -> DeltaTone.DANGER
+    else -> DeltaTone.MUTED
+}
+
+internal fun toneOf(delta: Int): DeltaTone = toneOf(delta.toLong())
+
+internal fun toneOf(delta: Double): DeltaTone = toneOf(delta.toLong())

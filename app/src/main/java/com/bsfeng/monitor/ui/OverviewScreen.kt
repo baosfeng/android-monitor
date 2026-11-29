@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bsfeng.monitor.domain.trip.DayTimeline
 import com.bsfeng.monitor.domain.model.Record
+import com.bsfeng.monitor.domain.model.RecordType
 import com.bsfeng.monitor.ui.components.AppCard
 import com.bsfeng.monitor.ui.components.AppToast
 import com.bsfeng.monitor.ui.components.AreaChart
@@ -85,10 +86,12 @@ import com.bsfeng.monitor.ui.components.LegendItem
 import com.bsfeng.monitor.ui.components.PieChart
 import com.bsfeng.monitor.ui.components.StateSkeleton
 import com.bsfeng.monitor.ui.components.keyboardFocusRing
+import com.bsfeng.monitor.ui.components.rememberChartFullscreenState
 import com.bsfeng.monitor.ui.components.rememberToastHostState
 import com.bsfeng.monitor.ui.components.rowPressFeedback
 import com.bsfeng.monitor.ui.components.staggerEnterAt
 import com.bsfeng.monitor.ui.foundation.HapticTone
+import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
 import com.bsfeng.monitor.ui.foundation.pressFeedback
 import com.bsfeng.monitor.ui.foundation.rememberHaptic
 import com.bsfeng.monitor.ui.components.Sparkline
@@ -165,7 +168,13 @@ fun OverviewScreen(
     LaunchedEffect(financeUi[FinanceUiToggle.HOME_CARD]) {
         if (financeUi[FinanceUiToggle.HOME_CARD] == true) viewModel.refreshFinanceCardNow()
     }
-    var rangeIndex by remember { mutableIntStateOf(0) }
+    // 档位：VM 持有（切档不发查询，三档一次取齐）；页面只读
+    val period = state.period
+    val rangeIndex = financePeriodIndexOfS01(period)
+    // 分类下钻（环分片 / 图例 → 主图切该类型逐桶趋势）与全屏浮窗：页面级状态，切档重置下钻
+    var selectedCategory by remember { mutableStateOf<RecordType?>(null) }
+    val fullscreen = rememberChartFullscreenState()
+    LaunchedEffect(period) { selectedCategory = null; fullscreen.close() }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     // 页头日期与三段面板必须同一时刻：数据侧 startOfDay 由 VM 每轮刷新现算（REFRESH_MS = 5s），
@@ -209,9 +218,10 @@ fun OverviewScreen(
             RangeSegment(
                 selectedIndex = rangeIndex,
                 onSelect = {
-                    if (it != rangeIndex) {
-                        rangeIndex = it
+                    val target = overviewPeriodAt(it)
+                    if (target != period) {
                         // 锚点 s01-range：切换后内容滚回顶部
+                        viewModel.setPeriod(target)
                         scope.launch { listState.scrollToItem(0) }
                     }
                 },
@@ -268,8 +278,17 @@ fun OverviewScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(t.space3),
                     ) {
-                        when (rangeIndex) {
-                            0 -> todayPanelS01(
+                        val ctx = s01PaneContextOf(
+                            state = state,
+                            period = period,
+                            now = now,
+                            selectedCategory = selectedCategory,
+                            onSelectCategory = { selectedCategory = it },
+                            fullscreen = fullscreen,
+                        )
+                        when (period) {
+                            OverviewPeriod.TODAY -> todayPaneS01(
+                                ctx = ctx,
                                 state = state,
                                 onOpenLive = onOpenLive,
                                 onOpenFinance = onOpenFinance,
@@ -277,10 +296,10 @@ fun OverviewScreen(
                                 onOpenLiveEvent = { record ->
                                     if (onOpenLiveEvent != null) onOpenLiveEvent.invoke(record) else onOpenLive()
                                 },
-                                onHaptic = haptic,
+                                onHaptic = { haptic(HapticTone.LIGHT) },
                             )
-                            1 -> weekPanelS01(state = state, now = now)
-                            else -> monthPanelS01(state = state, now = now)
+                            OverviewPeriod.WEEK -> weekPaneS01(ctx, state.topSkippedApps)
+                            OverviewPeriod.MONTH -> monthPaneS01(ctx)
                         }
                     }
                 }
