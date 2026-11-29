@@ -8,6 +8,11 @@ import com.bsfeng.monitor.domain.model.RecordType
 import com.bsfeng.monitor.ui.live.DAY_MS
 import com.bsfeng.monitor.ui.live.bucketizeDaily
 import com.bsfeng.monitor.ui.live.startOfDay
+import com.bsfeng.monitor.ui.overview.period.DEFAULT_TTL_MS
+import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
+import com.bsfeng.monitor.ui.overview.period.PeriodSnapshotHolder
+import com.bsfeng.monitor.ui.overview.period.PeriodStatsSet
+import com.bsfeng.monitor.ui.overview.period.windowOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,6 +113,22 @@ class AdViewModel : ViewModel() {
     private val _dailyCounts7 = MutableStateFlow(List(7) { 0f })
     val dailyCounts7: StateFlow<List<Float>> = _dailyCounts7.asStateFlow()
 
+    /**
+     * 当前档位（今日 / 近 7 天 / 近 30 天）。
+     *
+     * 查询窗口同步跟着它走：切到「近 30 天」时 [records] 才需要 30 天的量；
+     * 若固定只查 7 天，30 天档的柱子会有一半永远是 0 —— 那种「没有数据」是假的。
+     */
+    private val _period = MutableStateFlow(OverviewPeriod.WEEK)
+    val period: StateFlow<OverviewPeriod> = _period.asStateFlow()
+
+    /** 三档的跳过次数序列 + 方式构成（一次取齐，切档零查库；失败保留旧值）。 */
+    private val _periodStats = MutableStateFlow(PeriodStatsSet.empty<SkipMethod>())
+    val periodStats: StateFlow<PeriodStatsSet<SkipMethod>> = _periodStats.asStateFlow()
+
+    /** 三档缓冲的持有者：TTL 内不重算，失败保留旧值（旧三档不清空）。 */
+    private val periodHolder = PeriodSnapshotHolder(PeriodStatsSet.empty<SkipMethod>(), STATS_TTL_MS)
+
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
@@ -123,10 +144,10 @@ class AdViewModel : ViewModel() {
     val loadError: StateFlow<Boolean> = _loadError.asStateFlow()
 
     /**
-     * 近 7 天窗口起点（当地 00:00 再往前 6 天），同时是查询窗口与横轴 / 范围标题的唯一来源。
+     * 「近 7 天」窗口起点（当地 00:00 再往前 6 天）= 近 7 天趋势卡横轴 / 范围标题的唯一来源。
      *
-     * 只在跨零点时变一次：页面以它做 key 重算横轴，既不会像无 key 的 remember 那样冻在进屏那一刻，
-     * 也不会每 3s 发射一次导致整屏重组（同文件其余字段逐个判等后再赋值，口径一致）。
+     * 它**不随档位变**：趋势卡始终是 7 天（三档改看 [periodStats] 的序列），只在跨零点时变一次，
+     * 页面以它做 key 重算横轴既不会冻在进屏那一刻，也不会每 3s 发射导致整屏重组。
      */
     private val _windowStart = MutableStateFlow(adWindowStart(System.currentTimeMillis()))
     val windowStart: StateFlow<Long> = _windowStart.asStateFlow()
@@ -152,25 +173,14 @@ class AdViewModel : ViewModel() {
             try {
                 val now = System.currentTimeMillis()
                 val todayStart = startOfDay(now)
-                val rangeStart = adWindowStart(now)
+                val rangeStart = rangeStartOf(_period.value, now)
                 // SQL 层直接过滤 AD_SKIPPED,避免全量 SCREEN 记录拉取+JSON 反序列化
                 val skipEvents = store.queryByTypeAndAction(
                     RecordType.SCREEN, ACTION_AD_SKIPPED, rangeStart, now,
                 )
 
                 val records = skipEvents
-                    .map { record ->
-                        SkipRecord(
-                            appName = record.detail?.get("app_name") ?: "",
-                            packageName = record.detail?.get("package_name") ?: "",
-                            timestampMs = record.timestamp,
-                            selector = record.detail?.get("selector") ?: "",
-                            summary = record.label,
-                            confirmed = record.detail?.get("confirmed")?.toBoolean(),
-                            costMs = record.detail?.get("cost_ms")?.toLongOrNull(),
-                            savedMs = record.detail?.get("saved_ms")?.toLongOrNull(),
-                        )
-                    }
+                    .map(::toSkipRecord)
                     .sortedByDescending { it.timestampMs }
 
                 // 逐个判等后再赋值：records 每轮都是新 List，直接赋值会让 StateFlow 每 3s 必发射，
@@ -178,14 +188,17 @@ class AdViewModel : ViewModel() {
                 val todayCount = records.count { it.timestampMs >= todayStart }
                 val confirmedCount = records.count { it.confirmed == true }
                 val lastSkipAt = records.firstOrNull()?.timestampMs ?: 0L
-                val dailyCounts = dailyBuckets(records, rangeStart)
+                // 近 7 天趋势固定按 7 天窗口切桶（records 可能只含更长的窗口，越界的桶自动丢弃）
+                val dailyCounts = dailyBuckets(records, adWindowStart(now))
                 if (_skipRecords.value != records) _skipRecords.value = records
                 if (_totalCount.value != records.size) _totalCount.value = records.size
                 if (_confirmedCount.value != confirmedCount) _confirmedCount.value = confirmedCount
                 if (_todayCount.value != todayCount) _todayCount.value = todayCount
                 if (_lastSkipAt.value != lastSkipAt) _lastSkipAt.value = lastSkipAt
                 if (_dailyCounts7.value != dailyCounts) _dailyCounts7.value = dailyCounts
-                if (_windowStart.value != rangeStart) _windowStart.value = rangeStart
+                val weekStart = adWindowStart(now)
+                if (_windowStart.value != weekStart) _windowStart.value = weekStart
+                refreshPeriodStats(now)
                 if (_isLoading.value) _isLoading.value = false
                 if (_loadError.value) _loadError.value = false
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -200,17 +213,73 @@ class AdViewModel : ViewModel() {
         }
     }
 
-    private fun dailyBuckets(records: List<SkipRecord>, rangeStart: Long): List<Float> =
-        bucketizeDaily(records.map { it.timestampMs }, rangeStart, AD_WINDOW_DAYS)
+    /**
+     * 三档统计的刷新（今日 24 小时 / 近 7 天 7 天 / 近 30 天 30 天）。
+     *
+     * 原料是近 30 天窗口的**同一批**跳过记录，且本轮已经查过一次（[loadData] 里那次），
+     * 所以这里只是换一组内存分桶 —— 切档不会再产生查询。
+     * TTL 与「失败保留旧值」都在 [periodHolder] 里：三档要遍历 30 天记录，不该跟着 3s 轮询重算。
+     */
+    private fun refreshPeriodStats(now: Long) {
+        val next = periodHolder.refresh(
+            now = now,
+            onError = { e -> Log.w(TAG, "三档跳过统计失败，保留上一轮结果", e) },
+        ) { AdPeriodStats.of(skipEventsOf(now), now) }
+        if (_periodStats.value != next) _periodStats.value = next
+    }
+
+    /** 近 30 天窗口的全部跳过记录（三档的共同原料；窗口固定到最长档，切档不再查库）。 */
+    private fun skipEventsOf(now: Long): List<SkipRecord> =
+        store.queryByTypeAndAction(
+            RecordType.SCREEN, ACTION_AD_SKIPPED, rangeStartOf(OverviewPeriod.MONTH, now), now,
+        ).map(::toSkipRecord)
+
+    /**
+     * 切换档位：只换窗口与派生的三档统计，**不查库**。
+     *
+     * 三档快照是近 30 天的超集，短档直接读它；查询窗口同时跟随档位（见 [_period] 注释），
+     * 下一轮轮询自然把更长的窗口补齐，切档那一刻不用阻塞等一次查库。
+     */
+    fun setPeriod(period: OverviewPeriod) {
+        if (_period.value == period) return
+        _period.value = period
+        _periodStats.value = periodHolder.snapshot
+    }
+
+    /** 当前档的查询窗口起点（三档共用同一套窗口口径，见 [windowOf]）。 */
+    internal fun rangeStartOf(period: OverviewPeriod, now: Long): Long = windowOf(period, now).startAt(0)
+
+    private fun dailyBuckets(records: List<SkipRecord>, weekStart: Long): List<Float> =
+        bucketizeDaily(records.map { it.timestampMs }, weekStart, AD_WINDOW_DAYS)
 
     private companion object {
         const val REFRESH_MS = 3_000L
         const val ACTION_AD_SKIPPED = "AD_SKIPPED"
+        const val TAG = "AdViewModel"
+        /** 三档统计的刷新间隔：比 3s 轮询疏得多（三档要遍历 30 天记录）。 */
+        const val STATS_TTL_MS = DEFAULT_TTL_MS
     }
 }
 
 /** 近 7 天趋势的窗口天数（横轴 7 个柱）。 */
 internal const val AD_WINDOW_DAYS = 7
+
+/**
+ * 落库记录 → s03 的行模型（detail JSON 里的可选字段缺失即为 null）。
+ *
+ * 抽成一个函数是因为两条读路径（当前档窗口 / 近 30 天的三档原料）都要同一套映射，
+ * 两处各写一遍迟早会漏一个字段。
+ */
+internal fun toSkipRecord(record: com.bsfeng.monitor.domain.model.Record): SkipRecord = SkipRecord(
+    appName = record.detail?.get("app_name") ?: "",
+    packageName = record.detail?.get("package_name") ?: "",
+    timestampMs = record.timestamp,
+    selector = record.detail?.get("selector") ?: "",
+    summary = record.label,
+    confirmed = record.detail?.get("confirmed")?.toBoolean(),
+    costMs = record.detail?.get("cost_ms")?.toLongOrNull(),
+    savedMs = record.detail?.get("saved_ms")?.toLongOrNull(),
+)
 
 /**
  * 近 7 天窗口起点：当地 00:00 再往前 [AD_WINDOW_DAYS] - 1 天。

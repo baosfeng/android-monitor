@@ -7,12 +7,17 @@ import com.bsfeng.monitor.MonitorApp
 import com.bsfeng.monitor.domain.model.Record
 import com.bsfeng.monitor.domain.model.RecordType
 import com.bsfeng.monitor.record.AppUsageStat
+import com.bsfeng.monitor.record.RecordAggregates
 import com.bsfeng.monitor.service.MonitorAccessibilityService
 import com.bsfeng.monitor.skip.SkipConfig
 import com.bsfeng.monitor.util.AccessibilityStatus
 import com.bsfeng.monitor.util.AppUtils
+import com.bsfeng.monitor.ui.live.LivePeriodController
+import com.bsfeng.monitor.ui.live.LivePeriodState
 import com.bsfeng.monitor.ui.live.hourlyIntensityOf
 import com.bsfeng.monitor.ui.live.startOfDay
+import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
+import com.bsfeng.monitor.ui.overview.period.PeriodDataFeed
 import com.bsfeng.monitor.record.MonitorPauseGate
 import com.bsfeng.monitor.util.DebugConfig
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +31,57 @@ import kotlinx.coroutines.withContext
 class MainViewModel : ViewModel() {
     private val app = MonitorApp.instance
     private val store = app.container.recordStore
+
+    /**
+     * s02 的档位控制器：三档统计 + 按档取窗口事件。
+     *
+     * 放在这里而不是另起 ViewModel：档位只是实时页的一组字段，另起一个 VM 会让
+     * 「当前事件列表」与「当前档位」分属两个状态源，清空今日 / 暂停 / 轮询要各改两处。
+     */
+    private val periods = LivePeriodController(
+        // 与 OverviewViewModel 同一做法：聚合器按需 new，不进 DI 容器（容器在 core/di，属别的职责）
+        PeriodDataFeed(store, RecordAggregates(app.container.databaseHelper)),
+    )
+
+    /** 当前档位快照（今日 / 近 7 天 / 近 30 天）；切档不查库。 */
+    private val _periodState = MutableStateFlow(LivePeriodState())
+    val periodState: StateFlow<LivePeriodState> = _periodState.asStateFlow()
+
+    /** 切换档位：重算事件列表的分页起点，并把已加载数收敛回第一页（切档不查库）。 */
+    fun setPeriod(period: OverviewPeriod) {
+        if (periods.period == period) return
+        periods.setPeriod(period)
+        val now = System.currentTimeMillis()
+        cachedTodayRecords = periods.events(now)
+        loadedCount = PAGE_SIZE.coerceAtMost(cachedTodayRecords.size)
+        syncPeriodState(cachedTodayRecords.size)
+        _state.value = _state.value.copy(
+            recentEvents = cachedTodayRecords.take(loadedCount),
+            hasMore = loadedCount < cachedTodayRecords.size,
+            isLoadingMore = false,
+            // 事件数 / 类型计数 / 热力条都要跟着档位走，否则页头写「今日」而列表是 30 天
+            todayEventCount = cachedTodayRecords.size,
+            typeCounts = cachedTodayRecords.groupingBy { it.type }.eachCount(),
+            hourlyIntensity = hourlyIntensityOf(cachedTodayRecords),
+        )
+    }
+
+    /**
+     * 当前档窗口内的记录（时间倒序）。
+     *
+     * 今日档仍是「今日一天」，与清空今日 / 今日计数同源；7 / 30 天档取整段窗口，
+     * 分页口径不变（都是对这批记录 take）。
+     */
+    private fun recordsOf(now: Long): List<Record> {
+        periods.refresh(now) { e -> Log.w("MainViewModel", "三档统计刷新失败，保留上一轮结果", e) }
+        return periods.events(now)
+    }
+
+    /** 把档位快照与事件计数推到 UI（内容没变就不发，避免每 3s 整页重组）。 */
+    private fun syncPeriodState(count: Int) {
+        val next = periods.state(count)
+        if (next != _periodState.value) _periodState.value = next
+    }
 
     private val _state = MutableStateFlow(MonitorState())
     val state: StateFlow<MonitorState> = _state.asStateFlow()
@@ -125,14 +181,10 @@ class MainViewModel : ViewModel() {
         checkAccessibilityStatus()
         try {
             val now = System.currentTimeMillis()
-            // 今日窗口取本地 00:00：原式 now - (now % 86400000L) 算的是 UTC 零点，
-            // UTC+8 下窗口从「昨天 08:00」起算，实时页与概览的「今日」计数虚高。
-            val todayStart = startOfDay(now)
-
-            // 数据库操作在 IO 线程
-            val records = withContext(Dispatchers.IO) {
-                store.queryByDate(todayStart, now).sortedByDescending { it.timestamp }
-            }
+            // 数据库操作在 IO 线程；按当前档位取窗口（今日档 = 本地零点起，7 / 30 天档 = 整段窗口）。
+            // 今日窗口必须取本地 00:00：原式 now - (now % 86400000L) 是 UTC 零点，UTC+8 下会把
+            // 「昨天 08:00」之后的事件算进今天（见 ui/live/startOfDay 与 TodayWindowTest）。
+            val records = withContext(Dispatchers.IO) { recordsOf(now) }
 
             cachedTodayRecords = records
             loadedCount = PAGE_SIZE.coerceAtMost(records.size)
@@ -150,6 +202,8 @@ class MainViewModel : ViewModel() {
                 loadError = null
             )
             if (next != old) _state.value = next
+            // 档位快照（三档统计 + 当前档事件数）：内容没变就不发
+            syncPeriodState(records.size)
             _lastUpdatedAt.value = now
 
             // 原「统计聚合」两次查询（getAppUsageRank + 按类型查 SCREEN）已删除：
@@ -177,10 +231,8 @@ class MainViewModel : ViewModel() {
                 // 跨进程读设置 / 无障碍服务列表：留在 IO，且吃 30s TTL 缓存
                 checkAccessibilityStatus()
                 val now = System.currentTimeMillis()
-                // 同 loadDataInternal：本地零点，不走 UTC 取模。
-                val todayStart = startOfDay(now)
-                val records = store.queryByDate(todayStart, now)
-                    .sortedByDescending { it.timestamp }
+                // 同 loadDataInternal：窗口起点由档位决定（本地零点口径）
+                val records = recordsOf(now)
 
                 cachedTodayRecords = records
 
@@ -200,6 +252,7 @@ class MainViewModel : ViewModel() {
                     loadError = null
                 )
                 if (next != old) _state.value = next
+                syncPeriodState(records.size)
                 // 页头「最近更新」照常逐轮刷新，但它只带动页头一行的重组
                 _lastUpdatedAt.value = now
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -301,6 +354,8 @@ class MainViewModel : ViewModel() {
                 // 「清空今日」的删除区间同样取本地零点：UTC 取模会把昨天的记录一起删掉（数据丢失级）。
                 val todayStart = startOfDay(now)
                 store.deleteByRange(todayStart, now)
+                // 三档统计与事件缓存一起作废：清空今日后 24 小时桶要立刻归零
+                periods.invalidate()
                 cachedTodayRecords = emptyList()
                 loadedCount = 0
                 _state.value = _state.value.copy(

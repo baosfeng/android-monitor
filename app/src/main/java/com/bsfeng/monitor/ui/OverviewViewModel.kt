@@ -23,6 +23,10 @@ import com.bsfeng.monitor.ui.live.localDateOf
 import com.bsfeng.monitor.ui.live.recordTypeLabel
 import com.bsfeng.monitor.ui.live.startOfDay
 import com.bsfeng.monitor.ui.live.startOfDaysAgo
+import com.bsfeng.monitor.ui.overview.OverviewPeriodStats
+import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
+import com.bsfeng.monitor.ui.overview.period.PeriodStats
+import com.bsfeng.monitor.ui.overview.period.PeriodStatsSet
 import com.bsfeng.monitor.ui.foundation.FinanceUiPrefs
 import com.bsfeng.monitor.ui.foundation.FinanceUiToggle
 
@@ -92,6 +96,18 @@ data class OverviewState(
     val prevWeekSkipCount: Int = 0,
     val prevMonthEventCount: Int = 0,
     val prevMonthSkipCount: Int = 0,
+    // ── 三档（今日 / 近 7 天 / 近 30 天）：一次取齐，切档零查库 ──
+    /** 用户当前选中的档位；图、构成、洞察行都按它取数（切档不重新查库）。 */
+    val period: OverviewPeriod = OverviewPeriod.TODAY,
+    /**
+     * 三档分桶序列 + 类型构成。
+     *
+     * 初值用 [PeriodStatsSet.empty] 铺满 0 桶：加载中 / 读失败时 x 轴仍是完整 24 / 7 / 30 格，
+     * 不会塌成一条线（空的与「是 0」在图上必须能区分）。
+     */
+    val periodStats: PeriodStatsSet<RecordType> = PeriodStatsSet.empty(),
+    /** 当前档的快照（= periodStats.of(period)），省得每个组合点都自己取一次。 */
+    val currentStats: PeriodStats<RecordType> = periodStats.of(OverviewPeriod.TODAY),
     /** 记账图表卡快照；「首页记账卡」开关关闭时为 null（卡片不渲染）。 */
     val financeCard: FinanceCardState? = null,
     /** 边界态内容：今日标题最长的那条事件（真实记录，不编造）；今日无记录时为 null。 */
@@ -148,6 +164,19 @@ class OverviewViewModel(application: Application) : AndroidViewModel(application
             _state.value = _state.value.copy(isLoading = true, loadError = null)
             load()
         }
+    }
+
+    /**
+     * 切换档位（今日 / 近 7 天 / 近 30 天）。
+     *
+     * **不发查询**：三档在同一次 [buildSnapshot] 里已经取齐（[OverviewState.periodStats]），
+     * 这里只换当前档与派生的 [OverviewState.currentStats]。档位不落盘：它是浏览态，
+     * 重进页面回到「今日」与概览首卡的默认口径一致。
+     */
+    fun setPeriod(period: OverviewPeriod) {
+        val old = _state.value
+        if (old.period == period) return
+        _state.value = old.copy(period = period, currentStats = old.periodStats.of(period))
     }
 
     /**
@@ -245,9 +274,22 @@ class OverviewViewModel(application: Application) : AndroidViewModel(application
             null
         }
 
+        val periodStats = OverviewPeriodStats.buildFromAggregates(
+            now = now,
+            todayRecords = today,
+            aggregates = aggregates,
+            weekStarts = weekDayStarts,
+            monthStarts = monthDayStarts,
+        )
+
+        // 保留用户当前档位：每 5s 的快照重建不能把用户切到的档位弹回「今日」
+        val period = _state.value.period
         return OverviewState(
             isLoading = false,
             loadError = null,
+            period = period,
+            periodStats = periodStats,
+            currentStats = periodStats.of(period),
             todayEventCount = today.size,
             todaySkipCount = today.count { it.action == ACTION_AD_SKIPPED },
             todayActiveMinutes = usageMinutes(today),
