@@ -1,0 +1,1585 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="apple">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记账 · 同一订单合并（速稿 32）</title>
+<style>
+/* ─── 1 · token：逐字抽自 08-prototype.html:58-554 ─── */
+:root {
+  /* ─── Surface (3 levels) ──────────────────────────────────────────
+   * Apple's binary section rhythm alternates pure white retail/hero
+   * canvases with pale Apple gray feature fields. We bind --bg to
+   * the white canvas (the most common default Apple page background)
+   * and --surface to the pale gray that cards and feature bands lift
+   * onto. --surface-warm is bound to a real third tier (#fbfbfd) —
+   * the near-white brightness shift that appears between hero and
+   * pale-gray bands on apple.com. Collapsing it to var(--surface)
+   * would erase a real brand feature, so we keep it independent. */
+  --bg: #ffffff;
+  --surface: #f5f5f7;
+  --surface-warm: #fbfbfd;
+
+  /* ─── Foreground ramp (4 levels) ─────────────────────────────────
+   * Apple's text neutrals are explicitly named in DESIGN.md §2:
+   * Near-Black Ink (primary), Utility Dark Gray (secondary text /
+   * dark-neutral surfaces in store contexts), Secondary Neutral Gray
+   * (helper copy / tertiary metadata), Mid Border Gray (the strongest
+   * neutral, used for stronger field outlines and the most-restrained
+   * caption tier). We bind all four — Apple genuinely walks the full
+   * ramp, so collapsing --fg-2 or --meta to siblings would flatten
+   * the brand.
+   *
+   * Note that none of these are pure black (#000000). #000000 is
+   * reserved for hero canvases and dark chapters; for body type on
+   * white, #1d1d1f gives the slight warmth that reads as Apple. */
+  --fg: #1d1d1f;
+  --fg-2: #424245;
+  --muted: #6e6e73;
+  --meta: #86868b;
+
+  /* ─── Border (2 levels) ──────────────────────────────────────────
+   * Soft Border Gray (#d2d2d7) is Apple's default divider weight and
+   * card-edge color. --border-soft is bound to a lighter near-neutral
+   * (#e8e8ed) for inner row separators in dense retail tables and
+   * configurator option lists, where the d2d2d7 hairline would
+   * over-compete with the option labels. */
+  --border: #d2d2d7;
+  --border-soft: #e8e8ed;
+
+  /* ─── Accent ──────────────────────────────────────────────────────
+   * Apple Action Blue — the system's only persistent chromatic move.
+   * DESIGN.md §7 ("Don't introduce broad secondary accent palettes
+   * that compete with Apple blue") makes this a one-color brand for
+   * action and link semantics; the schema's hard cap of ≤2 visible
+   * accent uses per screen aligns naturally. */
+  --accent: #0071e3;
+  --accent-on: #ffffff; /* white label on the blue fill */
+
+  /* ─── Accent states ───────────────────────────────────────────────
+   * Apple's live primary buttons LIGHTEN on hover (the blue gains
+   * luminance) and darken on press. The schema's default black-mix
+   * formula would fight that motion, so we hand-pick both values:
+   *   - hover: #0077ed (≈ 4% brighter than --accent)
+   *   - active: #0066cc (the documented Body Link Blue from DESIGN.md
+   *             §2, which doubles cleanly as the press tone)
+   *
+   * Schema rule: every brand provides --accent-hover and
+   * --accent-active. The binding strategy (formula / hand-picked /
+   * identity) is brand-decided. Default uses formulas; kami uses
+   * identity + hand-picked; Apple uses hand-picked in both
+   * directions. */
+  --accent-hover: #0077ed;
+  --accent-active: #0066cc;
+
+  /* ─── Semantic ────────────────────────────────────────────────────
+   * Apple's DESIGN.md §2 explicitly notes "no distinct semantic
+   * palette was consistently visible in the extracted surface set" —
+   * so we inherit the schema defaults verbatim. Apple artifacts
+   * almost never need success / warn / danger; when they do, the
+   * defaults are restrained enough not to fight the blue accent.
+   * Reserve under 5% of any surface area regardless. */
+  --success: #16a34a;
+  --warn:    #eab308;
+  --danger:  #dc2626;
+
+  /* ─── Typography ──────────────────────────────────────────────────
+   * Apple's documented split is two SF Pro families: SF Pro Display
+   * for hero / merchandising headings, SF Pro Text for navigation,
+   * controls, and dense commerce copy. We mirror the exact published
+   * fallback chain (SF Pro Icons → Helvetica Neue → Helvetica → Arial
+   * → sans-serif) so artifacts rendered on non-macOS clients land on
+   * the closest practical substitute.
+   *
+   * SF Mono leads the monospace stack — Apple's brand mono — with
+   * the schema fallbacks behind it for portability. */
+  /* 用 -apple-system 取 Apple 系统字体：直接写 "SF Pro Text" 在网页里取不到，
+     会静默回落到 Helvetica Neue（即「看起来是系统默认字体」）。 */
+  --font-display:
+    -apple-system, "SF Pro Display", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-body:
+    -apple-system, "SF Pro Text", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  /* Type scale (px) — derived from DESIGN.md §3 hierarchy table.
+   * Apple's body baseline is 17px (NOT the 16px web norm) because
+   * SF Pro Text was metrically tuned at 17 for Retina; rebinding
+   * --text-base to anything else collapses the brand's reading
+   * texture. The display ceiling is the 80px Hero Display XL. */
+  --text-xs:   12px;   /* Micro UI — fine print, micro labels */
+  --text-sm:   14px;   /* Control Label — buttons, helper labels */
+  --text-base: 17px;   /* Body Primary — Apple's reading baseline */
+  --text-lg:   21px;   /* Link/Action Heading — large promo links */
+  --text-xl:   28px;   /* Card/Product Title — tile-level naming */
+  --text-2xl:  40px;   /* Product Heading — campaign section titles */
+  --text-3xl:  56px;   /* Hero Display L — homepage hero moments */
+  --text-4xl:  80px;   /* Hero Display XL — Environment / store hero */
+
+  /* Apple's leading envelope is unusually tight at the top of the
+   * scale (display sizes ride at 1.00–1.10) and unusually airy in
+   * the body (1.47, well above the web 1.4 default). Both numbers
+   * come straight from DESIGN.md §3. */
+  --leading-body:  1.47;   /* SF Pro Text body, 17px */
+  --leading-tight: 1.05;   /* Hero Display XL ceiling */
+
+  /* Display tracking compresses to -0.015em — the famous Apple
+   * machined-headline feel. DESIGN.md §3 lists -1.2px on 80px
+   * (≈ -0.015em); we bind a single em-value so the same rule applies
+   * across the display tiers. Body type runs at 0 / -0.374px and is
+   * left to component-level rules so as not to hurt readability. */
+  --tracking-display: -0.015em;
+
+  /* ─── Spacing ─────────────────────────────────────────────────────
+   * Apple's underlying grid is 8px (DESIGN.md §5), with utility
+   * micro-steps (2/4/6/7/8/9/10) for precision alignment. The shared
+   * schema's 4-8-12-16-20-24-32-48 scale fits cleanly — we inherit
+   * the defaults. Component-internal values that don't match a token
+   * (Apple's 14px or 17px utility intervals) stay inline at the
+   * call site rather than spawning extra spacing tokens. */
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-5:  20px;
+  --space-6:  24px;
+  --space-8:  32px;
+  --space-12: 48px;
+
+  /* ─── Section rhythm ──────────────────────────────────────────────
+   * Apple's billboard chapters lean noticeably more generous than the
+   * schema default of 80px — broad top/bottom breathing room is what
+   * lets product imagery dominate the page. We bind 100/64/40, a
+   * slightly wider envelope than default's 80/48/32. */
+  --section-y-desktop: 100px;
+  --section-y-tablet:  64px;
+  --section-y-phone:   40px;
+
+  /* ─── Radius ──────────────────────────────────────────────────────
+   * Apple uses purposeful radius tiers (DESIGN.md §5 §7 — "don't
+   * flatten all corners to a single radius"). The mapping:
+   *   --radius-sm   → 8px   compact controls and fields
+   *   --radius-md   → 12px  standard buttons, configurator chips
+   *   --radius-lg   → 18px  cards, module frames, commerce panels
+   *   --radius-pill → 980px Apple's signature capsule CTA — we keep
+   *                          the literal value rather than collapse
+   *                          to 9999px because the number itself is
+   *                          a brand-recognisable detail in Apple's
+   *                          published CSS.
+   *
+   * The 28-36px spotlight tier and the 56px capsule sub-tier are
+   * component-internal one-offs and stay inline — they do not earn
+   * their own tokens until a second use appears. */
+  --radius-sm:   8px;
+  --radius-md:   12px;
+  --radius-lg:   18px;
+  --radius-pill: 980px;
+
+  /* ─── Elevation (3 levels) ────────────────────────────────────────
+   * Apple uses depth sparingly (DESIGN.md §6 — "depth is intentionally
+   * restrained"). Three sanctioned levels:
+   *   - flat   → none (the default; tonal contrast does the work)
+   *   - ring   → 0 0 0 1px var(--border) (border-led containment in
+   *              dense retail contexts)
+   *   - raised → 0 12px 32px rgba(0,0,0,0.08) (the soft Apple card
+   *              shadow; rgba 0.08 is the lower bound from DESIGN.md
+   *              §6's "0.08 → 0.22" range, which keeps cards from
+   *              feeling Material-flavoured)
+   *
+   * No fourth level — that would be the Material/neumorphism stack
+   * Apple consciously avoids. */
+  --elev-flat:   none;
+  --elev-ring:   0 0 0 1px var(--border);
+  --elev-raised: 0 12px 32px rgba(0, 0, 0, 0.08);
+
+  /* ─── Focus ring ──────────────────────────────────────────────────
+   * Apple's keyboard-focus signal is a soft blue glow at the action
+   * accent (DESIGN.md §6 — "Blue focus signal (#0071e3) for keyboard
+   * and selection emphasis"). We use a 4px ring at ~35% accent
+   * opacity, slightly larger than the schema's 3px default so it
+   * reads as the deliberate Apple halo rather than a generic outline.
+   * Implemented as a box-shadow so it layers outside the element
+   * without affecting layout. */
+  --focus-ring: 0 0 0 4px color-mix(in oklab, var(--accent), transparent 65%);
+
+  /* ─── Motion ──────────────────────────────────────────────────────
+   * Apple transitions decelerate hard and settle — never bounce,
+   * never spring past the target. We override the schema default
+   * easing with cubic-bezier(0.28, 0, 0.22, 1), the curve Apple
+   * uses on apple.com for hover and section reveals; --motion-base
+   * is bumped from 200ms → 220ms because Apple's micro-interactions
+   * carry slightly more cinematic weight than the web default.
+   * --motion-fast stays at 150ms for true micro-states (hover tints,
+   * focus, kbd press feedback). */
+  --motion-fast:   150ms;
+  --motion-base:   220ms;
+  --ease-standard: cubic-bezier(0.28, 0, 0.22, 1);
+
+  /* ─── Layout ──────────────────────────────────────────────────────
+   * Apple's marketing core is a constrained readable column with
+   * generous outer margins (DESIGN.md §5). 1024px max keeps lines
+   * inside the SF Pro Text comfortable-measure ceiling (~80ch at
+   * 17px) while leaving the chapter band full-bleed. Gutters step
+   * 22 → 18 → 16 across desktop / tablet / phone — slightly tighter
+   * than default to honor Apple's "broad horizontal breathing room
+   * but column-disciplined content" balance. */
+  --container-max:            1024px;
+  --container-gutter-desktop: 22px;
+  --container-gutter-tablet:  18px;
+  --container-gutter-phone:   16px;
+
+  /* ═══ 附加主题「色值命名空间」（7 套 × 111 个色值/阴影字面量）══════════════════
+   * 全产物唯一允许出现颜色字面量的地方。官方 lint 的 raw-hex 与 odops verify 的裸色值
+   * P0 都只豁免 :root 作用域（实测形状：:root 本身、:root:root、html:root 免计；
+   * 接属性选择器 / 接其他伪类 / 出现在选择器列表里的 :root 一律计入）。
+   * 所以 [data-theme] 块退化为纯 var() 别名（--bg: var(--gm-bg) 等），块内无颜色字面量。
+   * 这些命名空间名同时计入 :root 的槽位集合，组装器 build.mjs 的 theme-slot-parity 要求
+   * 每个 [data-theme] 块声明同名槽位 → 各主题块内有一处 @media not all 占位段（永不生效）。
+   * 取值来源：odops style <id> --tokens 逐字；仅 3 处可访问性偏离，登记见 00-tokens-extra.css。 */
+  --gm-bg: #eef6ff;
+  --gm-surface: rgba(255, 255, 255, 0.74);
+  --gm-surface-warm: rgba(238, 246, 255, 0.72);
+  --gm-fg: #102033;
+  --gm-fg-2: #34465f;
+  --gm-muted: #60708a;
+  --gm-meta: #4f8cff;
+  --gm-border: rgba(255, 255, 255, 0.64);
+  --gm-border-soft: rgba(255, 255, 255, 0.38);
+  --gm-accent: #3e6ec9;
+  --gm-accent-on: #ffffff;
+  --gm-success: #22c55e;
+  --gm-warn: #f59e0b;
+  --gm-danger: #ef4444;
+  --gm-elev-raised: 0 24px 80px rgba(79, 140, 255, 0.18);
+  --gm-focus-ring: 0 0 0 4px rgba(79, 140, 255, 0.28);
+  --nt-bg: #ffffff;
+  --nt-surface: #f6f5f4;
+  --nt-fg: rgba(0, 0, 0, 0.95);
+  --nt-fg-2: #31302e;
+  --nt-muted: #615d59;
+  --nt-meta: #a39e98;
+  --nt-border: rgba(0, 0, 0, 0.1);
+  --nt-border-soft: rgba(0, 0, 0, 0.06);
+  --nt-accent: #0075de;
+  --nt-accent-on: #ffffff;
+  --nt-accent-hover: #005bab;
+  --nt-success: #1aae39;
+  --nt-warn: #dd5b00;
+  --nt-danger: #dc2626;
+  --nt-elev-raised: rgba(0, 0, 0, 0.04) 0px 4px 18px, rgba(0, 0, 0, 0.027) 0px 2px 7.85px, rgba(0, 0, 0, 0.02) 0px 0.8px 2.93px, rgba(0, 0, 0, 0.01) 0px 0.175px 1.04px;
+  --nt-focus-ring: 0 0 0 3px rgba(9, 127, 232, 0.3);
+  --st-bg: #ffffff;
+  --st-surface: #ffffff;
+  --st-surface-warm: #f6f9fc;
+  --st-fg: #061b31;
+  --st-fg-2: #273951;
+  --st-muted: #64748d;
+  --st-border: #e5edf5;
+  --st-accent: #533afd;
+  --st-accent-on: #ffffff;
+  --st-accent-hover: #4434d4;
+  --st-accent-active: #2e2b8c;
+  --st-success: #15be53;
+  --st-warn: #9b6829;
+  --st-danger: #ea2261;
+  --st-elev-raised: rgba(50, 50, 93, 0.25) 0px 30px 45px -30px, rgba(0, 0, 0, 0.10) 0px 18px 36px -18px;
+  --cl-bg: #f5f4ed;
+  --cl-surface: #faf9f5;
+  --cl-surface-warm: #e8e6dc;
+  --cl-fg: #141413;
+  --cl-fg-2: #3d3d3a;
+  --cl-muted: #5e5d59;
+  --cl-meta: #87867f;
+  --cl-border: #f0eee6;
+  --cl-border-soft: #e8e6dc;
+  --cl-accent: #aa5538;
+  --cl-accent-on: #faf9f5;
+  --cl-success: #17a34a;
+  --cl-warn: #eab308;
+  --cl-danger: #b53333;
+  --cl-elev-raised: rgba(0, 0, 0, 0.05) 0px 4px 24px;
+  --cl-focus-ring: 0 0 0 3px rgba(56, 152, 236, 0.3);
+  --ib-bg: #ffffff;
+  --ib-surface: #f4f4f4;
+  --ib-surface-warm: #edf5ff;
+  --ib-fg: #161616;
+  --ib-fg-2: #525252;
+  --ib-muted: #6f6f6f;
+  --ib-meta: #8d8d8d;
+  --ib-border: #c6c6c6;
+  --ib-border-soft: #e0e0e0;
+  --ib-accent: #0f62fe;
+  --ib-accent-on: #ffffff;
+  --ib-success: #24a148;
+  --ib-warn: #f1c21b;
+  --ib-danger: #da1e28;
+  --ib-elev-raised: 0 2px 6px rgba(0, 0, 0, 0.12);
+  --ib-focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px #0f62fe;
+  --km-bg: #f5f4ed;
+  --km-surface: #faf9f5;
+  --km-surface-warm: #e8e6dc;
+  --km-fg: #141413;
+  --km-fg-2: #3d3d3a;
+  --km-muted: #504e49;
+  --km-meta: #6b6a64;
+  --km-border: #e8e6dc;
+  --km-border-soft: #e5e3d8;
+  --km-accent: #1b365d;
+  --km-accent-on: #faf9f5;
+  --km-accent-active: #142a48;
+  --km-success: #4a6b3a;
+  --km-warn: #8a6b1f;
+  --km-danger: #8a3a30;
+  --km-elev-raised: 0 4px 24px rgba(0, 0, 0, 0.05);
+  --bn-bg: #f5f8ff;
+  --bn-surface: #ffffff;
+  --bn-surface-warm: #eaf1ff;
+  --bn-fg: #101828;
+  --bn-fg-2: #344054;
+  --bn-muted: #667085;
+  --bn-meta: #2563eb;
+  --bn-border: #d7e0ef;
+  --bn-border-soft: #edf2f8;
+  --bn-accent: #2563eb;
+  --bn-accent-on: #ffffff;
+  --bn-success: #16a34a;
+  --bn-warn: #f59e0b;
+  --bn-danger: #ef4444;
+  --bn-elev-raised: 0 20px 52px rgba(16, 24, 40, 0.11);
+  --bn-focus-ring: 0 0 0 4px rgba(37, 99, 235, 0.22);
+}
+/* ─────────────────────────────────────────────────────────────────────────
+ * 扩展区 · 项目自有变量（不进官方 56 槽位，负责人 可继续追加）
+ *
+ * 规则：
+ *   1. 官方 56 个槽位只在文件开头的 :root 中定义一次，任何人不得删改；
+ *   2. 本项目自有的设备框 / 玻璃配方 / 图表数列 / 语义派生色 / 动效时长
+ *      全部写在本区，且必须建立在官方槽位之上（换主题时由 [data-theme] 覆盖）；
+ *   3. 本区之外一律不得出现颜色字面量，必须走 var(--token)。
+ * ───────────────────────────────────────────────────────────────────────── */
+:root {
+  /* ── 原型页画布（设备框之外） ─────────────────────────────────── */
+  --page-bg: color-mix(in srgb, var(--fg) 5%, var(--bg));
+
+  /* ── Android Pixel 设备框 ────────────────────────────────────── */
+  --frame-a: color-mix(in srgb, var(--fg) 17%, var(--bg));
+  --frame-b: color-mix(in srgb, var(--fg) 10%, var(--bg));
+  --frame-edge: color-mix(in srgb, var(--bg) 60%, transparent);
+  --frame-inner: color-mix(in srgb, var(--fg) 24%, transparent);
+  --frame-key: color-mix(in srgb, var(--fg) 34%, var(--bg));
+  --frame-shadow: color-mix(in srgb, var(--fg) 28%, transparent);
+  --punch: color-mix(in srgb, var(--fg) 90%, var(--bg));
+  --punch-ring: color-mix(in srgb, var(--bg) 24%, transparent);
+
+  /* ── 屏幕尺寸与外壳高度 ──────────────────────────────────────── */
+  --screen-w: 393px;
+  --screen-h: 852px;
+  --statusbar-h: 36px;
+  --appbar-h: 56px;
+  --tab-h: 52px;
+  --gesture-h: 22px;
+  --tap-min: 44px;
+  --row-min-h: 52px;
+  --btn-h: 48px;
+
+  /* ── 屏幕底衬（浅色玻璃必须压在可见底衬上） ─────────────────── */
+  --app-bg: var(--bg);
+  --backdrop-a: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  --backdrop-b: color-mix(in srgb, var(--fg) 1%, var(--bg));
+
+  /* ── 玻璃配方（契约 §4） ─────────────────────────────────────── */
+  --glass-bg: color-mix(in srgb, var(--surface) 72%, transparent);
+  --glass-border: color-mix(in srgb, var(--fg) 8%, transparent);
+  --glass-highlight: color-mix(in srgb, var(--bg) 70%, transparent);
+  --glass-blur: blur(18px) saturate(1.5);
+
+  /* ── 层级（elevation-1 / 2 / 3） ─────────────────────────────── */
+  --elev-1: 0 1px 2px color-mix(in srgb, var(--fg) 7%, transparent);
+  --elev-2: 0 10px 28px -10px color-mix(in srgb, var(--fg) 22%, transparent);
+  --elev-3: 0 22px 56px -18px color-mix(in srgb, var(--fg) 34%, transparent);
+  --scrim: color-mix(in srgb, var(--fg) 34%, transparent);
+
+  /* ── 语义色「文字级派生」（契约 §4：向 --fg 混 ≥35%，保证 ≥4.5:1） ── */
+  --success-text: color-mix(in srgb, var(--success) 65%, var(--fg));
+  --warn-text: color-mix(in srgb, var(--warn) 45%, var(--fg));
+  --danger-text: color-mix(in srgb, var(--danger) 65%, var(--fg));
+  --accent-text: color-mix(in srgb, var(--accent) 88%, var(--fg));
+  --income-text: color-mix(in srgb, var(--success) 62%, var(--fg));
+  --expense-text: color-mix(in srgb, var(--danger) 62%, var(--fg));
+
+  /* ── 图表的三种色彩角色（互相不混用） ─────────────────────────
+     ① 序列色 --chart-seq：单系列图表（柱状 / 折线 / 面积 / 仪表 / 迷你走势）
+        的主色，跟随主题强调色，因此换主题时图表整体色调跟着变。
+     ② 分类色板 --chart-1..8：环图分片 / 图例 / 分类圆点。跨主题固定取值，
+        让「分类身份色」在 8 套主题下保持一致、便于识别。
+     ③ 强度阶 .h0..h5：热力条，用序列色的透明阶梯表达强度，不占用分类色板。 */
+  --chart-seq: var(--accent);
+
+  /* ── 分籿色的压暗档（--chart-N-ink） ────────────────────────
+     分籿色叶与品牏色都是「躯弧色」：把它们当字栢格时，白字头上没有一个能过 4.5:1（chart-9 只有 4.31:1）。
+     每条 -ink = 原色 60% + --fg 40%（chart-9 / chart-16 原色太亮，用 65% 档），
+     压暗后 16 个分籿色对白字全部 ≥4.5:1。只用在「色块 + 白字」的图标底；
+     图表本身用原色（那里不可要求文字对比）。 */
+  --chart-1-ink: #975a2f;
+  --chart-2-ink: #2f5aa0;
+  --chart-3-ink: #803314;
+  --chart-4-ink: #157b5a;
+  --chart-5-ink: #9b3435;
+  --chart-6-ink: #8e702a;
+  --chart-7-ink: #0f798c;
+  --chart-8-ink: #993768;
+  --chart-9-ink: #608f19;
+  --chart-10-ink: #15395a;
+  --chart-11-ink: #187a70;
+  --chart-12-ink: #a1511a;
+  --chart-13-ink: #5a1a35;
+  --chart-14-ink: #146f98;
+  --chart-15-ink: #208245;
+  --chart-16-ink: #a27e10;
+
+  /* ── 应用品牌色（分类身份色之外的第二种身份色） ───────────────
+     原型里每个应用的品牌色写在行内 style="--app:#xxxxxx" 上；改成 token 后行内只写
+     var(--app-<slug>-ink)，全产物不再出现裸色值。
+     ink = 品牌色 60% + --fg 40% 的压暗档：白字压在原色上最低只有 2.38:1（微信绿），
+     压暗后 11 个应用对白字全部 ≥5:1。品牌原值仍是身份基准，住在 Kotlin 的 AppBrandColors。 */
+  --app-wechat-ink: #107f46;
+  --app-bili-ink: #a25068;
+  --app-taobao-ink: #a53c0c;
+  --app-amap-ink: #0c6fa3;
+  --app-zhihu-ink: #0c5ba5;
+  --app-netease-music-ink: #801314;
+  --app-alipay-ink: #1953a5;
+  --app-jd-ink: #93221d;
+  --app-weibo-ink: #961927;
+  --app-xhs-ink: #a52134;
+  --app-douyin-ink: #191a21;
+  --app-on: #ffffff;
+
+  --chart-1: #e8833a;
+  --chart-2: #3b82f6;
+  --chart-3: #c2410c;
+  --chart-4: #10b981;
+  --chart-5: #ef4444;
+  --chart-6: #d9a832;
+  --chart-7: #06b6d4;
+  --chart-8: #ec4899;
+  --chart-9: #84cc16;
+  --chart-10: #0f4c81;
+  --chart-11: #14b8a6;
+  --chart-12: #f97316;
+  --chart-13: #831843;
+  --chart-14: #0ea5e9;
+  --chart-15: #22c55e;
+  --chart-16: #eab308;
+
+  /* ── 组件内部几何（一次性尺寸，集中登记，避免散落魔法数） ────── */
+  --fab-size: 56px;
+  --icon-size: 44px;
+  --switch-w: 56px;
+  --switch-track-w: 52px;
+  --switch-track-h: 32px;
+  --knob-size: 24px;
+  --ring-size: 128px;
+  --heat-h: 44px;
+  --spark-h: 28px;
+  --chart-axis-fs: 11px;
+  --chart-h: 148px;
+  --dot-size: 9px;
+
+  /* ── 动效（契约 §7 冻结区间；独立验收要求落在区间内，不再整体 -20%） ── */
+  --dur-press: 120ms;        /* 契约 §7 冻结区间 100–150ms */
+  --dur-state: 120ms;        /* 不动：契约 §7 标称 150ms × 0.8 */
+  --dur-overlay-in: 220ms;   /* 契约 §7 冻结区间 200–240ms */
+  --dur-overlay-out: 150ms;  /* 契约 §7 冻结值 150ms */
+  --dur-page: 340ms;         /* 契约 §7 冻结区间 320–360ms */
+  --dur-chart: 600ms;        /* 不动：区间 400–800ms 内 */
+  --dur-chart-fast: 480ms;   /* od-grow 柱状生长：契约 §7 冻结区间 400–800ms */
+  --stagger: 24ms;           /* 30ms × 0.8 */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  /* ── 开屏 ───────────────────────────────────────────────────── */
+  --splash-bg: var(--bg);
+  --splash-ink: var(--fg);
+}
+
+/* ─── 2 · 外壳与组件库：逐字抽自 08-prototype.html:1068-1540 ─── */
+/* ═══ 0 · 基线 ═══════════════════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{
+  min-height:100vh;
+  background:var(--page-bg);
+  color:var(--fg);
+  font-family:var(--font-body);
+  font-size:var(--text-sm);
+  line-height:var(--leading-body);
+  -webkit-font-smoothing:antialiased;
+  display:grid;
+  place-items:center;
+  padding:var(--space-6) var(--space-4);
+  transition:background var(--dur-state) var(--ease-standard);
+}
+.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn:focus-visible,.tab:focus-visible,.chip:focus-visible,.switch:focus-visible,
+.theme-opt:focus-visible,.segmented>:focus-visible,.icon-btn:focus-visible{
+  outline:0;box-shadow:var(--focus-ring)
+}
+
+/* ═══ 1 · 原型页 + Android Pixel 设备框 ═════════════════════════════ */
+.od-stage{display:flex;justify-content:center;align-items:flex-start}
+.device-frame{
+  position:relative;
+  padding:12px;
+  border-radius:48px;
+  background:linear-gradient(155deg,var(--frame-a) 0%,var(--frame-b) 58%,var(--frame-a) 100%);
+  box-shadow:
+    0 0 0 1px var(--frame-edge) inset,
+    0 0 0 4px var(--frame-inner) inset,
+    0 30px 64px -20px var(--frame-shadow);
+}
+.dev-key{position:absolute;width:3px;border-radius:2px;background:var(--frame-key)}
+.k-assist{left:-3px;top:132px;height:34px}
+.k-volup{left:-3px;top:196px;height:64px}
+.k-voldn{left:-3px;top:272px;height:64px}
+.k-power{right:-3px;top:224px;height:104px}
+.device{
+  position:relative;
+  width:var(--screen-w);
+  height:var(--screen-h);
+  border-radius:36px;
+  overflow:hidden;
+  background:var(--app-bg);
+  isolation:isolate;
+  transition:transform var(--dur-press) var(--ease-out),box-shadow var(--dur-state) var(--ease-standard);
+}
+.device.is-haptic-light{transform:scale(0.996)}
+.device.is-haptic-medium{transform:scale(0.991)}
+.punch{
+  position:absolute;left:50%;top:11px;z-index:60;
+  width:13px;height:13px;transform:translateX(-50%);
+  border-radius:50%;background:var(--punch);
+  box-shadow:0 0 0 1px var(--punch-ring) inset;
+}
+.haptic-ping{
+  position:absolute;left:50%;bottom:calc(var(--tab-h) + var(--gesture-h) + var(--space-6));
+  z-index:35;width:22px;height:22px;margin-left:-11px;border-radius:50%;
+  background:color-mix(in srgb,var(--fg) 14%,transparent);opacity:0;pointer-events:none;
+}
+.haptic-ping.is-on{animation:od-ping var(--dur-page) var(--ease-out) both}
+
+/* ── 屏幕容器 ─────────────────────────────────────────────────────── */
+.device-screen{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden}
+.app-backdrop{
+  position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(120% 62% at 50% -8%,var(--backdrop-a) 0%,var(--backdrop-b) 52%,var(--app-bg) 100%);
+}
+
+/* ═══ 2 · Android 系统栏 / 应用栏 / Tab 条 / 手势条 ═════════════════ */
+.statusbar{
+  position:relative;z-index:2;flex:0 0 auto;height:var(--statusbar-h);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 var(--space-4);
+  color:var(--fg);font-size:13px;font-weight:600;letter-spacing:.01em;
+}
+.statusbar .sb-time{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.sb-icons{display:inline-flex;align-items:center;gap:5px;color:var(--fg)}
+.sb-icons svg{display:block;fill:currentColor}
+.sb-icons .sb-outline{fill:none;stroke:currentColor;stroke-opacity:.45}
+.sb-icons .sb-dim{fill-opacity:.45}
+
+.appbar{
+  position:relative;z-index:2;flex:0 0 auto;height:var(--appbar-h);
+  display:none;align-items:center;gap:var(--space-2);
+  padding:0 var(--space-3) 0 var(--space-2);
+}
+.device-screen.is-push .appbar{display:flex}
+.appbar-title{
+  font-size:var(--text-base);font-weight:600;letter-spacing:-0.01em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.icon-btn{
+  width:var(--icon-size);height:var(--icon-size);min-height:var(--icon-size);flex:0 0 auto;
+  display:grid;place-items:center;
+  border:1px solid var(--border-soft);border-radius:var(--radius-pill);
+  background:color-mix(in srgb,var(--fg) 5%,transparent);
+  color:var(--fg);cursor:pointer;padding:0;
+  transition:background var(--dur-press) var(--ease-out),transform var(--dur-press) var(--ease-out);
+}
+.icon-btn:active{transform:scale(.94)}
+.icon-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+.screen-host{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;z-index:1}
+#screenHost > .screen{
+  position:absolute;inset:0;display:none;flex-direction:column;min-height:0;background:transparent;
+}
+#screenHost > .screen.is-active{display:flex;transition:opacity var(--dur-page) var(--ease-standard),transform var(--dur-page) var(--ease-standard)}
+#screenHost > .screen.is-entering{opacity:0;transform:translate3d(var(--space-4),0,0)}
+#screenHost > .screen.is-leaving{
+  opacity:0;transform:translate3d(calc(var(--space-3) * -1),0,0);pointer-events:none;
+  transition:opacity var(--dur-page) var(--ease-standard),transform var(--dur-page) var(--ease-standard);
+}
+
+.tabbar{
+  position:absolute;left:0;right:0;bottom:var(--gesture-h);z-index:20;
+  /* 列数跟随可见 tab：额度 Tab 可被 Feature.QUOTA 关闭，隐藏项不占轨道 */
+  display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;
+  padding:var(--space-1) var(--space-1) 0;
+  background:var(--surface);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border-top:1px solid var(--border-soft);
+}
+.tab{
+  appearance:none;border:0;background:transparent;color:var(--muted);
+  min-height:48px;padding:0 2px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  font:inherit;font-size:var(--text-xs);letter-spacing:.02em;cursor:pointer;
+  border-radius:var(--radius-md);
+  transition:color var(--dur-state) var(--ease-standard);
+}
+.tab-icon{
+  display:grid;place-items:center;width:56px;height:28px;border-radius:var(--radius-pill);
+  transition:background var(--dur-state) var(--ease-standard),transform var(--dur-press) var(--ease-out);
+}
+.tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+/* 选中态用 accent-text 而不是 accent：accent 是「填充色」，当文字色用时会掉到 4.5:1 以下
+   （apple 的 accent 在 --surface 上 4.31:1，notion 4.19:1）。accent-text = accent 88% + fg，
+   8 套主题实测 4.78–12.24:1，图标同色（stroke:currentColor）。 */
+.tab[aria-selected="true"]{color:var(--accent-text);font-weight:600}
+.tab[aria-selected="true"] .tab-icon{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.tab:active .tab-icon{transform:scale(.92)}
+.gesture-bar{position:absolute;left:0;right:0;bottom:0;z-index:20;height:var(--gesture-h);display:grid;place-items:center}
+.gesture-bar::after{
+  content:"";width:108px;height:4px;border-radius:var(--radius-pill);
+  background:var(--fg);opacity:.32;
+}
+.toast-host{
+  position:absolute;left:0;right:0;z-index:30;
+  bottom:calc(var(--tab-h) + var(--gesture-h) + var(--space-4));
+  display:flex;flex-direction:column;align-items:center;gap:var(--space-2);
+  pointer-events:none;
+}
+
+/* ═══ 3 · 屏内排版与布局助手 ════════════════════════════════════════ */
+.content{
+  flex:1 1 auto;min-height:0;
+  overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;
+  padding:var(--space-2) 0 var(--space-6);
+}
+.content::-webkit-scrollbar{width:0;height:0}
+.pad{padding-inline:var(--space-4)}
+.screen-head{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-3);
+  padding:var(--space-2) var(--space-4) var(--space-3);
+}
+.h1{font-size:var(--text-xl);font-weight:700;letter-spacing:var(--tracking-display);line-height:var(--leading-tight);margin:0}
+.h2{font-size:var(--text-lg);font-weight:600;letter-spacing:-0.012em;line-height:var(--leading-tight);margin:0}
+.h3{font-size:var(--text-base);font-weight:600;line-height:1.3;margin:0}
+.meta{font-size:var(--text-sm);color:var(--muted);margin:0}
+.fine{font-size:var(--text-xs);color:var(--muted);margin:0}
+.stack{display:flex;flex-direction:column;gap:var(--space-3)}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2)}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2)}
+.grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-2)}
+.row-between{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3)}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3);margin-bottom:var(--space-3)}
+.mt-2{margin-top:var(--space-2)}.mt-3{margin-top:var(--space-3)}.mt-4{margin-top:var(--space-4)}.mt-5{margin-top:var(--space-5)}
+
+/* ═══ 4 · 组件库（契约 §5，冻结类名） ══════════════════════════════ */
+.glass{
+  background:var(--glass-bg);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-border);
+  box-shadow:inset 0 1px 0 var(--glass-highlight),var(--elev-1);
+  border-radius:var(--radius-lg);
+}
+.card{
+  background:var(--surface);
+  border:1px solid var(--border-soft);
+  border-radius:var(--radius-lg);
+  padding:var(--space-4);
+}
+.card.glass{
+  background:var(--glass-bg);border-color:var(--glass-border);
+  box-shadow:inset 0 1px 0 var(--glass-highlight),var(--elev-1);
+}
+
+.group{
+  background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--radius-lg);
+  padding:0 var(--space-4);overflow:hidden;
+}
+.group-label{
+  font-size:var(--text-sm);color:var(--muted);padding:0 var(--space-4);margin:0 0 var(--space-2);
+}
+.group-row,.row,.list-row{
+  display:flex;align-items:center;gap:var(--space-3);
+  min-height:var(--row-min-h);padding:var(--space-2) 0;
+  border-top:1px solid var(--border-soft);
+  font-size:var(--text-base);color:var(--fg);text-align:left;
+}
+.group-row:first-child,.row:first-child,.list-row:first-child{border-top:0}
+.row,.list-row{background:transparent;border-left:0;border-right:0;border-bottom:0;width:100%}
+/* button.group-row 复位：清除浏览器 UA 默认底色(浅灰，约 efefef)/边框/居中，避免 --muted 落在其上跌破 4.5:1 */
+button.group-row{background:transparent;border:0;border-top:1px solid var(--border-soft);padding:var(--space-2) 0;width:100%;font:inherit;font-size:var(--text-base);color:inherit;text-align:left;cursor:pointer}
+button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-base);cursor:pointer}
+.list-row{min-height:48px;font-size:var(--text-sm)}
+.row-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.row-title{font-size:var(--text-base);font-weight:500;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-sub{font-size:var(--text-sm);color:var(--muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-tail{margin-left:auto;flex:0 0 auto;display:inline-flex;align-items:center;gap:var(--space-2);color:var(--muted);font-size:var(--text-sm)}
+.row-icon{
+  flex:0 0 auto;width:36px;height:36px;display:grid;place-items:center;
+  border-radius:var(--radius-md);
+  /* 默认中性（功能类图标）；带分类色 --k 时用该色的淡底 + 深描边（事件/分类类图标） */
+  background:color-mix(in srgb,var(--k,var(--fg)) 12%,transparent);
+  color:color-mix(in srgb,var(--k,var(--fg-2)) 78%,var(--fg));
+}
+.row-icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.chev{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.5}
+
+.chip{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:var(--tap-min);padding:0 var(--space-3);
+  border:1px solid var(--border);border-radius:var(--radius-pill);
+  background:transparent;color:var(--fg-2);
+  font:inherit;font-size:var(--text-sm);white-space:nowrap;cursor:pointer;
+  transition:background var(--dur-state) var(--ease-standard),border-color var(--dur-state) var(--ease-standard),color var(--dur-state) var(--ease-standard),transform var(--dur-press) var(--ease-out);
+}
+.chip:active{transform:scale(.96)}
+.chip.is-on,.chip[aria-pressed="true"]{
+  background:color-mix(in srgb,var(--fg) 7%,transparent);
+  border-color:color-mix(in srgb,var(--fg) 24%,transparent);
+  color:var(--fg);font-weight:600;
+}
+
+.segmented{
+  display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;
+  padding:4px;border:1px solid var(--border-soft);border-radius:var(--radius-pill);
+  background:color-mix(in srgb,var(--fg) 5%,transparent);
+}
+.segmented > *{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:var(--tap-min);padding:0 var(--space-3);
+  border:0;border-radius:var(--radius-pill);background:transparent;color:var(--muted);
+  font:inherit;font-size:var(--text-sm);cursor:pointer;white-space:nowrap;
+  transition:background var(--dur-state) var(--ease-standard),color var(--dur-state) var(--ease-standard);
+}
+.segmented > .is-on,.segmented > [aria-pressed="true"],.segmented > [aria-selected="true"]{
+  background:var(--surface);color:var(--fg);font-weight:600;box-shadow:var(--elev-1);
+}
+
+.kpi{
+  display:flex;flex-direction:column;gap:2px;min-width:0;
+  padding:var(--space-3);
+  background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--radius-md);
+}
+/* 指标瓦片的语义色（页面语法 §5「每屏一处数据色面积」）：显式 data-tone 才上色条。
+   色条用原色（图形），数字用 -ink 压暗档（文字要过 4.5:1）。 */
+.kpi[data-tone]{box-shadow:inset 0 3px 0 var(--k);background:color-mix(in srgb,var(--k) 7%,var(--surface))}
+/* 与实现侧同一口径：数值 78% 原色 + 22% 墨色（28px Bold，AA 3:1），标签 52%（14px，AA 4.5:1） */
+.kpi[data-tone] .kpi-value{color:color-mix(in srgb,var(--k) 78%,var(--fg))}
+.kpi[data-tone] .kpi-label{color:color-mix(in srgb,var(--k) 52%,var(--fg))}
+.kpi[data-tone="events"]{--k:var(--chart-1);--k-ink:var(--chart-1-ink)}
+.kpi[data-tone="active"]{--k:var(--chart-2);--k-ink:var(--chart-2-ink)}
+.kpi[data-tone="skip"]{--k:var(--chart-3);--k-ink:var(--chart-3-ink)}
+.kpi[data-tone="spend"]{--k:var(--chart-5);--k-ink:var(--chart-5-ink)}
+.kpi[data-tone="income"]{--k:var(--chart-4);--k-ink:var(--chart-4-ink)}
+.kpi[data-tone="balance"]{--k:var(--chart-6);--k-ink:var(--chart-6-ink)}
+.kpi-label{font-size:var(--text-sm);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi-value{font-size:var(--text-xl);font-weight:700;letter-spacing:var(--tracking-display);line-height:1.1;font-family:var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi-unit{font-size:var(--text-sm);font-weight:500;color:var(--muted);margin-left:4px}
+.kpi-delta{font-size:var(--text-sm);color:var(--muted);white-space:nowrap}
+.kpi-delta.is-up{color:var(--income-text)}
+.kpi-delta.is-down{color:var(--expense-text)}
+.kpi-spark{width:100%;height:var(--spark-h);margin-top:var(--space-1)}
+
+/* 横条组（页面语法 §5「数据色面积」）：s02 事件构成 / s03 命中方式 / s16 停留时长 / s18 余量共用。
+   用 div 而非 svg：条宽随容器自适应，颜色走 --k（数据色）与 --chart-seq 兜底。 */
+.barrows{display:grid;gap:var(--space-2);min-width:0}
+.barrows>.bar-row{
+  display:grid;grid-template-columns:auto minmax(48px,1fr) auto;
+  align-items:center;gap:var(--space-2);
+  font-size:var(--text-sm);min-width:0;
+}
+.barrows .bar-k{color:var(--fg-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px}
+.barrows .bar-t{display:block;height:8px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--fg) 9%,transparent);overflow:hidden}
+.barrows .bar-t>i{display:block;height:100%;width:var(--p,0%);border-radius:inherit;background:var(--k,var(--chart-seq))}
+.barrows .bar-v{font-family:var(--font-mono);font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.barrows .bar-v b{color:var(--fg);font-weight:600}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);
+  min-height:var(--btn-h);padding:0 var(--space-5);
+  border:1px solid transparent;border-radius:var(--radius-md);
+  background:var(--accent);color:var(--accent-on);
+  font:inherit;font-size:var(--text-base);font-weight:600;cursor:pointer;
+  transition:background var(--dur-state) var(--ease-standard),transform var(--dur-press) var(--ease-out),opacity var(--dur-state) var(--ease-standard);
+}
+.btn:active{transform:scale(.96)}
+.btn:hover{background:var(--accent-hover)}
+.btn[disabled]{opacity:.45;cursor:default}
+.btn-block{width:100%}
+.btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.btn-ghost{background:transparent;color:var(--fg);border-color:var(--border)}
+.btn-ghost:hover{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+
+.switch{
+  position:relative;display:inline-flex;align-items:center;
+  width:var(--switch-w);min-height:var(--tap-min);padding:0;
+  border:0;background:transparent;cursor:pointer;
+}
+.switch::before{
+  content:"";position:absolute;left:2px;top:50%;transform:translateY(-50%);
+  width:var(--switch-track-w);height:var(--switch-track-h);border-radius:var(--radius-pill);
+  background:color-mix(in srgb,var(--fg) 16%,transparent);
+  transition:background var(--dur-state) var(--ease-standard);
+}
+.switch::after{
+  content:"";position:absolute;left:6px;top:50%;margin-top:calc(var(--knob-size) / -2);
+  width:var(--knob-size);height:var(--knob-size);border-radius:50%;
+  background:var(--surface-warm);box-shadow:var(--elev-1);
+  transition:transform var(--dur-state) var(--ease-spring);
+}
+.switch[aria-checked="true"]::before{background:var(--accent)}
+.switch[aria-checked="true"]::after{transform:translateX(20px)}
+
+.fab{
+  position:absolute;right:var(--space-4);bottom:var(--space-4);z-index:6;
+  width:var(--fab-size);height:var(--fab-size);
+  display:grid;place-items:center;padding:0;
+  border:0;border-radius:var(--radius-lg);
+  background:var(--accent);color:var(--accent-on);
+  box-shadow:var(--elev-2);cursor:pointer;
+  transition:transform var(--dur-press) var(--ease-out);
+}
+.fab:active{transform:scale(.94)}
+.fab svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+.tl{list-style:none;margin:0;padding:0}
+.tl-item{
+  position:relative;display:grid;grid-template-columns:46px minmax(0,1fr);
+  gap:var(--space-3);padding:var(--space-2) 0;
+}
+.tl-item::before{content:"";position:absolute;left:52px;top:0;bottom:0;width:1px;background:var(--border-soft)}
+.tl-item:first-child::before{top:14px}
+.tl-item:last-child::before{bottom:calc(100% - 22px)}
+.tl-item::after{
+  content:"";position:absolute;left:calc(52px - (var(--dot-size) - 1px) / 2);top:14px;
+  width:var(--dot-size);height:var(--dot-size);border-radius:50%;
+  background:var(--fg-2);box-shadow:0 0 0 3px var(--app-bg);
+}
+/* 带应用图标的变体（广告跳过记录这类「主体是应用」的列表）：用应用图标替代时间线圆点 */
+.tl-item.has-icon{grid-template-columns:46px 30px minmax(0,1fr);gap:var(--space-2);align-items:start}
+.tl-item.has-icon::before,
+.tl-item.has-icon::after{display:none}
+.tl-item.has-icon .tl-body{padding-left:0}
+
+/* 应用图标：原型以「品牌色 + 应用首字」呈现；
+   实现侧优先取 PackageManager 的真实图标，取不到时回落到本形态（--app 缺省即中性底色）。 */
+.app-icon{
+  flex:0 0 auto;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;
+  /* 底色取已压暗的身份色（--app-*-ink）；写 color-mix 会序列化成 color(srgb …)，
+     对比度度量与老设备都不认，所以压暗值在 token 里算好。缺省中性 --fg-2 也够 9:1。 */
+  background:var(--app,var(--fg-2));
+  color:var(--app-on);font-size:13px;font-weight:600;line-height:1;
+  overflow:hidden;
+}
+.app-icon img{width:100%;height:100%;object-fit:cover;display:block}
+
+.tl-time{font-family:var(--font-mono);font-size:var(--text-sm);color:var(--muted);padding-top:2px}
+.tl-body{min-width:0;padding-left:var(--space-3);display:flex;flex-direction:column;gap:2px}
+.tl-title{font-size:var(--text-base);line-height:1.3}
+.tl-sub{font-size:var(--text-sm);color:var(--muted);line-height:1.3}
+
+.legend{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-2);min-width:0}
+.legend li{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-sm);min-width:0}
+.legend .legend-num{margin-left:auto;color:var(--muted);font-family:var(--font-mono)}
+.legend-dot{flex:0 0 auto;width:10px;height:10px;border-radius:3px;background:var(--k,var(--chart-8))}
+
+.scrim{
+  position:absolute;inset:0;z-index:20;display:grid;place-items:center;
+  background:var(--scrim);padding:var(--space-4);
+  animation:od-fade var(--dur-overlay-in) var(--ease-standard) both;
+}
+.scrim.is-bottom{place-items:end center;padding:0}
+.dialog{
+  width:100%;max-width:320px;padding:var(--space-5);
+  background:var(--surface-warm);border-radius:var(--radius-lg);box-shadow:var(--elev-3);
+  animation:od-pop var(--dur-overlay-in) var(--ease-spring) both;
+}
+.sheet{
+  width:100%;padding:var(--space-4) var(--space-4) var(--space-6);
+  background:var(--surface-warm);border-radius:var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow:var(--elev-3);
+  animation:od-sheet var(--dur-overlay-in) var(--ease-standard) both;
+}
+.sheet-grip{width:36px;height:4px;border-radius:var(--radius-pill);background:var(--border);margin:0 auto var(--space-3)}
+.toast{
+  max-width:280px;padding:10px var(--space-4);
+  border-radius:var(--radius-pill);
+  background:color-mix(in srgb,var(--fg) 90%,transparent);
+  color:var(--bg);font-size:var(--text-sm);box-shadow:var(--elev-2);
+  animation:od-toast-in var(--dur-overlay-in) var(--ease-standard) both;
+}
+.toast.is-out{animation:od-toast-out var(--dur-overlay-out) var(--ease-in) both}
+
+/* ── 五态块（契约 §8） ───────────────────────────────────────────── */
+.st-loading,.st-empty,.st-error,.st-edge{
+  display:grid;place-items:center;gap:var(--space-3);
+  padding:var(--space-8) var(--space-4);text-align:center;
+}
+/* 载入骨架是「块」不是「状态图标」：状态开关规则（第 457 行，id 选择器 display:grid）
+   会压过上面的 display:block，把它变成网格；若沿用基类的 place-items:center，
+   子元素会按 max-content 收缩（实测最宽子元素只剩 34px）。
+   这里在基类收口：网格形态下子项拉满宽度、顶部对齐 —— 新屏直接用 .st-loading 不再复发。
+   .st-empty / .st-error / .st-edge 的居中语义不在此处改动。 */
+.st-loading{
+  display:block;padding:var(--space-4);
+  justify-items:stretch;align-items:start;
+}
+.st-title{font-size:var(--text-base);font-weight:600;color:var(--fg);margin:0}
+.st-desc{font-size:var(--text-sm);color:var(--muted);margin:0;max-width:240px}
+.st-icon{
+  width:44px;height:44px;display:grid;place-items:center;border-radius:var(--radius-md);
+  background:color-mix(in srgb,var(--fg) 6%,transparent);color:var(--fg-2);
+}
+.st-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.st-error .st-icon{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger-text)}
+.st-error .st-title{color:var(--danger-text)}
+.sk{
+  height:12px;border-radius:var(--radius-sm);
+  background:linear-gradient(90deg,color-mix(in srgb,var(--fg) 6%,transparent) 0%,color-mix(in srgb,var(--fg) 13%,transparent) 50%,color-mix(in srgb,var(--fg) 6%,transparent) 100%);
+  background-size:220% 100%;
+  animation:od-shimmer 1.4s linear infinite;
+}
+.sk + .sk{margin-top:var(--space-2)}
+.sk.tall{height:20px}
+.sk.w-40{width:40%}.sk.w-60{width:60%}.sk.w-80{width:80%}.sk.w-100{width:100%}
+.badge{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  min-width:20px;height:20px;padding:0 6px;border-radius:var(--radius-pill);
+  background:color-mix(in srgb,var(--fg) 9%,transparent);color:var(--fg-2);
+  font-size:var(--text-xs);font-weight:600;font-family:var(--font-mono);
+}
+
+/* 五态开关：App.state(screenId, state) 只改 .screen[data-od-state] */
+[data-state-when]{display:none}
+#screenHost > .screen[data-od-state="loading"] [data-state-when~="loading"],
+#screenHost > .screen[data-od-state="empty"] [data-state-when~="empty"],
+#screenHost > .screen[data-od-state="error"] [data-state-when~="error"],
+#screenHost > .screen[data-od-state="edge"] [data-state-when~="edge"]{display:grid}
+#screenHost > .screen[data-od-state="loading"] [data-state-hide~="loading"],
+#screenHost > .screen[data-od-state="empty"] [data-state-hide~="empty"],
+#screenHost > .screen[data-od-state="error"] [data-state-hide~="error"],
+#screenHost > .screen[data-od-state="edge"] [data-state-hide~="edge"]{display:none}
+
+
+/* ─── 2.5 · 分类色阶与图标块：逐字抽自 08-prototype.html:1572-1596 ─── */
+.s1{stroke:var(--chart-1);fill:var(--chart-1);--k:var(--chart-1)}
+.s2{stroke:var(--chart-2);fill:var(--chart-2);--k:var(--chart-2)}
+.s3{stroke:var(--chart-3);fill:var(--chart-3);--k:var(--chart-3)}
+.s4{stroke:var(--chart-4);fill:var(--chart-4);--k:var(--chart-4)}
+.s5{stroke:var(--chart-5);fill:var(--chart-5);--k:var(--chart-5)}
+.s6{stroke:var(--chart-6);fill:var(--chart-6);--k:var(--chart-6)}
+.s7{stroke:var(--chart-7);fill:var(--chart-7);--k:var(--chart-7)}
+.s8{stroke:var(--chart-8);fill:var(--chart-8);--k:var(--chart-8)}
+.s9{stroke:var(--chart-9);fill:var(--chart-9);--k:var(--chart-9)}
+.s10{stroke:var(--chart-10);fill:var(--chart-10);--k:var(--chart-10)}
+.s11{stroke:var(--chart-11);fill:var(--chart-11);--k:var(--chart-11)}
+.s12{stroke:var(--chart-12);fill:var(--chart-12);--k:var(--chart-12)}
+.s13{stroke:var(--chart-13);fill:var(--chart-13);--k:var(--chart-13)}
+.s14{stroke:var(--chart-14);fill:var(--chart-14);--k:var(--chart-14)}
+.s15{stroke:var(--chart-15);fill:var(--chart-15);--k:var(--chart-15)}
+.s16{stroke:var(--chart-16);fill:var(--chart-16);--k:var(--chart-16)}
+
+/* 分类图标块（与 .row-icon 同配方）：带 --k 时用分类色的淡底 + 深描边 */
+.cat-icon{
+  flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;
+  border-radius:var(--radius-md);
+  background:color-mix(in srgb,var(--k,var(--fg)) 12%,transparent);
+  color:color-mix(in srgb,var(--k,var(--fg-2)) 78%,var(--fg));
+}
+.cat-icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* ─── 3 · 记账列表样式：逐字抽自 08-prototype.html:2065-2127 ─── */
+/* ═══ s04 · 记账首页 / 交易列表 ═══ */
+.s04-month{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding:4px;border:1px solid var(--border-soft);border-radius:var(--radius-pill);background:color-mix(in srgb,var(--fg) 4%,transparent)}
+.s04-month .icon-btn{border-color:transparent;background:transparent}
+.s04-month .icon-btn:active{transform:scale(.88)}
+.s04-mlabel{font-size:var(--text-base);font-weight:600;letter-spacing:-0.01em;font-variant-numeric:tabular-nums}
+.s04-mlabel.is-bump{animation:s04-bump 320ms var(--ease-spring) both}
+@keyframes s04-bump{from{transform:scale(.86);opacity:.3}to{transform:scale(1);opacity:1}}
+.s04-kpis{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-3);align-items:center}
+.s04-kcol{display:flex;flex-direction:column;gap:var(--space-2);min-width:0}
+.s04-krow{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-2)}
+.s04-kv{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:var(--text-base);font-weight:600;white-space:nowrap}
+.s04-kv.is-exp{color:var(--expense-text)}
+.s04-kv.is-inc{color:var(--income-text)}
+.s04-ring{position:relative;width:104px;height:104px;flex:0 0 auto}
+.s04-ring-chart{position:absolute;inset:0}
+.s04-ring-chart .chart{display:block;width:100%;height:100%}
+.s04-ring-txt{position:absolute;inset:0;display:grid;place-content:center;text-align:center;row-gap:0}
+.s04-ring-txt b{font-family:var(--font-mono);font-size:var(--text-lg);font-weight:700;letter-spacing:-0.02em}
+.s04-ring-txt span{font-size:var(--text-sm);color:var(--muted)}
+.s04-entry{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-2);min-height:104px;text-align:left;font:inherit;cursor:pointer;transition:transform var(--dur-press) var(--ease-out)}
+.s04-entry:active{transform:scale(.965)}
+.s04-entry-ic{width:36px;height:36px;display:grid;place-items:center;border-radius:var(--radius-md);background:color-mix(in srgb,var(--fg) 6%,transparent);color:var(--fg-2)}
+.s04-entry-ic svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.s04-entry-t{font-size:var(--text-base);font-weight:600}
+.s04-entry-s{font-size:var(--text-sm);color:var(--muted)}
+.s04-tx{transition:background var(--dur-press) var(--ease-out),transform var(--dur-press) var(--ease-out)}
+.s04-tx .cat-icon{width:34px;height:34px;flex:0 0 auto}
+.s04-tx:active{background:color-mix(in srgb,var(--fg) 5%,transparent);transform:scale(.985)}
+.s04-amt{font-weight:600}
+.s04-amt.is-exp{color:var(--expense-text)}
+.s04-amt.is-inc{color:var(--income-text)}
+/* 自动记账来源徽标：小号、浅色、圆角 */
+.tx-auto{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--fg) 6%,transparent);color:var(--fg-2);font-size:var(--text-xs);line-height:1;letter-spacing:.02em}
+.s04-edge-amt{font-size:var(--text-xl);font-weight:700;letter-spacing:var(--tracking-display);margin:var(--space-2) 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--expense-text)}
+.s04-in{animation:s04-in 300ms var(--ease-out) both;animation-delay:calc(var(--stagger) * var(--i,0))}
+@keyframes s04-in{from{opacity:0;transform:translate3d(0,10px,0)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){
+  .s04-in,.s04-mlabel.is-bump{animation:none!important}
+}
+#s04 .s04-unitbar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border:1px solid var(--border-soft);border-radius:var(--radius-pill);background:color-mix(in srgb,var(--fg) 5%,transparent);margin:var(--space-3) 0}
+#s04 .s04-unitbar > label{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tap-min);border:0;border-radius:var(--radius-pill);background:transparent;color:var(--muted);font:inherit;font-size:var(--text-sm);cursor:pointer}
+#s04-unit-day:checked ~ .content .s04-unitbar > :nth-child(1),
+#s04-unit-week:checked ~ .content .s04-unitbar > :nth-child(2),
+#s04-unit-month:checked ~ .content .s04-unitbar > :nth-child(3),
+#s04-unit-year:checked ~ .content .s04-unitbar > :nth-child(4),
+#s04-unit-all:checked ~ .content .s04-unitbar > :nth-child(5){background:var(--surface);color:var(--fg);font-weight:600;box-shadow:var(--elev-1)}
+#s04 .s04-upane{display:none}
+#s04-unit-day:checked ~ .content .s04-upane[data-unit="day"],
+#s04-unit-week:checked ~ .content .s04-upane[data-unit="week"],
+#s04-unit-month:checked ~ .content .s04-upane[data-unit="month"],
+#s04-unit-year:checked ~ .content .s04-upane[data-unit="year"],
+#s04-unit-all:checked ~ .content .s04-upane[data-unit="all"]{display:block}
+/* 子 Tab：交易明细 / 统计汇总 */
+#s04 .od-ctl{display:none}
+#s04-tab-tx:checked ~ .content .s04-tabbar > :nth-child(1),
+#s04-tab-stats:checked ~ .content .s04-tabbar > :nth-child(2){
+  background:var(--surface);color:var(--fg);font-weight:600;box-shadow:var(--elev-1);
+}
+#s04 .s04-pane{display:none}
+#s04-tab-tx:checked ~ .content .s04-pane[data-tab="tx"],
+#s04-tab-stats:checked ~ .content .s04-pane[data-tab="stats"]{display:block}
+.s04-tabbar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border:1px solid var(--border-soft);border-radius:var(--radius-pill);background:color-mix(in srgb,var(--fg) 5%,transparent);margin-bottom:var(--space-3)}
+.s04-tabbar > label{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tap-min);border:0;border-radius:var(--radius-pill);background:transparent;color:var(--muted);font:inherit;font-size:var(--text-sm);cursor:pointer}
+
+/* ─── 4 · 记一笔表单样式：逐字抽自 26-a-quan-chouti.html s14a:2363-2428 ─── */
+  /* ── s14a：字段选择全部走底部抽屉（与分类/单据同一个模型） ── */
+  .screen.s14a .content{display:flex;flex-direction:column;gap:var(--space-3);padding-bottom:0}
+  .screen.s14a .s14-card{padding:var(--space-3) var(--space-4)}
+  .s14a-amt{display:flex;align-items:baseline;gap:var(--space-2);padding-block:var(--space-1)}
+  .s14a-cur{font-size:var(--text-xl);color:var(--muted);font-weight:600}
+  .s14a-input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--fg);
+    font-family:inherit;font-size:var(--text-3xl);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .s14a-kind{margin-bottom:var(--space-2)}
+  .screen.s14a .s14-label{flex:0 0 44px;font-size:var(--text-sm);color:var(--muted)}
+  .screen.s14a .s14-value{flex:1;min-width:0;text-align:left;color:var(--fg);font-size:var(--text-sm);font-weight:500;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .screen.s14a .s14-toggle{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:44px;
+    border:0;background:transparent;font:inherit;color:inherit;cursor:pointer;padding:0;text-align:left}
+  .screen.s14a .s14-toggle:not(:first-child){border-top:1px solid var(--border-soft)}
+  .screen.s14a .s14-note{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--fg);
+    font-family:inherit;font-size:var(--text-sm);font-weight:500}
+  .screen.s14a .s14-receipt-text{flex:1;min-width:0;text-align:left;color:var(--fg);font-size:var(--text-sm);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .s14a-kv{display:flex;gap:var(--space-3);padding:var(--space-1) 0;font-size:var(--text-sm)}
+  .s14a-kv > span:first-child{flex:0 0 64px;color:var(--muted)}
+  .s14a-kv > span:last-child{flex:1;min-width:0;color:var(--fg);word-break:break-all}
+  .s14a-actions{position:sticky;bottom:0;margin-top:auto;padding:var(--space-3) var(--space-4) var(--space-5);
+    background:linear-gradient(to top,var(--surface) 62%,transparent)}
+  /* 抽屉内：分类网格 4 列（一屏可见 12+，冷门不用长滑） */
+  .s14a-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-3);max-height:46vh;overflow-y:auto}
+  .s14a-grid .s14-cat{display:flex;flex-direction:column;align-items:center;gap:var(--space-1);
+    border:0;background:transparent;padding:0;font:inherit;color:var(--muted);cursor:pointer}
+  .s14a-grid .s14-cat .cat-icon{width:44px;height:44px}
+  .s14a-grid .s14-cat[aria-pressed="true"]{color:var(--accent-text)}
+  .s14a-grid .s14-cat[aria-pressed="true"] .cat-icon{outline:2px solid var(--accent);outline-offset:2px}
+  .s14a-grid .s14-cat-name{font-size:var(--text-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  /* 抽屉内：横向条（只用于日期快捷） */
+  .s14a-strip{display:flex;gap:var(--space-2);overflow-x:auto;padding-bottom:var(--space-2);scrollbar-width:none}
+  .s14a-strip::-webkit-scrollbar{display:none}
+  .s14a-strip .chip{flex:0 0 auto;min-width:48px;justify-content:center}
+  /* 时刻：滚轮（比一排圆 chip 紧凑得多，也不用横着划去找数字） */
+  /* ⚠️ flex 容器必须显式 width:100% —— 默认按内容宽度收缩，justify-content:center 就没有可居中的余地，
+     表现出来就是「滚轮组没居中」。 */
+  .s14a-timepick{display:flex;align-items:center;justify-content:center;gap:var(--space-3);
+    margin:var(--space-4) 0 0}
+  .s14a-wheel-wrap{position:relative;flex:0 0 auto;width:104px;height:132px;border-radius:var(--radius-md);overflow:hidden;
+    background:color-mix(in srgb, var(--fg) 4%, transparent)}
+  .s14a-wheel-band{position:absolute;left:6px;right:6px;top:44px;height:44px;border-radius:var(--radius-sm);
+    background:color-mix(in srgb, var(--fg) 8%, transparent);pointer-events:none}
+  .s14a-wheel{position:relative;height:100%;padding:44px 0;overflow-y:auto;scroll-snap-type:y mandatory;
+    scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .s14a-wheel::-webkit-scrollbar{display:none}
+  .s14a-wheel button{display:block;width:100%;height:44px;scroll-snap-align:center;border:0;background:transparent;
+    font:inherit;font-size:var(--text-lg);color:var(--muted);cursor:pointer;font-variant-numeric:tabular-nums;
+    transition:color var(--dur-fast, .15s) ease}
+  .s14a-wheel button.is-on{color:var(--fg);font-weight:600}
+  .s14a-colon{font-size:var(--text-xl);color:var(--muted);font-weight:600;padding-bottom:2px}
+  .s14a-picked{margin:var(--space-3) 0 0;text-align:center;color:var(--muted);font-size:var(--text-sm)}
+  /* ⚠️ min-width:0 是横向滚动的前提：flex 子项默认按内容宽度扩张，
+     会把抽屉整个撑宽、溢出手机框（真机表现就是「超出屏幕」）。
+     strip 必须能收缩，横向滚动才成立。 */
+  .s14a-line{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-2) 0;min-width:0}
+  .s14a-line > .s14a-key{flex:0 0 44px;color:var(--muted);font-size:var(--text-sm)}
+  .s14a-line > .s14a-strip{flex:1 1 auto;min-width:0}
+  /* 抽屉宽度锁死在手机框内。
+     外壳的 .scrim.is-bottom 是 grid + place-items:end center，隐式列的 auto 最小尺寸 = item 的
+     min-content，于是抽屉被内容撑到 476px（手机框只有 393px），右侧整块溢出屏幕 ——
+     max-width 也压不住 min-content。这里在 s14a 内改成 flex：stretch 语义明确，不再按内容 sizing。 */
+  .screen.s14a .scrim.is-bottom{display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch}
+  .screen.s14a .scrim{overflow:hidden}
+  .screen.s14a .sheet{width:100%;max-width:100%}
+
+/* ─── 5 · 本速稿新增：同一订单合并 ─── */
+/* ═══════════════════════════════════════════════════════════════════════
+   32 · 同一订单合并 · 状态专用样式
+   颜色 / 圆角 / 间距 / 时长一律走 08-prototype.html 的 :root token，
+   本文件只补「合并组」这个新块的几何，不引入新的色值字面量。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── 页面外壳：393×852 单屏，截图即屏幕（不画设备外皮） ───────────────── */
+body{display:block;padding:0}
+/* 固定画布：headless 截图按 --window-size 从视口左上角裁剪，
+   fixed 定位保证画布原点恒在 (0,0)，不随 body 的居中布局漂移。 */
+#phone{position:fixed;left:0;top:0;width:var(--screen-w);height:var(--screen-h);overflow:hidden;background:var(--app-bg)}
+#phone .device-screen{position:absolute;inset:0;display:none;flex-direction:column;overflow:hidden}
+#phone .device-screen.is-shown{display:flex}
+#phone .device-screen.is-shown .appbar{display:flex}
+.screen-host > .screen{position:absolute;inset:0;display:none;flex-direction:column;min-height:0}
+.screen-host > .screen.is-active{display:flex}
+
+/* ── 列表：子 Tab（span 版，外观复用 .s04-tabbar） ─────────────────────── */
+.om-tabbar > span{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:var(--tap-min);border-radius:var(--radius-pill);
+  color:var(--muted);font-size:var(--text-sm);
+}
+.om-tabbar > span.is-on{background:var(--surface);color:var(--fg);font-weight:600;box-shadow:var(--elev-1)}
+
+/* ── 列表：金额定宽右对齐 → 「自动」与「共 N 笔」徽标逐行同左边界 ──────── */
+.list-row > .om-amt{min-width:80px;justify-content:flex-end}
+.list-row > .tx-auto,
+.list-row > .om-group-badge{flex:0 0 auto;align-self:center;margin-left:var(--space-2)}
+.om-group-badge{
+  display:inline-flex;align-items:center;height:18px;padding:0 6px;
+  border-radius:var(--radius-pill);
+  background:color-mix(in srgb,var(--accent) 12%,transparent);
+  color:var(--accent-text);
+  font-size:var(--text-xs);line-height:1;letter-spacing:.02em;white-space:nowrap;
+}
+/* 金额色与 .s04-amt 同口径（支出 / 收入），列表、编辑页、抽屉共用 */
+.om-amt.is-exp{color:var(--expense-text)}
+.om-amt.is-inc{color:var(--income-text)}
+.om-tx{cursor:pointer}
+.om-tx:active{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+
+/* ── 编辑页：沿用 s14a（记一笔）结构，只收紧顶距与金额行留白 ──────────── */
+/* s14a 的 .content 是 flex column + gap:12；卡片本身又带 .mt-3，
+   margin 与 gap 会叠加成 24（实测每档多 12，四张卡共多 48、整屏溢出 57）。
+   编辑页统一由 gap 控间距：卡片 mt-3 归零，顶部间距交给 padding-top。 */
+.screen.s14a .content{padding-top:var(--space-3)}
+.screen.s14a .content > .pad.mt-3{margin-top:0}
+.screen.s14a .s14a-amt{padding-block:4px}
+.om-amount{
+  flex:1;min-width:0;color:var(--fg);
+  font-family:inherit;font-size:var(--text-3xl);font-weight:700;
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em;
+  line-height:1.1; /* 金额是纯数字，压紧行高省 20px，让四张卡 + 保存键整屏可见 */
+}
+.om-note{
+  flex:1;min-width:0;color:var(--fg);font-size:var(--text-sm);font-weight:500;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;
+}
+
+/* ── 编辑页：「同一订单」卡 ──────────────────────────────────────────── */
+.om-order{padding:var(--space-3) var(--space-4)}
+.om-order-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-2);min-height:20px}
+.om-order-label{font-size:var(--text-sm);color:var(--muted)}
+.om-order-meta{font-size:var(--text-sm);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.om-order-line{
+  display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:44px;
+  padding:0;border:0;border-top:1px solid var(--border-soft);
+  background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer;
+}
+.om-order-head + .om-order-line{margin-top:var(--space-1)}
+.om-order-line:active{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.om-order-line > .row-tail{justify-content:flex-end}
+.om-order-date{
+  flex:0 0 auto;width:40px;text-align:left;
+  font-family:var(--font-mono);font-size:var(--text-xs);
+  color:var(--muted);line-height:1.3;
+}
+.om-unsplit{
+  margin-top:var(--space-2);min-height:var(--tap-min);
+  font-size:var(--text-sm);font-weight:600;
+}
+/* 未合并态：整卡退化成一行入口（同一卡片位，不改结构） */
+.om-order-entry{
+  display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);
+  width:100%;min-height:var(--tap-min);padding:var(--space-3) var(--space-4);
+  border:1px solid var(--border-soft);background:var(--surface);
+  border-radius:var(--radius-lg);font:inherit;color:var(--fg);
+  font-size:var(--text-sm);text-align:left;cursor:pointer;
+}
+.om-order-entry:active{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.om-order-entry-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.om-order-entry-title{font-size:var(--text-sm);font-weight:600;color:var(--fg)}
+.om-order-entry-sub{font-size:var(--text-sm);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.om-order-entry-cta{font-size:var(--text-sm);font-weight:600;color:var(--accent-text);white-space:nowrap}
+
+/* ── 合并选择器（底部抽屉） ─────────────────────────────────────────── */
+#om-picker{padding:0;place-items:end stretch}
+#om-picker .sheet{
+  width:100%;max-width:100%;display:flex;flex-direction:column;gap:var(--space-3);
+  padding:var(--space-4) var(--space-4) var(--space-5);
+}
+.om-picker-desc{margin:calc(var(--space-2) * -1) 0 0;line-height:1.4}
+.om-picker-list{max-height:46vh;overflow-y:auto}
+.om-pick{cursor:pointer;gap:var(--space-3)}
+.om-pick:active{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.om-pick[aria-checked="true"]{background:color-mix(in srgb,var(--accent) 4%,transparent)}
+.om-pick > .row-tail{justify-content:flex-end}
+.om-check{
+  flex:0 0 auto;display:grid;place-items:center;
+  width:20px;height:20px;border-radius:6px;
+  border:1.5px solid var(--border);background:transparent;
+  transition:background var(--dur-state) var(--ease-standard),border-color var(--dur-state) var(--ease-standard);
+}
+.om-check svg{width:12px;height:12px;fill:none;stroke:var(--accent-on);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity var(--dur-fast,.15s) var(--ease-standard)}
+.om-pick[aria-checked="true"] .om-check{background:var(--accent);border-color:var(--accent)}
+.om-pick[aria-checked="true"] .om-check svg{opacity:1}
+.om-picker-actions{padding-top:var(--space-1)}
+
+/* 编辑页整屏刚好放下（实测 scrollHeight 761 : clientHeight 760），
+   把保存区上留白减 4px 清掉最后 1px 溢出，避免单据卡底部被吸底键压住 1px。 */
+.screen.s14a .s14a-actions{padding-top:var(--space-2)}
+
+</style>
+</head>
+<body>
+<div id="phone">
+  <!-- ═══ 状态 A · 列表：合并组只占一行（净额 + 共 N 笔徽标） ═══════════════ -->
+  <div class="device-screen" data-view="list">
+    <div class="statusbar" data-od-min-fs>
+          <span class="sb-time">9:41</span>
+          <span class="sb-icons" aria-hidden>
+            <svg viewBox="0 0 18 12" width="16" height="11"><rect x="0" y="8" width="3" height="4" rx="0.8"/><rect x="5" y="6" width="3" height="6" rx="0.8"/><rect x="10" y="3" width="3" height="9" rx="0.8"/><rect x="15" y="0" width="3" height="12" rx="0.8"/></svg>
+            <svg viewBox="0 0 16 12" width="15" height="11"><path d="M8 10.6 6.3 8.9a2.4 2.4 0 0 1 3.4 0zM8 6.4c-1.2 0-2.3.45-3.1 1.25L3.6 6.3A6.4 6.4 0 0 1 8 4.6c1.7 0 3.2.65 4.4 1.7l-1.3 1.35A4.5 4.5 0 0 0 8 6.4zM8 2.3c-2.3 0-4.4.9-6 2.35L.7 3.35A10.6 10.6 0 0 1 8 .3c2.9 0 5.5 1.15 7.3 3.05L14 4.65A8.7 8.7 0 0 0 8 2.3z"/></svg>
+            <svg viewBox="0 0 24 12" width="23" height="11"><rect class="sb-outline" x="0.5" y="0.5" width="19" height="11" rx="3"/><rect class="sb-dim" x="21" y="4" width="1.6" height="4" rx="0.8"/><rect x="2" y="2" width="13" height="8" rx="2"/></svg>
+          </span>
+        </div>
+
+    <div class="screen-host">
+      <section class="screen is-active" data-od-id="screen-merge-list">
+        <div class="content">
+          <div class="screen-head" data-od-id="s32-head">
+            <div>
+              <h1 class="h1">记账</h1>
+              <p class="meta">2026 年 11 月 · 共 6 笔</p>
+            </div>
+            <button class="icon-btn" type="button" aria-label="数据导入" data-od-id="s32-import">
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M12 3.5v10"/><path d="M7.5 9.5 12 14l4.5-4.5"/><path d="M4.5 16.5v2A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-2"/></svg>
+            </button>
+          </div>
+
+          <div class="pad">
+            <div class="s04-month" data-od-id="s32-monthbar">
+              <button class="icon-btn" type="button" aria-label="上个月"><svg viewBox="0 0 24 24" aria-hidden><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+              <span class="s04-mlabel">2026 年 11 月</span>
+              <button class="icon-btn" type="button" aria-label="下个月"><svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+            </div>
+          </div>
+
+          <div class="pad mt-3">
+            <div class="s04-tabbar om-tabbar" role="tablist" aria-label="记账子 Tab" data-od-id="s32-tabbar">
+              <span class="is-on" role="tab" aria-selected="true">交易明细</span>
+              <span role="tab" aria-selected="false">统计汇总</span>
+            </div>
+          </div>
+
+          <div class="pad mt-4" data-od-id="s32-list">
+            <div class="sec-head"><h2 class="h2">交易明细</h2><span class="meta">最近 3 天 · 6 笔</span></div>
+
+            <p class="group-label">11 月 29 日 · 今天</p>
+            <div class="group">
+              <button class="list-row om-tx" type="button" data-od-id="s32-tx-1">
+                <span class="cat-icon s1"><svg viewBox="0 0 24 24" aria-hidden><path d="M7 2.8v6.4M5 2.8v3.6a2 2 0 0 0 4 0V2.8M7 9.2v12"/><path d="M17.5 2.8c-1.6 0-2.7 2.2-2.7 5.2s1.1 4.4 2.7 4.4v8.8"/></svg></span>
+                <span class="row-body"><span class="row-title">餐饮</span><span class="row-sub">公司楼下</span></span>
+                <span class="tx-auto">自动</span>
+                <span class="row-tail num om-amt is-exp">-¥38.00</span>
+              </button>
+              <button class="list-row om-tx" type="button" data-od-id="s32-tx-2">
+                <span class="cat-icon s3"><svg viewBox="0 0 24 24" aria-hidden><path d="M4.6 7.8h14.8l-1.2 12.6H5.8z"/><path d="M9 7.8V5.8a3 3 0 0 1 6 0v2"/></svg></span>
+                <span class="row-body"><span class="row-title">电商</span><span class="row-sub">运动鞋 · 淘宝</span></span>
+                <span class="row-tail num om-amt is-exp">-¥120.00</span>
+              </button>
+              <button class="list-row om-tx" type="button" data-od-id="s32-tx-group">
+                <span class="cat-icon s2"><svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="4.6" width="18" height="12.4" rx="2.2"/><path d="M8.4 20.4h7.2M12 17v3.4"/></svg></span>
+                <span class="row-body"><span class="row-title">数码</span><span class="row-sub">淘宝闪购 · 含退款</span></span>
+                <span class="om-group-badge" data-od-id="s32-group-badge">共 2 笔</span>
+                <span class="row-tail num om-amt is-exp">-¥70.00</span>
+              </button>
+              <button class="list-row om-tx" type="button" data-od-id="s32-tx-4">
+                <span class="cat-icon s7"><svg viewBox="0 0 24 24" aria-hidden><rect x="4" y="3.5" width="16" height="14" rx="2.5"/><path d="M4 11h16M9.5 3.5V11M14.5 3.5V11"/><circle cx="8" cy="19.4" r="1.6"/><circle cx="16" cy="19.4" r="1.6"/></svg></span>
+                <span class="row-body"><span class="row-title">交通</span><span class="row-sub">地铁通勤</span></span>
+                <span class="row-tail num om-amt is-exp">-¥6.00</span>
+              </button>
+            </div>
+
+            <p class="group-label mt-3">11 月 28 日 · 昨天</p>
+            <div class="group">
+              <button class="list-row om-tx" type="button" data-od-id="s32-tx-5">
+                <span class="cat-icon s4"><svg viewBox="0 0 24 24" aria-hidden><path d="M4,10.4h16l-1.6,8.2H5.6z"/><path d="M8.4,10.4a3.6,3.6 0 0,1 7.2,0"/><path d="M9.6,13.2v4M12,13.2v4M14.4,13.2v4"/></svg></span>
+                <span class="row-body"><span class="row-title">超市便利</span><span class="row-sub">日用品</span></span>
+                <span class="row-tail num om-amt is-exp">-¥46.00</span>
+              </button>
+            </div>
+
+            <p class="group-label mt-3">11 月 27 日 · 周四</p>
+            <div class="group">
+              <button class="list-row om-tx" type="button" data-od-id="s32-tx-6">
+                <span class="cat-icon s10"><svg viewBox="0 0 24 24" aria-hidden><path d="M9.2 3 4 6.2l2.1 3.5 2.1-1.2V20.8h7.6V8.5l2.1 1.2L20 6.2 14.8 3 12 4.9z"/></svg></span>
+                <span class="row-body"><span class="row-title">服装</span><span class="row-sub">外套</span></span>
+                <span class="row-tail num om-amt is-exp">-¥259.00</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <nav class="tabbar" role="tablist" aria-label="主导航" data-od-min-fs>
+        <button class="tab" type="button" role="tab" aria-selected="false"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2"/><rect x="13" y="13" width="7.5" height="7.5" rx="2"/></svg></span><span>概览</span></button>
+        <button class="tab" type="button" role="tab" aria-selected="false"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden><path d="M3 12h3.6l2-6.2 3 12.4 2.4-8.4 1.4 2.2H21"/></svg></span><span>实时</span></button>
+        <button class="tab" type="button" role="tab" aria-selected="false"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="8.5"/><path d="M10 8.6v6.8l5.4-3.4z"/></svg></span><span>广告</span></button>
+        <button class="tab" type="button" role="tab" aria-selected="true"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 11h18"/><path d="M16.5 15h1.5"/></svg></span><span>记账</span></button>
+        <button class="tab" type="button" role="tab" aria-selected="false"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden><ellipse cx="12" cy="6.6" rx="6.6" ry="2.9"/><path d="M5.4 6.6v5.2c0 1.6 3 2.9 6.6 2.9s6.6-1.3 6.6-2.9V6.6"/><path d="M5.4 11.8v5.2c0 1.6 3 2.9 6.6 2.9s6.6-1.3 6.6-2.9v-5.2"/></svg></span><span>额度</span></button>
+        <button class="tab" type="button" role="tab" aria-selected="false"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span><span>设置</span></button>
+      </nav>
+      <div class="gesture-bar" aria-hidden></div>
+  </div>
+
+  <!-- ═══ 状态 B · 编辑页：记一笔 s14a 结构 + 「同一订单」卡 ═══════════════ -->
+  <div class="device-screen" data-view="edit">
+    <div class="statusbar" data-od-min-fs>
+          <span class="sb-time">9:41</span>
+          <span class="sb-icons" aria-hidden>
+            <svg viewBox="0 0 18 12" width="16" height="11"><rect x="0" y="8" width="3" height="4" rx="0.8"/><rect x="5" y="6" width="3" height="6" rx="0.8"/><rect x="10" y="3" width="3" height="9" rx="0.8"/><rect x="15" y="0" width="3" height="12" rx="0.8"/></svg>
+            <svg viewBox="0 0 16 12" width="15" height="11"><path d="M8 10.6 6.3 8.9a2.4 2.4 0 0 1 3.4 0zM8 6.4c-1.2 0-2.3.45-3.1 1.25L3.6 6.3A6.4 6.4 0 0 1 8 4.6c1.7 0 3.2.65 4.4 1.7l-1.3 1.35A4.5 4.5 0 0 0 8 6.4zM8 2.3c-2.3 0-4.4.9-6 2.35L.7 3.35A10.6 10.6 0 0 1 8 .3c2.9 0 5.5 1.15 7.3 3.05L14 4.65A8.7 8.7 0 0 0 8 2.3z"/></svg>
+            <svg viewBox="0 0 24 12" width="23" height="11"><rect class="sb-outline" x="0.5" y="0.5" width="19" height="11" rx="3"/><rect class="sb-dim" x="21" y="4" width="1.6" height="4" rx="0.8"/><rect x="2" y="2" width="13" height="8" rx="2"/></svg>
+          </span>
+        </div>
+
+    <div class="appbar" data-od-id="s32-appbar">
+      <button class="icon-btn" type="button" aria-label="返回" data-od-id="s32-back">
+        <svg viewBox="0 0 24 24" aria-hidden><path d="M15 4.5 7.5 12 15 19.5"/></svg>
+      </button>
+      <span class="appbar-title">编辑交易</span>
+    </div>
+
+    <div class="screen-host">
+      <section class="screen s14a is-active" data-od-id="screen-merge-edit">
+        <div class="content">
+
+          <div class="pad mt-3" data-od-id="s32-amount">
+            <div class="card glass s14-card">
+              <div class="segmented s14a-kind" role="group" aria-label="收支类型">
+                <button type="button" aria-pressed="true">支出</button>
+                <button type="button" aria-pressed="false">收入</button>
+                <button type="button" aria-pressed="false">转账</button>
+              </div>
+              <div class="s14a-amt">
+                <span class="s14a-cur">¥</span>
+                <span class="om-amount">70.00</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pad mt-3" data-od-id="s32-fields">
+            <div class="card s14-card">
+              <div class="s14-toggle" data-od-id="s32-cat-row">
+                <span class="s14-label">分类</span>
+                <span class="s14-value">数码</span>
+                <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>
+              </div>
+              <div class="s14-toggle" data-od-id="s32-acct-row">
+                <span class="s14-label">账户</span>
+                <span class="s14-value">支付宝</span>
+                <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>
+              </div>
+              <div class="s14-toggle" data-od-id="s32-time-row">
+                <span class="s14-label">时间</span>
+                <span class="s14-value">今天 18:32:21</span>
+                <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>
+              </div>
+              <div class="s14-toggle" data-od-id="s32-note-row">
+                <span class="s14-label">备注</span>
+                <span class="om-note">淘宝闪购 · 2 笔合并</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 同一订单卡：放在「字段卡」之后、「单据卡」之前 ——
+               它描述这笔属于哪一单（账务属性，与分类/账户同级），
+               单据是凭证附件（辅助信息），所以排在它后面。 -->
+          <div class="pad mt-3">
+            <div class="card s14-card om-order" data-od-id="s32-order" data-od-min-fs>
+              <div class="om-order-head">
+                <span class="om-order-label">同一订单</span>
+                <span class="om-order-meta">2 笔 · 净额 -¥70.00</span>
+              </div>
+              <button class="om-order-line" type="button" data-od-id="s32-order-line-1">
+                <span class="om-order-date num">11-28<br>18:02</span>
+                <span class="row-body"><span class="row-title">数码配件</span><span class="row-sub">淘宝闪购</span></span>
+                <span class="row-tail num om-amt is-exp">-¥100.00</span>
+                <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>
+              </button>
+              <button class="om-order-line" type="button" data-od-id="s32-order-line-2">
+                <span class="om-order-date num">11-28<br>20:15</span>
+                <span class="row-body"><span class="row-title">部分退款</span><span class="row-sub">淘宝闪购</span></span>
+                <span class="row-tail num om-amt is-inc">+¥30.00</span>
+                <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>
+              </button>
+              <button class="btn btn-ghost btn-block om-unsplit" type="button" data-od-id="s32-unsplit">取消合并</button>
+            </div>
+
+            <!-- 未合并态：同一卡片位退化成一行入口（hash #edit-new 可查看） -->
+            <button class="om-order-entry" type="button" hidden data-od-id="s32-order-entry">
+              <span class="om-order-entry-title">同一订单</span>
+              <span class="om-order-entry-cta">合并到同一订单 ›</span>
+            </button>
+          </div>
+
+          <div class="pad mt-3" data-od-id="s32-receipt">
+            <div class="card s14-card">
+              <div class="s14-toggle">
+                <span class="s14-label">单据</span>
+                <span class="s14-receipt-text">淘宝闪购 · 招商银行信用卡(8888)</span>
+                <svg class="chev" viewBox="0 0 24 24" aria-hidden><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="s14a-actions" data-od-id="s32-actions">
+            <button class="btn btn-block" type="button" data-od-id="s32-save">保存</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="gesture-bar" aria-hidden></div>
+
+    <!-- ═══ 状态 C · 合并选择器（底部抽屉，叠在编辑页上） ═══════════════════ -->
+    <div class="scrim is-bottom" id="om-picker" hidden data-od-id="s32-picker">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="om-picker-title">
+        <div class="sheet-grip"></div>
+        <p class="h3" id="om-picker-title">选择要合并的交易</p>
+        <p class="meta om-picker-desc">同一次支付或退款的多笔，合并后列表只显示一行净额。</p>
+
+        <div class="group om-picker-list" data-od-id="s32-pick-list">
+          <button class="row om-pick" type="button" role="checkbox" aria-checked="true" data-od-id="s32-pick-1">
+            <span class="om-check" aria-hidden><svg viewBox="0 0 24 24"><path d="M5 12.6 9.6 17 19 7"/></svg></span>
+            <span class="cat-icon s2"><svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="4.6" width="18" height="12.4" rx="2.2"/><path d="M8.4 20.4h7.2M12 17v3.4"/></svg></span>
+            <span class="row-body"><span class="row-title">数码配件</span><span class="row-sub">11-28 18:02 · 淘宝闪购</span></span>
+            <span class="row-tail num om-amt is-exp">-¥100.00</span>
+          </button>
+          <button class="row om-pick" type="button" role="checkbox" aria-checked="true" data-od-id="s32-pick-2">
+            <span class="om-check" aria-hidden><svg viewBox="0 0 24 24"><path d="M5 12.6 9.6 17 19 7"/></svg></span>
+            <span class="cat-icon s4"><svg viewBox="0 0 24 24" aria-hidden><path d="M4,10.4h16l-1.6,8.2H5.6z"/><path d="M8.4,10.4a3.6,3.6 0 0,1 7.2,0"/><path d="M9.6,13.2v4M12,13.2v4M14.4,13.2v4"/></svg></span>
+            <span class="row-body"><span class="row-title">部分退款</span><span class="row-sub">11-28 20:15 · 淘宝闪购</span></span>
+            <span class="row-tail num om-amt is-inc">+¥30.00</span>
+          </button>
+          <button class="row om-pick" type="button" role="checkbox" aria-checked="false" data-od-id="s32-pick-3">
+            <span class="om-check" aria-hidden><svg viewBox="0 0 24 24"><path d="M5 12.6 9.6 17 19 7"/></svg></span>
+            <span class="cat-icon s10"><svg viewBox="0 0 24 24" aria-hidden><path d="M9.2 3 4 6.2l2.1 3.5 2.1-1.2V20.8h7.6V8.5l2.1 1.2L20 6.2 14.8 3 12 4.9z"/></svg></span>
+            <span class="row-body"><span class="row-title">服装</span><span class="row-sub">11-27 21:10 · 唯品会</span></span>
+            <span class="row-tail num om-amt is-exp">-¥259.00</span>
+          </button>
+          <button class="row om-pick" type="button" role="checkbox" aria-checked="false" data-od-id="s32-pick-4">
+            <span class="om-check" aria-hidden><svg viewBox="0 0 24 24"><path d="M5 12.6 9.6 17 19 7"/></svg></span>
+            <span class="cat-icon s4"><svg viewBox="0 0 24 24" aria-hidden><path d="M4,10.4h16l-1.6,8.2H5.6z"/><path d="M8.4,10.4a3.6,3.6 0 0,1 7.2,0"/><path d="M9.6,13.2v4M12,13.2v4M14.4,13.2v4"/></svg></span>
+            <span class="row-body"><span class="row-title">超市便利</span><span class="row-sub">11-28 09:14 · 日用品</span></span>
+            <span class="row-tail num om-amt is-exp">-¥46.00</span>
+          </button>
+          <button class="row om-pick" type="button" role="checkbox" aria-checked="false" data-od-id="s32-pick-5">
+            <span class="om-check" aria-hidden><svg viewBox="0 0 24 24"><path d="M5 12.6 9.6 17 19 7"/></svg></span>
+            <span class="cat-icon s1"><svg viewBox="0 0 24 24" aria-hidden><path d="M7 2.8v6.4M5 2.8v3.6a2 2 0 0 0 4 0V2.8M7 9.2v12"/><path d="M17.5 2.8c-1.6 0-2.7 2.2-2.7 5.2s1.1 4.4 2.7 4.4v8.8"/></svg></span>
+            <span class="row-body"><span class="row-title">餐饮</span><span class="row-sub">11-29 12:20 · 公司楼下</span></span>
+            <span class="row-tail num om-amt is-exp">-¥38.00</span>
+          </button>
+          <button class="row om-pick" type="button" role="checkbox" aria-checked="false" data-od-id="s32-pick-6">
+            <span class="om-check" aria-hidden><svg viewBox="0 0 24 24"><path d="M5 12.6 9.6 17 19 7"/></svg></span>
+            <span class="cat-icon s3"><svg viewBox="0 0 24 24" aria-hidden><path d="M4.6 7.8h14.8l-1.2 12.6H5.8z"/><path d="M9 7.8V5.8a3 3 0 0 1 6 0v2"/></svg></span>
+            <span class="row-body"><span class="row-title">电商</span><span class="row-sub">11-29 20:05 · 运动鞋</span></span>
+            <span class="row-tail num om-amt is-exp">-¥120.00</span>
+          </button>
+        </div>
+
+        <div class="om-picker-actions">
+          <button class="btn btn-block" type="button" data-od-id="s32-merge-cta">合并 2 笔</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var VIEW = { list: 'list', edit: 'edit', 'edit-new': 'edit', picker: 'edit' };
+  function sync() {
+    var key = (location.hash || '#list').slice(1);
+    if (!VIEW[key]) key = 'list';
+    var view = VIEW[key];
+    document.querySelectorAll('#phone .device-screen').forEach(function (el) {
+      el.classList.toggle('is-shown', el.getAttribute('data-view') === view);
+    });
+    var picker = document.getElementById('om-picker');
+    if (picker) picker.hidden = key !== 'picker';
+    var order = document.querySelector('[data-od-id="s32-order"]');
+    var entry = document.querySelector('[data-od-id="s32-order-entry"]');
+    var unmerged = key === 'edit-new';
+    if (order) order.hidden = unmerged;
+    if (entry) entry.hidden = !unmerged;
+  }
+  window.addEventListener('hashchange', sync);
+  sync();
+
+  /* demo-only：?debug=1 时把画布几何写进 <title>，供截图验收复核，不进产品。 */
+  if (location.search.indexOf('debug') >= 0) {
+    (function () {
+      var p = document.getElementById('phone').getBoundingClientRect();
+      var rows = [].map.call(document.querySelectorAll('#phone .list-row'), function (r) {
+        return Math.round(r.getBoundingClientRect().height * 100) / 100;
+      });
+      document.title = JSON.stringify({
+        vw: document.documentElement.clientWidth,
+        sw: document.documentElement.scrollWidth,
+        phoneX: Math.round(p.x), phoneW: Math.round(p.width),
+        bodyPad: getComputedStyle(document.body).padding,
+        bodyDisplay: getComputedStyle(document.body).display,
+        rows: rows,
+        boxes: (function () {
+          var out = {};
+          ['s32-amount', 's32-fields', 's32-order', 's32-receipt', 's32-actions'].forEach(function (id) {
+            var el = document.querySelector('[data-od-id="' + id + '"]');
+            if (el) out[id] = Math.round(el.getBoundingClientRect().height * 100) / 100;
+          });
+          var c = document.querySelector('[data-view="edit"] .content');
+          if (c) { out.contentClient = c.clientHeight; out.contentScroll = c.scrollHeight; }
+          return out;
+        })()
+      });
+    })();
+  }
+})();
+</script>
+</body>
+</html>
