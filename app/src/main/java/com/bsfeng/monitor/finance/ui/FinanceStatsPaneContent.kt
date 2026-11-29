@@ -2,9 +2,10 @@ package com.bsfeng.monitor.finance.ui
 
 // 来源：定稿原型 s07 第二轮（.open-design/src/screens/s07-统计分析.html:182-259）；
 // 职责：一档的三张图 + 概况的顺序装配（今日 3 图 / 本周 3 图 / 本月 4 图 / 本年 3 图 / 全部 3 图）。
-// 锚点一律写成这里的 testTag 字面量：s07-chart-{unit} / s07-chart-{unit}-extra / s07-rank-* / s07-ring-* / s07-top-* / s07-stats-*。
+// 锚点一律写成这里的 testTag 字面量：s07-chart-{unit} / s07-chart-{unit}-extra / s07-calendar-month / s07-rank-* / s07-ring-* / s07-top-* / s07-stats-*。
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.bsfeng.monitor.finance.CategoryAmount
@@ -49,25 +50,34 @@ internal fun PaneContent(
 ) {
     val note = s07MainNote(unit, stats, today, transactions)
     val a11y = s07MainA11y(unit, stats, today)
+    // 第四轮：点柱 / 点节点后展开该桶的明细（最多 5 笔）。区间由选中桶换算，读数行 1.6s 清除时
+    // 选中桶归位 → 这里一并归空，明细块随读数行一起收起。
+    val detail = rememberS07BucketDetail(unit, selectedBucket, stats, yearMonth, today)
+    // 点同一柱 / 同一节点收起、点另一柱切换：读数与明细同步换（-1 是「清空」）
+    val onBucketTap: (Int) -> Unit = { index ->
+        onSelectBucket(if (index < 0 || index == selectedBucket) -1 else index)
+    }
     when (unit) {
         FinancePeriod.DAY -> {
-            FinanceStatsMetricBarChartCard(
-                unit = unit,
-                stats = stats,
-                today = today,
-                note = note,
-                a11yBase = a11y,
-                labelsFallback = DAY_HOUR_LABELS,
-                modifier = Modifier.testTag("s07-chart-day"),
-                metricModifier = Modifier.testTag("s07-metric-day"),
-                xTickStep = DAY_X_TICK_STEP,
-                // 数据层的 day 桶标签是两位「00..23」，原型横轴是单字 0/6/12/18/23
-                labelsOverride = DAY_HOUR_LABELS,
-                metric = metric,
-                onMetricChange = onMetricChange,
-                selectedIndex = selectedBucket,
-                onSelectIndex = onSelectBucket,
-            )
+            BucketDetailHost(detail) {
+                FinanceStatsMetricBarChartCard(
+                    unit = unit,
+                    stats = stats,
+                    today = today,
+                    note = note,
+                    a11yBase = a11y,
+                    labelsFallback = DAY_HOUR_LABELS,
+                    modifier = Modifier.testTag("s07-chart-day"),
+                    metricModifier = Modifier.testTag("s07-metric-day"),
+                    xTickStep = DAY_X_TICK_STEP,
+                    // 数据层的 day 桶标签是两位「00..23」，原型横轴是单字 0/6/12/18/23
+                    labelsOverride = DAY_HOUR_LABELS,
+                    metric = metric,
+                    onMetricChange = onMetricChange,
+                    selectedIndex = selectedBucket,
+                    onSelectIndex = onBucketTap,
+                )
+            }
             FinanceStatsRankCard(
                 title = s07RankTitle(unit),
                 meta = s07RankMeta(unit, breakdown.size),
@@ -89,23 +99,25 @@ internal fun PaneContent(
         }
 
         FinancePeriod.WEEK -> {
-            FinanceStatsWeekCard(
-                stats = stats,
-                title = s07MainTitle(unit),
-                meta = s07MainMeta(unit, stats, today),
-                note = note,
-                a11yBase = a11y,
-                selectedIndex = selectedBucket,
-                onSelectIndex = onSelectBucket,
-                modifier = Modifier.testTag("s07-chart-week"),
-            )
+            BucketDetailHost(detail) {
+                FinanceStatsWeekCard(
+                    stats = stats,
+                    title = s07MainTitle(unit),
+                    meta = s07MainMeta(unit, stats, today),
+                    note = note,
+                    a11yBase = a11y,
+                    selectedIndex = selectedBucket,
+                    onSelectIndex = onBucketTap,
+                    modifier = Modifier.testTag("s07-chart-week"),
+                )
+            }
             FinanceStatsCumulativeCard(
                 unit = unit,
                 stats = stats,
                 net = false,
                 a11yBase = "本周累计支出折线",
                 selectedIndex = selectedBucket,
-                onSelectIndex = onSelectBucket,
+                onSelectIndex = onBucketTap,
                 modifier = Modifier.testTag("s07-chart-week-extra"),
             )
             FinanceStatsRingCard(
@@ -120,20 +132,31 @@ internal fun PaneContent(
         }
 
         FinancePeriod.MONTH -> {
-            FinanceStatsMetricBarChartCard(
-                unit = unit,
-                stats = stats,
+            BucketDetailHost(detail) {
+                FinanceStatsMetricBarChartCard(
+                    unit = unit,
+                    stats = stats,
+                    today = today,
+                    note = note,
+                    a11yBase = a11y,
+                    labelsFallback = MONTH_DAY_LABELS,
+                    modifier = Modifier.testTag("s07-chart-month"),
+                    metricModifier = Modifier.testTag("s07-metric-month"),
+                    xTickStep = MONTH_X_TICK_STEP,
+                    metric = metric,
+                    onMetricChange = onMetricChange,
+                    selectedIndex = selectedBucket,
+                    onSelectIndex = onBucketTap,
+                )
+            }
+            // 第四轮：本月日历热力图（主图之后、累计折线之前）；点某天 → 该日的桶下标，与主图 / 折线共用选中桶
+            FinanceStatsCalendarCard(
+                yearMonth = yearMonth,
                 today = today,
-                note = note,
-                a11yBase = a11y,
-                labelsFallback = MONTH_DAY_LABELS,
-                modifier = Modifier.testTag("s07-chart-month"),
-                metricModifier = Modifier.testTag("s07-metric-month"),
-                xTickStep = MONTH_X_TICK_STEP,
-                metric = metric,
-                onMetricChange = onMetricChange,
+                buckets = stats?.buckets.orEmpty(),
                 selectedIndex = selectedBucket,
-                onSelectIndex = onSelectBucket,
+                onSelectDay = { day -> onBucketTap(s07CalendarDayBucketIndex(stats?.buckets.orEmpty(), day)) },
+                modifier = Modifier.testTag("s07-calendar-month"),
             )
             FinanceStatsCumulativeCard(
                 unit = unit,
@@ -141,7 +164,7 @@ internal fun PaneContent(
                 net = false,
                 a11yBase = "本月累计支出折线",
                 selectedIndex = selectedBucket,
-                onSelectIndex = onSelectBucket,
+                onSelectIndex = onBucketTap,
                 modifier = Modifier.testTag("s07-chart-month-extra"),
             )
             FinanceStatsRingCard(
@@ -165,25 +188,27 @@ internal fun PaneContent(
         }
 
         FinancePeriod.YEAR -> {
-            FinanceStatsYearTrendCard(
-                stats = stats,
-                today = today,
-                note = note,
-                a11yBase = a11y,
-                modifier = Modifier.testTag("s07-chart-year"),
-                metricModifier = Modifier.testTag("s07-metric-year"),
-                metric = metric,
-                onMetricChange = onMetricChange,
-                selectedIndex = selectedBucket,
-                onSelectIndex = onSelectBucket,
-            )
+            BucketDetailHost(detail) {
+                FinanceStatsYearTrendCard(
+                    stats = stats,
+                    today = today,
+                    note = note,
+                    a11yBase = a11y,
+                    modifier = Modifier.testTag("s07-chart-year"),
+                    metricModifier = Modifier.testTag("s07-metric-year"),
+                    metric = metric,
+                    onMetricChange = onMetricChange,
+                    selectedIndex = selectedBucket,
+                    onSelectIndex = onBucketTap,
+                )
+            }
             FinanceStatsCumulativeCard(
                 unit = unit,
                 stats = stats,
                 net = false,
                 a11yBase = "本年累计支出折线",
                 selectedIndex = selectedBucket,
-                onSelectIndex = onSelectBucket,
+                onSelectIndex = onBucketTap,
                 modifier = Modifier.testTag("s07-chart-year-extra"),
             )
             FinanceStatsTopCategoriesCard(
@@ -198,28 +223,30 @@ internal fun PaneContent(
         }
 
         FinancePeriod.ALL -> {
-            FinanceStatsMetricBarChartCard(
-                unit = unit,
-                stats = stats,
-                today = today,
-                note = note,
-                a11yBase = a11y,
-                labelsFallback = emptyList(),
-                modifier = Modifier.testTag("s07-chart-all"),
-                metricModifier = Modifier.testTag("s07-metric-all"),
-                xLabelMax = PERIOD_ALL_X_LABEL_MAX,
-                metric = metric,
-                onMetricChange = onMetricChange,
-                selectedIndex = selectedBucket,
-                onSelectIndex = onSelectBucket,
-            )
+            BucketDetailHost(detail) {
+                FinanceStatsMetricBarChartCard(
+                    unit = unit,
+                    stats = stats,
+                    today = today,
+                    note = note,
+                    a11yBase = a11y,
+                    labelsFallback = emptyList(),
+                    modifier = Modifier.testTag("s07-chart-all"),
+                    metricModifier = Modifier.testTag("s07-metric-all"),
+                    xLabelMax = PERIOD_ALL_X_LABEL_MAX,
+                    metric = metric,
+                    onMetricChange = onMetricChange,
+                    selectedIndex = selectedBucket,
+                    onSelectIndex = onBucketTap,
+                )
+            }
             FinanceStatsCumulativeCard(
                 unit = unit,
                 stats = stats,
                 net = true,
                 a11yBase = "历年累计净值折线",
                 selectedIndex = selectedBucket,
-                onSelectIndex = onSelectBucket,
+                onSelectIndex = onBucketTap,
                 modifier = Modifier.testTag("s07-chart-all-extra"),
             )
             FinanceStatsTopCategoriesCard(
@@ -238,6 +265,17 @@ internal fun PaneContent(
         rows = s07StatsRows(unit, stats, today, yearMonth, transactions),
         modifier = s07StatsTagOf(unit),
     )
+}
+
+/**
+ * 把本档明细交给主图卡（[FinanceStatsMainCard] 在读数行下方渲染）。
+ *
+ * 用 CompositionLocal 而不是给主图卡加参数：五档主图卡分处 PaneContent / Cards / YearCards 三个文件，
+ * 明细是读数行的附属内容，按参数下发要同时改三张卡的签名与五个调用点。
+ */
+@Composable
+private fun BucketDetailHost(detail: S07BucketDetail?, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalS07BucketDetail provides detail, content = content)
 }
 
 /**

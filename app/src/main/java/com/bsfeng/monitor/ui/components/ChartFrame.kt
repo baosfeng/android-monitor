@@ -4,6 +4,8 @@ package com.bsfeng.monitor.ui.components
 // Y 轴刻度值 + X 轴刻度文字 + 右上单位 + 左上标题，内部按 kind 复用手绘柱状 / 面积 / 折线 / 热力基元。
 // 只做外壳与刻度布局，不改变既有图表基元的视觉约束（柱状单色、面积峰值标注）。
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import com.bsfeng.monitor.ui.theme.monitorMonoBadge
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -173,6 +177,79 @@ internal fun chartXTicksFor(
 }
 
 /**
+ * 绘图区 x → 桶下标：点击与拖动共用这一条均分口径（[DualLineChartFrame] 同用）。
+ *
+ * 两条手势路径各写一份的话，拖到绘图区边缘时点击与拖动会指向不同柱（一边 floor、一边 round）；
+ * 这里只有一处换算，柱 / 折线 / 面积的落点口径因此一致。
+ */
+internal fun chartIndexAt(x: Float, width: Int, count: Int): Int {
+    if (count <= 0 || width <= 0) return 0
+    return (x / width * count).toInt().coerceIn(0, count - 1)
+}
+
+/**
+ * 图表手势：横向拖动连续回调桶下标，原地轻点回调一次。
+ *
+ * **为什么不直接用 detectDragGestures**：它过了触摸阈值就 consume 后续全部事件，图表放在
+ * 竖向滚动列表里时整段拖动会把列表锁死（列表滑不动）。这里先「只看不消费」累计位移：
+ * 横向超过阈值且大于纵向才接管并 consume；纵向先到阈值就整个放弃，一个事件都不消费。
+ *
+ * **为什么横向接管后外层滚动不会跟着动**：Compose 指针事件的 Main pass 由内向外派发，图表（子节点）
+ * 先于外层 scrollable 收到 change 并标记已消费；外层拖动检测的 `isConsumed` 检查随即取消，
+ * 于是纵向滚动只在「纵向先动」时生效，两者互不抢。
+ *
+ * 判定细节：方向在过阈值那一刻锁定（之后上下漂移不改判，避免拖到一半读数跳走，与系统
+ * ScrollView 的方向锁定同口径）；拖动期间每帧回调，读数连续跟手；抬起后不再补一次点击。
+ */
+internal suspend fun PointerInputScope.detectChartTapAndDrag(
+    count: Int,
+    onTap: ((Int) -> Unit)?,
+    onDrag: ((Int) -> Unit)?,
+) {
+    if (count <= 0) return
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val slop = viewConfiguration.touchSlop
+        var dx = 0f
+        var dy = 0f
+        var dragging = false
+        var released = false
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id }
+            // 指针被上层或系统接管（change 消失 / 已被消费）：本次手势让给别的消费方
+            if (change == null || change.isConsumed) {
+                released = true
+                break
+            }
+            if (!change.pressed) {
+                // 拖动结束：吃掉这次抬起，避免外层把「拖完松手」再判成一次点击
+                if (dragging) change.consume()
+                break
+            }
+            dx += change.position.x - change.previousPosition.x
+            dy += change.position.y - change.previousPosition.y
+            if (!dragging) {
+                when {
+                    abs(dx) > slop && abs(dx) > abs(dy) -> dragging = true
+                    abs(dy) > slop -> {
+                        released = true
+                        break
+                    }
+                }
+            }
+            if (dragging) {
+                change.consume()
+                onDrag?.invoke(chartIndexAt(change.position.x, size.width, count))
+            }
+        }
+        if (!dragging && !released) {
+            onTap?.invoke(chartIndexAt(down.position.x, size.width, count))
+        }
+    }
+}
+
+/**
  * 带坐标轴的图表外壳（记账五档周期卡、以及任何需要「能看懂纵轴」的图表直接复用）。
  *
  * @param values 序列值（支出 / 收入 / 笔数，按调用方口径）
@@ -188,6 +265,9 @@ internal fun chartXTicksFor(
  * @param xTickStep X 轴按步长抽稀（原型面积 / 柱两套规则，见 [chartXTicksByStep]）；null 走 [xLabelMax]
  * @param onIndexTap 点击绘图区回调（桶下标，按 x 均分算）；null = 不响应点击（既有调用点零影响）。
  *   点哪根柱 / 哪个数据点由调用方按同一条均分规则解释，读数与高亮在调用方实现。
+ * @param onIndexDrag 横向拖动绘图区的连续回调（桶下标，与 [onIndexTap] 同一条 x 均分口径）：
+ *   每帧回一次、跨桶连续；纵向拖动不接管，列表照常滚动。null = 只响应点击（默认，零影响）。
+ *   只点不拖时仍走系统 [detectTapGestures]，与既有调用点完全一致。
  */
 @Composable
 fun ChartFrame(
@@ -206,6 +286,8 @@ fun ChartFrame(
     xLabelMax: Int = CHART_X_TICKS_MAX,
     xTickStep: Int? = null,
     onIndexTap: ((Int) -> Unit)? = null,
+    /** 横向拖动读数（连续回调桶下标）；null = 不响应拖动，见文件内 [detectChartTapAndDrag]。 */
+    onIndexDrag: ((Int) -> Unit)? = null,
     /** 选中桶（外部联动：点另一张图后同一桶高亮）；null = 无选中。 */
     selectedIndex: Int? = null,
 ) {
@@ -271,18 +353,19 @@ fun ChartFrame(
             }
             Box(
                 Modifier.weight(1f).then(
-                    if (onIndexTap == null) {
-                        Modifier
-                    } else {
-                        // 柱 / 折线 / 面积的桶都在绘图区里等分：x → 桶下标，与各基元的落点口径一致
-                        Modifier.pointerInput(values.size) {
+                    when {
+                        onIndexTap == null && onIndexDrag == null -> Modifier
+                        // 只点不拖：沿用 detectTapGestures（既有调用点行为不变）
+                        onIndexDrag == null -> Modifier.pointerInput(values.size) {
                             detectTapGestures { offset ->
                                 if (values.isNotEmpty() && size.width > 0) {
-                                    val index = (offset.x / size.width * values.size).toInt()
-                                        .coerceIn(0, values.lastIndex)
-                                    onIndexTap(index)
+                                    onIndexTap?.invoke(chartIndexAt(offset.x, size.width, values.size))
                                 }
                             }
+                        }
+                        // 拖动：水平占优才消费，纵向放行给外层滚动
+                        else -> Modifier.pointerInput(values.size) {
+                            detectChartTapAndDrag(values.size, onIndexTap, onIndexDrag)
                         }
                     },
                 ),

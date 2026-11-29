@@ -126,6 +126,11 @@ internal fun FinanceStatsYearTrendCard(
  * 交互：点某行 → 该行留底加粗、卡底出现「已选 购物 ¥4,862（26%）」，再点恢复；
  * 提示行（点分类看月度趋势 · 其余 N 类合计 ¥X）始终在，读数行只在选中时出现。
  *
+ * 第四轮：选中行下方**内联展开**该分类的趋势小图（本年 12 个月 / 全部逐年），再点同一行收起、
+ * 点另一行切换；展开与否完全由 [selectedCategory] 决定，小图自己管读取中 / 失败 / 空态三行。
+ *
+ * @param trendSource 趋势取数闭包（按档注入：本年逐月 / 全部逐年）；null = 小图自己解析 ViewModel 兜底
+ *   （PaneContent 现状不改签名也能用；测试注入假数据走这一条）
  * @param legendModifier 图例锚点（s07-legend-{year|all}）
  */
 @Composable
@@ -136,6 +141,7 @@ internal fun FinanceStatsTopCategoriesCard(
     /** 与环图例 / 排行共享的选中分类。 */
     selectedCategory: String?,
     onSelectCategory: (String?) -> Unit,
+    trendSource: S07TrendSource? = null,
     modifier: Modifier = Modifier,
     legendModifier: Modifier = Modifier,
 ) {
@@ -152,13 +158,28 @@ internal fun FinanceStatsTopCategoriesCard(
             } else {
                 Column(legendModifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LEGEND_ROW_GAP)) {
                     shown.forEach { item ->
-                        FinanceLegendRow(
-                            label = item.name,
-                            value = yen(item.amount, 0),
-                            color = categoryColorOf(item.name),
-                            selected = item.name == selected,
-                            onClick = { onSelectCategory(if (item.name == selected) null else item.name) },
-                        )
+                        // 行与小图同属一个 item：8dp 行距只出现在分类与分类之间，展开时不会把行和小图拉远
+                        Column(Modifier.fillMaxWidth()) {
+                            FinanceLegendRow(
+                                label = item.name,
+                                value = yen(item.amount, 0),
+                                color = categoryColorOf(item.name),
+                                selected = item.name == selected,
+                                onClick = { onSelectCategory(if (item.name == selected) null else item.name) },
+                            )
+                            val source = trendSource
+                            // 不要求显式 source：FinanceStatsCategoryTrend 自己有「就地解析 ViewModel」的 fallback
+                            // （PaneContent 两个分支不传 trendSource 时也能展开，真机验收发现过这一格）
+                            if (item.name == selected && s07TrendSupported(unit)) {
+                                // 第四轮：选中行下方展开趋势小图（锚点 s07-trend-{year|all}，账本由 leader 登记）
+                                FinanceStatsCategoryTrend(
+                                    category = item.name,
+                                    unit = unit,
+                                    source = source,
+                                    modifier = s07TrendAnchorOf(unit),
+                                )
+                            }
+                        }
                     }
                 }
             }

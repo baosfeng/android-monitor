@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material3.Icon
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.finance.CategoryAmount
 import com.bsfeng.monitor.finance.FinancePeriod
 import com.bsfeng.monitor.finance.model.PeriodStats
@@ -46,7 +48,9 @@ import com.bsfeng.monitor.finance.model.Transaction
 import com.bsfeng.monitor.ui.components.AppToast
 import com.bsfeng.monitor.ui.components.ErrorState
 import com.bsfeng.monitor.ui.components.FiveState
+import com.bsfeng.monitor.ui.components.MotionToken
 import com.bsfeng.monitor.ui.components.rememberToastHostState
+import com.bsfeng.monitor.ui.components.staggerEnterAt
 import com.bsfeng.monitor.ui.foundation.pageBackdrop
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import kotlinx.coroutines.delay
@@ -121,6 +125,17 @@ fun FinanceStatsScreen(
         if (selectedBucket < 0) return@LaunchedEffect
         delay(S07_READOUT_HOLD_MS)
         selectedBucket = -1
+    }
+
+    val listState = rememberLazyListState()
+    // 切档滚动锚点：内容高度各档不同（本月档有日历热力图、今日档更短），
+    // 切档前记下「首个可见项 + 偏移」，新内容布局后原样复位，读者不会被甩到别处。
+    var scrollAnchor by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(scrollAnchor) {
+        val anchor = scrollAnchor ?: return@LaunchedEffect
+        scrollAnchor = null
+        // scrollToItem 只是改滚动目标（无动画）：与切档同批生效，不会先闪一帧旧位置
+        listState.scrollToItem(anchor.first, anchor.second)
     }
 
     val control = rememberFinanceStateControl()
@@ -224,6 +239,7 @@ fun FinanceStatsScreen(
             }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("s07-content"),
                 // 底部避让：为底部 Tab 条留出高度（fab-size 56 + 8dp）
                 contentPadding = PaddingValues(bottom = t.fabSize + t.space2),
@@ -270,7 +286,9 @@ fun FinanceStatsScreen(
                                 FinanceStatsPeriodBar(
                                     selected = unit,
                                     onSelect = { period ->
-                                        // 切档：选中项重置；指标按档记忆（不重置成支出）
+                                        // 切档：先记滚动锚点，再把选中项重置；指标按档记忆（不重置成支出）
+                                        scrollAnchor = listState.firstVisibleItemIndex to
+                                            listState.firstVisibleItemScrollOffset
                                         periodIndex = financePeriodIndexOf(period)
                                         selectedCategory = null
                                         selectedBucket = -1
@@ -287,6 +305,10 @@ fun FinanceStatsScreen(
                                         onNext = onNextMonth,
                                         previousModifier = Modifier.testTag("s07-prev").focusRequester(monthPrevFocus),
                                         nextModifier = Modifier.testTag("s07-next"),
+                                        // 浏览月 ≠ 当前月才出现；点击回当月并重取当月数据（loadMonth）
+                                        showToday = currentMonth != FinanceViewModel.currentMonthStr(),
+                                        onToday = { vm?.goToCurrentMonth() },
+                                        todayModifier = Modifier.testTag("s07-month-today"),
                                     )
                                 } else {
                                     FinanceStatsRangeHint(unit, stats, today, Modifier.testTag("s07-rangehint"))
@@ -316,6 +338,16 @@ fun FinanceStatsScreen(
                                         onSelectBucket = { selectedBucket = it },
                                         metric = metric,
                                         onMetricChange = { metricByUnit[unit] = it },
+                                        // 切档入场：本档内容淡入 120ms（--dur-state）+ 上移 4dp。
+                                        // 复用 staggerEnterAt：index 变即重播，maxSteps = 0 去掉逐项延迟，
+                                        // riseFrom 4dp 落在绘制期 graphicsLayer（不改布局，不推动滚动）；
+                                        // 减弱动效档由基元自己 snap 到终态。
+                                        modifier = Modifier.staggerEnterAt(
+                                            index = periodIndex,
+                                            durationToken = MotionToken.State,
+                                            maxSteps = 0,
+                                            riseFrom = S07_PERIOD_SWITCH_RISE,
+                                        ),
                                     )
                                 }
                             } else {
@@ -339,3 +371,6 @@ fun FinanceStatsScreen(
         )
     }
 }
+
+/** 切档入场位移 4dp；淡入 120ms 取 --dur-state（见 item(key = "pane") 的 staggerEnterAt 调用）。 */
+private val S07_PERIOD_SWITCH_RISE = 4.dp

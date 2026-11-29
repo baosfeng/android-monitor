@@ -680,3 +680,12 @@ trip-cov	s16-每日行程
 trip-detail-sheet	s16-每日行程
 trip-detail-sheet-2	s16-每日行程
 trip-detail-sheet-3	s16-每日行程
+s07-calendar-month	s07-统计分析
+s07-month-today	s07-统计分析
+s07-detail-day	s07-统计分析
+s07-detail-week	s07-统计分析
+s07-detail-month	s07-统计分析
+s07-detail-year	s07-统计分析
+s07-detail-all	s07-统计分析
+s07-trend-year	s07-统计分析
+s07-trend-all	s07-统计分析

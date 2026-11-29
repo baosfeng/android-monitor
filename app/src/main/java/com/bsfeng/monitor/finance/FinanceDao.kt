@@ -134,6 +134,27 @@ class FinanceDao(internal val dbHelper: FinanceDatabaseHelper) {
     ): Map<String, Double> =
         transactionDao.getCategoryBreakdownByDateRange(fromDate, toDate, type)
 
+    // ========== 区间明细 / 分类趋势（s07 第四轮）==========
+
+    /**
+     * 区间内（含两端）的交易明细，按日期 / 交易时间倒序，最多 limit 条。
+     *
+     * 口径见 [FinanceTransactionDao.transactionsBetween]：条数上限 200、区间反了返回空列表。
+     */
+    fun transactionsBetween(fromDate: String, toDate: String, limit: Int = 50): List<Transaction> =
+        transactionDao.transactionsBetween(fromDate, toDate, limit)
+
+    /** 区间内逐月的一级分类金额（分类 → 逐月金额，长度 = 区间跨的月数）；口径同上。 */
+    fun categoryTotalsByMonth(
+        fromDate: String,
+        toDate: String,
+        categories: List<String>,
+    ): Map<String, List<Double>> = transactionDao.categoryTotalsByMonth(fromDate, toDate, categories)
+
+    /** 全库逐年的一级分类金额（分类 → (年份, 金额) 升序，缺年补 0）；口径同上。 */
+    fun categoryTotalsByYear(categories: List<String>): Map<String, List<Pair<Int, Double>>> =
+        transactionDao.categoryTotalsByYear(categories)
+
     /** 获取所有数据的月份列表（去重降序） */
     fun getAvailableMonths(): List<String> = transactionDao.getAvailableMonths()
 

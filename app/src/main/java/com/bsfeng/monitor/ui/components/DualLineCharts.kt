@@ -68,6 +68,9 @@ private val DUAL_LINE_PAD_TOP = AREA_PAD_TOP
  *   s07-统计分析.html:79-94 的 y=132/84/36 三条网格 + 0/1200/2400 三个刻度同口径；
  *   两条序列全为 0 时不画刻度列（假刻度会让空图看着「有量但很小」）
  * @param onIndexTap 点击绘图区回调（桶下标）；null = 不响应点击（既有调用点零影响）
+ * @param onIndexDrag 横向拖动绘图区的连续回调（桶下标，与 [onIndexTap] 同一条 x 均分口径，
+ *   换算与手势判定复用 [ChartFrame] 的 [chartIndexAt] / [detectChartTapAndDrag]）；
+ *   null = 只响应点击（默认，零影响）
  */
 @Composable
 fun DualLineChartFrame(
@@ -85,6 +88,8 @@ fun DualLineChartFrame(
     height: Dp? = null,
     contentDescription: String? = null,
     onIndexTap: ((Int) -> Unit)? = null,
+    /** 横向拖动读数（连续回调桶下标，两条线共用同一个桶）；null = 不响应拖动。 */
+    onIndexDrag: ((Int) -> Unit)? = null,
     /** 选中桶（与主图 / 累计折线共享的桶索引）；null = 无选中。画两条线的同一月参考线 + 点。 */
     selectedIndex: Int? = null,
 ) {
@@ -126,17 +131,19 @@ fun DualLineChartFrame(
             }
             Box(
                 Modifier.weight(1f).then(
-                    if (onIndexTap == null) {
-                        Modifier
-                    } else {
-                        Modifier.pointerInput(primary.size) {
+                    when {
+                        onIndexTap == null && onIndexDrag == null -> Modifier
+                        // 只点不拖：沿用 detectTapGestures（既有调用点行为不变）
+                        onIndexDrag == null -> Modifier.pointerInput(primary.size) {
                             detectTapGestures { offset ->
                                 if (primary.isNotEmpty() && size.width > 0) {
-                                    val index = (offset.x / size.width * primary.size).toInt()
-                                        .coerceIn(0, primary.lastIndex)
-                                    onIndexTap(index)
+                                    onIndexTap?.invoke(chartIndexAt(offset.x, size.width, primary.size))
                                 }
                             }
+                        }
+                        // 拖动：水平占优才消费，纵向放行给外层滚动
+                        else -> Modifier.pointerInput(primary.size) {
+                            detectChartTapAndDrag(primary.size, onIndexTap, onIndexDrag)
                         }
                     },
                 ),

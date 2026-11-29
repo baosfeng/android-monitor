@@ -70,6 +70,9 @@ private val CAPTION_TOP = 2.dp
  *
  * 底部一行二选一：[readout] 非空时是交互读数，否则是 [note] 口径行 —— 读数只替换这一行，
  * 卡高稳定。锚点落在卡本体（361 宽）：左右 16 的间距必须在 tag 之外。
+ *
+ * 第四轮：外层若给了明细槽（[LocalS07BucketDetail]，只有本档主图卡会给），读数行下方再展开
+ * 该桶最多 5 笔交易；读数清除时槽位归空，明细一并收起。
  */
 @Composable
 internal fun FinanceStatsMainCard(
@@ -83,6 +86,8 @@ internal fun FinanceStatsMainCard(
     chart: @Composable () -> Unit,
 ) {
     val t = LocalDesignTokens.current
+    // 第四轮：读数行下方展开该桶的明细（PaneContent 只在本档主图卡外层给槽位）
+    val detailSlot = LocalS07BucketDetail.current?.takeIf { readout != null && it.visible }
     AppCard(
         modifier = Modifier.padding(top = t.space3).padding(horizontal = t.space4).then(modifier),
         padding = t.space4 + 1.dp,
@@ -125,6 +130,10 @@ internal fun FinanceStatsMainCard(
                 color = if (current != null) t.fg else t.meta,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+        // 明细跟着读数行走：读数 1.6s 清除后整块不再组合，卡高随之收回
+        if (detailSlot != null) {
+            S07BucketDetailBlock(detail = detailSlot, modifier = Modifier.padding(top = t.space1))
         }
     }
 }
@@ -250,7 +259,9 @@ internal fun Modifier.chartKeyNav(selected: Int, size: Int, onSelect: (Int) -> U
             if (event.key == Key.Enter || event.key == Key.NumPadEnter) true else false
         } else {
             val current = if (selected < 0) 0 else selected
-            onSelect((current + step).coerceIn(0, size - 1))
+            val next = (current + step).coerceIn(0, size - 1)
+            // 到边界时停在原地：收起已选中的桶只由「点同一柱」触发，方向键不能把它关掉
+            if (next != selected) onSelect(next)
             true
         }
     }

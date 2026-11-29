@@ -281,6 +281,47 @@ class FinanceManager internal constructor(context: Context) {
         statsService.periodBreakdown(fromDate, toDate, type)
     }
 
+    // ========== 区间明细 / 分类趋势（s07 第四轮：点柱明细、Top5 分类趋势小图）==========
+
+    /**
+     * 区间内（含两端）的交易明细，最多 [limit] 条（上限 200），按时间倒序。
+     *
+     * 点柱读数行下方「该桶的交易」用它：桶区间由各档的 `PeriodStats.fromDate/toDate` 或分桶标签给出，
+     * 传进来的是 yyyy-MM-dd 日期，不是时间戳。区间反了返回空列表。
+     */
+    suspend fun getRangeTransactions(
+        fromDate: String,
+        toDate: String,
+        limit: Int = 50,
+    ): List<Transaction> = withContext(Dispatchers.IO) {
+        dao.transactionsBetween(fromDate, toDate, limit)
+    }
+
+    /**
+     * 区间内逐月的一级分类金额：分类 → 逐月金额（长度 = 区间跨的月数，缺月补 0.0）。
+     *
+     * 「本年」档 Top5 点分类后的 12 个月折线用它；金额一律 SQL SUM（type=0，退款负额抵扣），
+     * 分类按一级归并（二级名落到父级）。请求的分类在区间内没交易时给全 0 列表，键始终存在。
+     */
+    suspend fun getCategoryMonthlyTotals(
+        fromDate: String,
+        toDate: String,
+        categories: List<String>,
+    ): Map<String, List<Double>> = withContext(Dispatchers.IO) {
+        dao.categoryTotalsByMonth(fromDate, toDate, categories)
+    }
+
+    /**
+     * 全库逐年的一级分类金额：分类 → (年份, 金额) 升序（缺年补 0.0）。
+     *
+     * 「全部」档 Top5 点分类后的逐年折线用它；年份轴取库内 type=0 数据出现过的年份，空库给空列表。
+     */
+    suspend fun getCategoryYearlyTotals(
+        categories: List<String>,
+    ): Map<String, List<Pair<Int, Double>>> = withContext(Dispatchers.IO) {
+        dao.categoryTotalsByYear(categories)
+    }
+
     // ========== 分类 ==========
 
     suspend fun getAllCategories(): List<Category> = withContext(Dispatchers.IO) {

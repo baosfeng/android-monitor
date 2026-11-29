@@ -673,6 +673,35 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // ========== 区间明细 / 分类趋势（s07 第四轮，按需一次性查询，不进 StateFlow）==========
+    //
+    // 这三块数据只在用户点柱 / 点 Top5 分类时才需要，放进 StateFlow 会让每次 loadMonth 都多查三次库，
+    // 所以只暴露 suspend 转发：调用方在自己的协程里 await 结果，渲染在局部状态里。
+
+    /**
+     * 区间内（含两端）的交易明细，最多 [limit] 条（上限 200），按时间倒序。
+     *
+     * 点柱读数行下方展开「该桶的交易」用：桶区间是日期区间，直接传 `yyyy-MM-dd`。
+     * 读写异常向上抛，调用方包 try/catch 落到自己的局部错态（本方法不持有状态可清）。
+     */
+    suspend fun rangeTransactions(fromDate: String, toDate: String, limit: Int = 50): List<Transaction> =
+        manager.getRangeTransactions(fromDate, toDate, limit)
+
+    /**
+     * 区间内逐月的一级分类金额：分类 → 逐月金额（长度 = 区间跨的月数，缺月补 0.0）。
+     *
+     * 本年档 Top5 分类的 12 个月折线用：传该年 1/1..12/31 就得到 12 个点。
+     */
+    suspend fun categoryMonthlyTotals(
+        fromDate: String,
+        toDate: String,
+        categories: List<String>,
+    ): Map<String, List<Double>> = manager.getCategoryMonthlyTotals(fromDate, toDate, categories)
+
+    /** 全库逐年的一级分类金额：分类 → (年份, 金额) 升序（缺年补 0.0）；全部档 Top5 分类的逐年折线用。 */
+    suspend fun categoryYearlyTotals(categories: List<String>): Map<String, List<Pair<Int, Double>>> =
+        manager.getCategoryYearlyTotals(categories)
+
     // ========== 工具方法 ==========
 
     /**

@@ -18,6 +18,9 @@ internal const val MERGE_CANDIDATE_LIMIT = 300
  */
 internal class FinanceTransactionDao(private val dbHelper: FinanceDatabaseHelper) {
 
+    /** 分类树来源：趋势类查询要返回「按一级归并后」的形状，需要父子映射（只读，无状态）。 */
+    private val categoryDao = FinanceCategoryDao(dbHelper)
+
     /** 插入一条交易记录 */
     fun insertTransaction(tx: Transaction): Long {
         val db = dbHelper.writableDatabase
@@ -295,6 +298,110 @@ internal class FinanceTransactionDao(private val dbHelper: FinanceDatabaseHelper
         }
         return map
     }
+
+    // ========== 区间明细 / 分类趋势（s07 第四轮） ==========
+
+    /**
+     * 区间内（含两端）的交易明细，按日期 / 交易时间倒序，最多 [limit] 条。
+     *
+     * 点柱展开当日明细用它：条数上限 [FinanceCategoryTrend.MAX_RANGE_TRANSACTIONS]（200），
+     * 调用方传 0 / 负数按 1 处理，传 999 也只会取 200 —— 明细块不是列表页，不该把整年账捞进内存。
+     * 区间反了（fromDate > toDate）返回空列表，不返回「整个库」。
+     *
+     * @param fromDate 起始日（含），yyyy-MM-dd
+     * @param toDate 截止日（含），yyyy-MM-dd
+     */
+    fun transactionsBetween(fromDate: String, toDate: String, limit: Int = 50): List<Transaction> {
+        if (fromDate > toDate) return emptyList()
+        val db = dbHelper.readableDatabase
+        val cursor = db.query(
+            TransactionEntity.TABLE_NAME, null,
+            "${TransactionEntity.COL_DATE} >= ? AND ${TransactionEntity.COL_DATE} <= ?",
+            arrayOf(fromDate, toDate),
+            null, null,
+            "${TransactionEntity.COL_DATE} DESC, ${TransactionEntity.COL_DATE_TIME} DESC",
+            FinanceCategoryTrend.clampLimit(limit).toString()
+        )
+        return TransactionEntity.listFromCursor(cursor)
+    }
+
+    /**
+     * 区间内（含两端）逐月的一级分类金额：键 = 请求的分类，值 = 逐月金额（长度见下）。
+     *
+     * 口径三条（与月度 KPI / 环形图同源）：
+     * 1. 金额一律 SQL `SUM(type = 0)` —— 退款是「支出 + 负额」，在这里抵扣而不是虚增；
+     * 2. 分类按一级归并（[CategoryTree.aggregateByTopLevel] 同一套父子映射），传二级名也会落到父级；
+     * 3. 值的长度 = [fromDate] 所在月 .. [toDate] 所在月（含两端），没数据的月记 0.0。
+     *    这样 Top5 分类折线的 x 轴与「本年 12 个月」可直接对齐；要 12 个月就传 1/1..12/31。
+     *
+     * 首末月只统计落在区间内的部分（不扩到整月）；请求的分类在区间内没有交易时给全 0 列表，
+     * 键始终存在 —— 调用方不必再判空；[categories] 为空返回空 map。
+     */
+    fun categoryTotalsByMonth(
+        fromDate: String,
+        toDate: String,
+        categories: List<String>,
+    ): Map<String, List<Double>> {
+        if (categories.isEmpty()) return emptyMap()
+        val months = FinanceCategoryTrend.monthsOf(fromDate, toDate)
+        val sums = if (months.isEmpty()) emptyMap() else monthCategorySums(fromDate, toDate)
+        return FinanceCategoryTrend.monthlyTotals(months, categories, categoryTree(), sums)
+    }
+
+    /**
+     * 全库逐年的**一级分类**金额：键 = 请求的分类，值 = (年份, 金额) 升序（缺年补 0.0）。
+     *
+     * 「全部」档 Top5 分类的逐年折线用它；年份轴取库内 type=0 数据出现过的年份（升序），
+     * 因此某个分类早年没花钱也会有 0 点。空库时每个分类得到空列表。
+     */
+    fun categoryTotalsByYear(categories: List<String>): Map<String, List<Pair<Int, Double>>> {
+        if (categories.isEmpty()) return emptyMap()
+        return FinanceCategoryTrend.yearlyTotals(categories, categoryTree(), yearCategorySums())
+    }
+
+    /** 区间内 type=0 的「月 + 库内原始分类名 → SUM」（二级名未归并，退款负额已抵扣）。 */
+    private fun monthCategorySums(fromDate: String, toDate: String): Map<String, Map<String, Double>> {
+        val db = dbHelper.readableDatabase
+        val cursor = db.rawQuery(
+            "SELECT substr(${TransactionEntity.COL_DATE}, 1, 7) AS ym, " +
+                "${TransactionEntity.COL_CATEGORY_NAME}, COALESCE(SUM(${TransactionEntity.COL_AMOUNT}), 0) " +
+                "FROM ${TransactionEntity.TABLE_NAME} " +
+                "WHERE ${TransactionEntity.COL_DATE} >= ? AND ${TransactionEntity.COL_DATE} <= ? " +
+                "AND ${TransactionEntity.COL_TYPE} = 0 " +
+                "GROUP BY substr(${TransactionEntity.COL_DATE}, 1, 7), ${TransactionEntity.COL_CATEGORY_NAME}",
+            arrayOf(fromDate, toDate)
+        )
+        return cursor.use { c ->
+            val rows = mutableMapOf<String, MutableMap<String, Double>>()
+            while (c.moveToNext()) {
+                rows.getOrPut(c.getString(0)) { mutableMapOf() }[c.getString(1)] = c.getDouble(2)
+            }
+            rows
+        }
+    }
+
+    /** 全库 type=0 的「年 + 库内原始分类名 → SUM」。 */
+    private fun yearCategorySums(): Map<Int, Map<String, Double>> {
+        val db = dbHelper.readableDatabase
+        val cursor = db.rawQuery(
+            "SELECT substr(${TransactionEntity.COL_DATE}, 1, 4) AS y, " +
+                "${TransactionEntity.COL_CATEGORY_NAME}, COALESCE(SUM(${TransactionEntity.COL_AMOUNT}), 0) " +
+                "FROM ${TransactionEntity.TABLE_NAME} " +
+                "WHERE ${TransactionEntity.COL_TYPE} = 0 " +
+                "GROUP BY substr(${TransactionEntity.COL_DATE}, 1, 4), ${TransactionEntity.COL_CATEGORY_NAME}",
+            null
+        )
+        return cursor.use { c ->
+            val rows = mutableMapOf<Int, MutableMap<String, Double>>()
+            while (c.moveToNext()) {
+                val year = c.getString(0).toIntOrNull() ?: continue
+                rows.getOrPut(year) { mutableMapOf() }[c.getString(1)] = c.getDouble(2)
+            }
+            rows
+        }
+    }
+
+    private fun categoryTree(): CategoryTree = CategoryTree(categoryDao.getAllCategories())
 
     /** 获取所有数据的月份列表（去重降序） */
     fun getAvailableMonths(): List<String> {
