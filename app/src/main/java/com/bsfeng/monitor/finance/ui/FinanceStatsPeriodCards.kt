@@ -187,7 +187,12 @@ internal fun FinanceStatsMetricBarChartCard(
     val values = s07MetricValues(stats, metric).takeIf { it.isNotEmpty() } ?: List(labels.size) { 0f }
     val readout = stats?.buckets?.getOrNull(selected)?.let { bucket -> s07BarReadout(unit, bucket, metric) }
     // 支出档没有正值可画（全退款）时，空白绘图区会被读成「图表坏了」：换成一句说明
-    val shownNote = if (metric == S07Metric.EXPENSE && values.none { it > 0f }) s07EmptyChartNote(stats) else note
+    val shownNote = when {
+        // 全退款（支出档没有正值可画）→ 说明行
+        metric == S07Metric.EXPENSE && values.none { it > 0f } -> s07EmptyChartNote(stats)
+        // 收入 / 笔数档每笔都有桶，图注不能再说「退款不画柱」
+        else -> s07NoteForMetric(note, metric)
+    }
     // 1.6s 无操作回到默认口径行（与周卡读数同一条口径）
     LaunchedEffect(selected) {
         if (selected < 0) return@LaunchedEffect
@@ -196,7 +201,7 @@ internal fun FinanceStatsMetricBarChartCard(
     }
     val a11y = if (readout != null) a11yBase + "，" + readout else a11yBase
     FinanceStatsMainCard(
-        title = s07MainTitle(unit),
+        title = s07MainTitle(unit, metric),
         note = shownNote,
         modifier = modifier,
         caption = s07MainCaption(unit, stats, today, metric),

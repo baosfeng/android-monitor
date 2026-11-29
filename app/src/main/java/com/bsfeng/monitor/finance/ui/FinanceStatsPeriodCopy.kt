@@ -74,12 +74,20 @@ internal fun s07RangeHint(unit: FinancePeriod, stats: PeriodStats?, today: Local
 }
 
 /** 主图卡标题（原型五档 h2 逐字）。 */
-internal fun s07MainTitle(unit: FinancePeriod): String = when (unit) {
-    FinancePeriod.DAY -> "今日逐时支出"
+internal fun s07MainTitle(unit: FinancePeriod, metric: S07Metric = S07Metric.EXPENSE): String = when (unit) {
+    FinancePeriod.DAY -> "今日逐时" + metricWord(metric)
     FinancePeriod.WEEK -> "本周每日收支"
-    FinancePeriod.MONTH -> "本月每日支出"
-    FinancePeriod.YEAR -> "本年收支走势"
-    FinancePeriod.ALL -> "历年支出"
+    FinancePeriod.MONTH -> "本月每日" + metricWord(metric)
+    // 本年双线：支出 / 收入都还是「收支走势」，只有笔数态换成单条笔数折线
+    FinancePeriod.YEAR -> if (metric == S07Metric.COUNT) "本年逐月笔数" else "本年收支走势"
+    FinancePeriod.ALL -> "历年" + metricWord(metric)
+}
+
+/** 指标词：支出 / 收入 / 笔数（本周档不切换，不经过这里）。 */
+private fun metricWord(metric: S07Metric): String = when (metric) {
+    S07Metric.EXPENSE -> "支出"
+    S07Metric.INCOME -> "收入"
+    S07Metric.COUNT -> "笔数"
 }
 
 /** 主图卡右上口径（原型 meta 逐字）。 */
@@ -278,3 +286,11 @@ internal const val DAY_NOTE_MAX_ROWS: Int = 4
 private const val MONTHS_IN_YEAR = 12
 
 private val WEEKDAY_CN: List<String> = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+/**
+ * 非支出指标下的图注：去掉「含退款抵扣 …（不画柱）」。
+ *
+ * 退款是「支出 + 负额」，只在支出柱上不画；切到收入 / 笔数时每一笔都有桶，
+ * 留着「不画柱」会让用户以为该指标缺数据（真机验收发现）。
+ */
+internal fun s07NoteForMetric(note: String, metric: S07Metric): String =
+    if (metric == S07Metric.EXPENSE) note else note.substringBefore(" · 含退款抵扣")

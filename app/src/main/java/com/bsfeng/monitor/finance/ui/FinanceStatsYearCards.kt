@@ -75,7 +75,7 @@ internal fun FinanceStatsYearTrendCard(
     val incomeColor = if (metric == S07Metric.EXPENSE) t.incomeText.copy(alpha = YEAR_DIMMED_SERIES_ALPHA) else t.incomeText
 
     FinanceStatsMainCard(
-        title = s07MainTitle(FinancePeriod.YEAR),
+        title = s07MainTitle(FinancePeriod.YEAR, metric),
         note = note,
         modifier = modifier,
         caption = s07MainCaption(FinancePeriod.YEAR, stats, today, metric),

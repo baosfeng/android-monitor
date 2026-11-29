@@ -76,6 +76,12 @@ class FinanceStatsPeriodCopyTest {
         assertEquals("本月每日支出", s07MainTitle(FinancePeriod.MONTH))
         assertEquals("本年收支走势", s07MainTitle(FinancePeriod.YEAR))
         assertEquals("历年支出", s07MainTitle(FinancePeriod.ALL))
+        // 指标切换后标题要跟着换，不然「本月每日支出」下面画的是笔数
+        assertEquals("本月每日笔数", s07MainTitle(FinancePeriod.MONTH, S07Metric.COUNT))
+        assertEquals("今日逐时收入", s07MainTitle(FinancePeriod.DAY, S07Metric.INCOME))
+        assertEquals("历年笔数", s07MainTitle(FinancePeriod.ALL, S07Metric.COUNT))
+        assertEquals("本年逐月笔数", s07MainTitle(FinancePeriod.YEAR, S07Metric.COUNT))
+        assertEquals("本年收支走势", s07MainTitle(FinancePeriod.YEAR, S07Metric.INCOME))
 
         assertEquals("0–23 时 · 单位 ¥", s07MainMeta(FinancePeriod.DAY, null, today))
         assertEquals("周一 – 周日 · 单位 ¥", s07MainMeta(FinancePeriod.WEEK, null, today))

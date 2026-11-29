@@ -118,4 +118,12 @@ class FinanceStatsInteractionCopyTest {
         assertEquals("8", s07DayNumberOf("2026-10-08"))
         assertEquals("", s07DayNumberOf(""))
     }
+
+    @Test
+    fun `非支出指标不再说退款不画柱`() {
+        val note = "逐日桶 · 未到期日期按 0 计 · 含退款抵扣 ¥-30（不画柱）"
+        assertEquals(note, s07NoteForMetric(note, S07Metric.EXPENSE))
+        assertEquals("逐日桶 · 未到期日期按 0 计", s07NoteForMetric(note, S07Metric.INCOME))
+        assertEquals("逐日桶 · 未到期日期按 0 计", s07NoteForMetric(note, S07Metric.COUNT))
+    }
 }
