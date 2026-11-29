@@ -5,6 +5,7 @@ package com.bsfeng.monitor.finance.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -75,6 +76,7 @@ internal fun RecordGroupCard(
                 Row(
                     modifier = Modifier.heightIn(min = FIELD_ROW_MIN_H),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(t.space3),
                 ) {
                     Text(
                         "同一订单",
@@ -122,7 +124,7 @@ internal fun RecordGroupCard(
                 FieldDivider()
                 FieldRow(
                     label = "合并",
-                    value = if (merged) "添加同一订单的其他笔" else "与同一订单的其他笔合并",
+                    value = if (merged) "再加一笔到同一订单" else "合并到其他交易",
                     onClick = onMergeClick,
                     modifier = Modifier.testTag("s14a-group-merge"),
                 )

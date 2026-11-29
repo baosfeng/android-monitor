@@ -44,10 +44,11 @@ class TransactionGroupingTest {
     @Test
     fun `同组多笔折叠成一行且净额扣掉退款`() {
         val key = "g-test-1"
+        // 输入按 date_time DESC：退款在后（11-20）在前排，支出原单在 11-18
         val entries = TransactionGrouping.fold(
             listOf(
-                expense(2, 100.0, "2026-11-20", key),
-                refundEntry(1, 30.0, "2026-11-18", key),
+                refundEntry(1, 30.0, "2026-11-20", key),
+                expense(2, 100.0, "2026-11-18", key),
             )
         )
         assertEquals(1, entries.size)
@@ -55,7 +56,7 @@ class TransactionGroupingTest {
         assertTrue(row.isGroup)
         assertEquals(2, row.totalCount)
         assertEquals(2, row.members.size)
-        // 代表行 = 输入里的第一笔（列表已按时间倒序），标题 / 日期取它
+        // 代表行 = 组内**最早**那笔（订单起点）：退款永远晚于原单，不能把退款顶成主行
         assertEquals(2L, row.representative.id)
         assertEquals(-70.0, row.netAmount, 0.001)
         assertEquals("-¥70.00", row.net.text)

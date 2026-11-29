@@ -447,11 +447,13 @@ fun AddTransactionScreen(
         MergeSheet(
             visible = showMergeSheet,
             candidates = mergeCandidates,
-            selfId = editingId ?: 0L,
+            self = editing,
             busy = groupBusy,
             onDismiss = { showMergeSheet = false },
             onConfirm = { ids ->
-                vm?.groups?.merge(ids) { result ->
+                // 当前这笔由 UI 侧带上：抽屉只返回被勾选的「其他笔」
+                val all = listOfNotNull(editing?.id) + ids
+                vm?.groups?.merge(all) { result ->
                     val key = result.getOrNull()
                     if (key != null) {
                         groupKey = key

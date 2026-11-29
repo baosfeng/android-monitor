@@ -57,20 +57,26 @@ object TransactionGrouping {
     ): List<ListEntry> {
         if (transactions.isEmpty()) return emptyList()
         val byKey = transactions.filter { it.groupKey.isNotEmpty() }.groupBy { it.groupKey }
-        val out = ArrayList<ListEntry>(transactions.size)
+        val entries = ArrayList<ListEntry>(transactions.size)
         val seen = HashSet<String>(byKey.size)
         for (tx in transactions) {
             val key = tx.groupKey
             if (key.isEmpty()) {
-                out += ListEntry(tx, listOf(tx), 1)
+                entries += ListEntry(tx, listOf(tx), 1)
                 continue
             }
             if (!seen.add(key)) continue
             val members = byKey[key].orEmpty()
             val total = maxOf(totalCounts[key] ?: members.size, members.size)
-            out += ListEntry(tx, members, total)
+            // 代表行取组内**最早**一笔（订单起点），不是列表里的第一条：
+            // 输入是 date_time DESC，第一条是最新的那笔 —— 退款一定晚于原单，
+            // 拿最新那条当代表会让列表把「退款」显示成主行，看起来像订单变成了退款。
+            val leader = members.minByOrNull { it.dateTime } ?: tx
+            entries += ListEntry(leader, members, total)
         }
-        return out
+        // 代表行的日期决定它落在哪个日期分组：按代表行重新倒序，组不会因为「最早一笔」
+        // 在输入里靠后而错位到同一天的其他行下面。
+        return entries.sortedByDescending { it.representative.dateTime }
     }
 
     /** 本屏涉及的组键（去重）；用于一次查询补齐「共 N 笔」。 */

@@ -50,9 +50,9 @@ class TransactionGroupUiTest {
     @Test
     fun `折叠行只出一行并显示整组笔数与净额`() {
         val key = "g-ui-1"
-        val buy = expense(2, 100.0, "2026-11-20", key)
-        val refund = expense(1, -30.0, "2026-11-18", key)
-        val entries = TransactionGrouping.fold(listOf(buy, refund), mapOf(key to 2))
+        val refund = expense(1, -30.0, "2026-11-20", key)
+        val buy = expense(2, 100.0, "2026-11-18", key)
+        val entries = TransactionGrouping.fold(listOf(refund, buy), mapOf(key to 2))
 
         compose.setContent {
             MonitorTheme(themeId = "apple") {
@@ -106,8 +106,8 @@ class TransactionGroupUiTest {
     @Test
     fun `同单卡列出成员并给出取消合并入口`() {
         val key = "g-ui-2"
-        val buy = expense(2, 100.0, "2026-11-20", key)
-        val refund = expense(1, -30.0, "2026-11-18", key)
+        val buy = expense(2, 100.0, "2026-11-18", key)
+        val refund = expense(1, -30.0, "2026-11-20", key)
         compose.setContent {
             MonitorTheme(themeId = "apple") {
                 RecordGroupCard(
@@ -146,7 +146,7 @@ class TransactionGroupUiTest {
         compose.waitForIdle()
 
         compose.onNodeWithText("单独一笔").assertIsDisplayed()
-        compose.onNodeWithText("与同一订单的其他笔合并").assertIsDisplayed()
+        compose.onNodeWithText("合并到其他交易").assertIsDisplayed()
         compose.onNodeWithText("取消合并").assertDoesNotExist()
     }
 }

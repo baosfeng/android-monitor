@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.finance.model.Transaction
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
+import com.bsfeng.monitor.ui.theme.fgFade
 
 /** 候选列表最多占屏高的比例：与分类网格同一套「按屏高比例」口径，不写死像素。 */
 private const val MERGE_LIST_MAX_SCREEN_RATIO = 0.42f
@@ -51,16 +52,17 @@ private const val MERGE_LIST_MAX_SCREEN_RATIO = 0.42f
 /**
  * 合并选择抽屉（锚点 s14a-group-sheet）。
  *
- * 候选来自 [FinanceViewModel.mergeCandidates]（近 180 天），当前编辑的这笔由调用方传入的
- * [selfId] 排除 —— 不把「自己和自己在同一组」这种无意义组合递给确认按钮。
+ * 交互口径：**当前这笔固定在顶部**（不可取消），勾选要并进来的其他笔 —— 也就是「把这笔
+ * 合并过去」。多选仍然允许（一笔订单拆成三份时一次挑完），但不再要求用户先凑两笔。
  *
- * @param onConfirm 选中 ≥2 笔后回调选中的 id 集合（顺序即勾选顺序，写库不关心）
+ * @param self 当前编辑的这笔；为 null（理论上不会）时退化为纯多选
+ * @param onConfirm 选中 ≥1 笔后回调选中的 id 集合（当前这笔由调用方自己带上）
  */
 @Composable
 internal fun BoxScope.MergeSheet(
     visible: Boolean,
     candidates: List<Transaction>,
-    selfId: Long,
+    self: Transaction?,
     busy: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (List<Long>) -> Unit,
@@ -68,18 +70,35 @@ internal fun BoxScope.MergeSheet(
     if (!visible) return
     val t = LocalDesignTokens.current
     var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
-    val pool = remember(candidates, selfId) { candidates.filter { it.id != selfId } }
+    val pool = remember(candidates, self) { candidates.filter { it.id != self?.id } }
     val maxHeight = (LocalConfiguration.current.screenHeightDp * MERGE_LIST_MAX_SCREEN_RATIO).dp
 
-    SheetShell(title = "选择要合并的交易", onDismiss = onDismiss) {
+    SheetShell(title = "合并到同一订单", onDismiss = onDismiss) {
         Box(Modifier.fillMaxWidth().testTag("s14a-group-sheet")) {
             Column {
                 Text(
-                    "同一笔支付拆成的多笔、或带退款的那笔，勾选后列表折叠成一行显示净额。",
+                    "选定后与当前这笔折叠成一行，按净额显示（支出 - 退款）。",
                     style = MaterialTheme.typography.bodySmall,
                     color = t.muted,
                 )
                 Spacer(Modifier.height(t.space3))
+                if (self != null) {
+                    // 当前这笔：固定项，去掉勾选框 —— 它是合并的基准，不能把自己取消掉
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(t.radiusMd))
+                            .background(t.fgFade(4)),
+                    ) {
+                        MergeCandidateRow(
+                            transaction = self,
+                            selected = true,
+                            current = true,
+                            onToggle = {},
+                        )
+                    }
+                    Spacer(Modifier.height(t.space2))
+                }
                 if (pool.isEmpty()) {
                     Text(
                         "近半年没有可合并的交易",
@@ -90,12 +109,21 @@ internal fun BoxScope.MergeSheet(
                 } else {
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
                         items(pool, key = { it.id }) { tx ->
+                            val selfKey = self?.groupKey.orEmpty()
+                            val inThisGroup = selfKey.isNotEmpty() && tx.groupKey == selfKey
                             MergeCandidateRow(
                                 transaction = tx,
-                                selected = tx.id in selected,
+                                // 已在这单的候选按「已勾选」渲染：禁用的空框会读成「还没选」
+                                selected = tx.id in selected || inThisGroup,
                                 onToggle = {
                                     selected = if (tx.id in selected) selected - tx.id else selected + tx.id
                                 },
+                                note = when {
+                                    inThisGroup -> "已在这单"
+                                    tx.groupKey.isNotEmpty() -> "已合并"
+                                    else -> null
+                                },
+                                selectable = !inThisGroup,
                             )
                             if (tx.id != pool.last().id) {
                                 HorizontalDivider(
@@ -108,8 +136,12 @@ internal fun BoxScope.MergeSheet(
                 }
                 Spacer(Modifier.height(t.space3))
                 SheetPrimaryButton(
-                    text = if (selected.size >= 2) "合并 ${selected.size} 笔" else "至少选 2 笔",
-                    enabled = selected.size >= 2 && !busy,
+                    text = when {
+                        selected.isEmpty() -> "选一笔要合并的"
+                        selected.size == 1 -> "合并到这笔"
+                        else -> "合并这 ${selected.size} 笔"
+                    },
+                    enabled = selected.isNotEmpty() && !busy,
                     onClick = { onConfirm(selected.toList()) },
                 )
             }
@@ -123,6 +155,12 @@ private fun MergeCandidateRow(
     transaction: Transaction,
     selected: Boolean,
     onToggle: () -> Unit,
+    /** true = 当前这笔（合并基准）：不显示勾选框、不可点，右侧标「这笔」 */
+    current: Boolean = false,
+    /** 金额左侧的小字提示（「已在这单 / 已合并」）；null 不显示 */
+    note: String? = null,
+    /** false = 不可勾选（已在当前组里，再勾一次没有意义） */
+    selectable: Boolean = true,
 ) {
     val t = LocalDesignTokens.current
     val positive = !transaction.isExpense || transaction.isRefundEntry
@@ -138,12 +176,20 @@ private fun MergeCandidateRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = t.rowMinH)
             .clip(shape)
-            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
-            .padding(vertical = t.space2),
+            .then(
+                if (current) Modifier
+                else Modifier.toggleable(
+                    value = selected,
+                    enabled = selectable,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggle() },
+                )
+            )
+            .padding(vertical = t.space2, horizontal = if (current) t.space3 else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(t.space3),
     ) {
-        MergeCheckBox(checked = selected)
+        if (!current) MergeCheckBox(checked = selected)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
@@ -161,6 +207,13 @@ private fun MergeCandidateRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (note != null) {
+            Text(
+                note,
+                style = MaterialTheme.typography.labelSmall,
+                color = t.muted,
+            )
+        }
         Text(
             if (transaction.isTransfer) "¥" + transaction.displayAmount
             else (if (positive) "+" else "-") + "¥" + transaction.displayAmount,
@@ -172,6 +225,17 @@ private fun MergeCandidateRow(
                 else -> t.expenseText
             },
         )
+        if (current) {
+            Text(
+                "这笔",
+                style = MaterialTheme.typography.labelSmall,
+                color = t.accentText,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(t.accent.copy(alpha = 0.12f))
+                    .padding(horizontal = t.space2, vertical = 1.dp),
+            )
+        }
     }
 }
 
