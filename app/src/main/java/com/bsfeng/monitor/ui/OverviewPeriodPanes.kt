@@ -504,11 +504,11 @@ internal fun paneTagOf(period: OverviewPeriod): String = when (period) {
     OverviewPeriod.MONTH -> "s01-pane-30d"
 }
 
-/** 主图卡底的口径行：峰值桶 + 值（原型「峰值 09:00 · 54 分钟」）。 */
+/** 主图卡底的口径行：峰值桶 + 值（原型「峰值 09:00 · 54 分钟」，小时桶补 :00）。 */
 internal fun peakMetaOf(series: PeriodSeries): String {
     val peak = series.peak ?: return "暂无数据"
     val value = com.bsfeng.monitor.ui.overview.minutesText(peak.value.toLong())
-    return "峰值 " + peak.label + " · " + value
+    return "峰值 " + bucketLabelOf(series) { peak.label } + " · " + value
 }
 
 /** 「本周跳过最多」卡（锚点 s01-top7d）：前三名应用 + 次数；空态一行说明。 */

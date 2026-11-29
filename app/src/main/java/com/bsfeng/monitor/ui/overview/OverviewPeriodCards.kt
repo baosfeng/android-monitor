@@ -54,6 +54,7 @@ import com.bsfeng.monitor.ui.foundation.rememberHaptic
 import com.bsfeng.monitor.ui.live.CardHead
 import com.bsfeng.monitor.ui.live.MetaText
 import com.bsfeng.monitor.ui.overview.period.PeriodMetric
+import com.bsfeng.monitor.ui.overview.period.BucketGranularity
 import com.bsfeng.monitor.ui.overview.period.PeriodSeries
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import com.bsfeng.monitor.ui.theme.categoryDot
@@ -98,12 +99,23 @@ internal fun periodCumulativeReadoutOf(series: PeriodSeries, index: Int): String
         " · 本档合计 " + series.total.toInt() + " " + unit
 }
 
-/** 下钻图注：`只看 应用使用 · 合计 356 条 · 峰值 14 日 67 条`。 */
+/** 下钻图注：`只看 应用使用 · 合计 356 条 · 峰值 14 日 · 67 条`。 */
 internal fun periodFilterNoteOf(series: PeriodSeries, category: String): String {
     val unit = periodUnitOf(series.metric)
     val head = "只看 " + category + " · 合计 " + series.total.toInt() + " " + unit
-    val peak = series.peak ?: return head
-    return head + " · 峰值 " + peak.label + " " + peak.value.toInt() + " " + unit
+    series.peak ?: return head
+    return head + " · 峰值 " + peakLabelOf(series) + " · " + series.peak!!.value.toInt() + " " + unit
+}
+
+/**
+ * 峰值桶的显示标签：小时桶补成 `01:00`（只写 `01` 会被读成 1 号），日 / 月 / 年桶原样。
+ *
+ * 与 [com.bsfeng.monitor.ui.bucketLabelOf] 同一口径；这里留一份是因为 Cards 在 overview 包、
+ * pane 在 ui 包，跨包引用会把「一条文案规则」写成两处 import —— 两处都直接调同一个枚举判断。
+ */
+internal fun peakLabelOf(series: PeriodSeries): String {
+    val label = series.peak?.label ?: return ""
+    return if (series.granularity == BucketGranularity.HOUR) label + ":00" else label
 }
 
 /** 分钟数短写：6h12m / 54m（读数与峰值都用它）。 */
@@ -126,7 +138,7 @@ internal fun cardNoteOf(series: PeriodSeries): String {
         PeriodMetric.ACTIVE_MINUTES -> minutesText(peak.value.toLong())
         else -> peak.value.toInt().toString() + " " + unit
     }
-    return "合计 " + total + " · 峰值 " + peak.label + " " + peakValue
+    return "合计 " + total + " · 峰值 " + peakLabelOf(series) + " · " + peakValue
 }
 
 /**
