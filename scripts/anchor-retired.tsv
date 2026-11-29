@@ -76,27 +76,6 @@ s27-import-err	s27-验证器	待实现	s27-验证器 · 备份与导入屏（加
 s27-import-cancel	s27-验证器	待实现	s27-验证器 · 备份与导入屏（加密导出 / Aegis / 2FAS 导入 / 不支持格式报错）：屏已接线 screen-s27，内容级锚点未打
 s27-import-confirm	s27-验证器	待实现	s27-验证器 · 备份与导入屏（加密导出 / Aegis / 2FAS 导入 / 不支持格式报错）：屏已接线 screen-s27，内容级锚点未打
 s07-metric-week	s07-统计分析	待实现	实现任务 task-4 跟进：本周档指标分段沿用原型新增锚点，Kotlin 侧未打 tag
-s02-range	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-legend7d	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-legend30d	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-pane-today	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-pane-7d	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-chart7d	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-chart7d-fs	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-timeline7d	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-d14	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-d13	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-d12	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-loadmore7d	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-pane-30d	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-chart30d	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-chart30d-fs	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-timeline30d	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-d30-14	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-d30-08	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-loadmore30d	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-fullscreen	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
-s02-fullscreen-close	s02-实时事件流	待实现	实现任务 task-5 跟进：s02-实时事件流 按档位重排新增原型锚点，Kotlin 侧未打 tag
 s03-range	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
 s03-pane-today	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag
 s03-chart24h	s03-广告跳过记录	待实现	实现任务 task-5 跟进：s03-广告跳过记录 按档位重排新增原型锚点，Kotlin 侧未打 tag

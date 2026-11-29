@@ -63,6 +63,7 @@ import com.bsfeng.monitor.ui.foundation.pressFeedback
 import com.bsfeng.monitor.ui.foundation.rememberHaptic
 import com.bsfeng.monitor.ui.live.HourGroup
 import com.bsfeng.monitor.ui.live.LiveFilter
+import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
 import com.bsfeng.monitor.ui.live.PLACEHOLDER
 import com.bsfeng.monitor.ui.live.StackRow
 import com.bsfeng.monitor.ui.live.TypeIconDot
@@ -154,6 +155,16 @@ private fun Modifier.eventAnchor(record: Record): Modifier = when {
 }
 
 /** 小时组头锚点：原型固定 09..05 五个组，其余小时按同一命名回落。 */
+/** 日分组的组头锚点：7 天档 s02-d14/d13/d12，30 天档 s02-d30-14/d30-08（原型按 DOM 序命名）。 */
+private fun Modifier.dayAnchor(period: OverviewPeriod, index: Int): Modifier = when {
+    period == OverviewPeriod.WEEK && index == 6 -> testTag("s02-d14")
+    period == OverviewPeriod.WEEK && index == 5 -> testTag("s02-d13")
+    period == OverviewPeriod.WEEK && index == 4 -> testTag("s02-d12")
+    period == OverviewPeriod.MONTH && index == 29 -> testTag("s02-d30-14")
+    period == OverviewPeriod.MONTH && index == 23 -> testTag("s02-d30-08")
+    else -> Modifier
+}
+
 private fun Modifier.hourAnchor(hour: Int): Modifier = when (hour) {
     9 -> testTag("s02-g09")
     8 -> testTag("s02-g08")
@@ -229,6 +240,8 @@ internal fun LiveEventTimeline(
     focusRecordId: String? = null,
     /** 已定位（或确认无法定位）后回调，调用方据此清空一次性请求，避免重复抢滚动。 */
     onFocusConsumed: () -> Unit = {},
+    /** 当前档位：今日按小时分组（锚点 s02-timeline）、7/30 天按日分组（s02-timeline7d / -30d）。 */
+    period: OverviewPeriod = OverviewPeriod.TODAY,
 ) {
     val t = LocalDesignTokens.current
     val listState = rememberLazyListState()
@@ -311,7 +324,7 @@ internal fun LiveEventTimeline(
 
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().testTag("s02-timeline"),
+        modifier = Modifier.fillMaxSize().testTag(timelineTagOf(period)),
         contentPadding = PaddingValues(start = t.space4, end = t.space4, bottom = t.space6),
     ) {
         // 筛选无命中（或数据里确实一行都没进当前分组）：只出一行说明，不出空态大图
@@ -333,7 +346,13 @@ internal fun LiveEventTimeline(
                     showCount = filter == LiveFilter.ALL,
                     modifier = Modifier
                         .staggerEnterAt(headEnter)
-                        .hourAnchor(group.hour)
+                        .then(
+                            if (period == OverviewPeriod.TODAY) {
+                                Modifier.hourAnchor(group.hour)
+                            } else {
+                                Modifier.dayAnchor(period, groups.size - 1 - gi)
+                            },
+                        )
                         .focusRequester(headRequester)
                         .focusable()
                         .keyboardFocusRing(RoundedCornerShape(t.radiusLg)),
@@ -394,6 +413,12 @@ internal fun LiveEventTimeline(
                 LiveLoadMore(
                     isLoading = isLoadingMore,
                     remaining = (todayEventCount - loadedCount).coerceAtLeast(0),
+                    // 锚点按档：今日 s02-loadwrap、近 7 天 s02-loadmore7d、近 30 天 s02-loadmore30d
+                    anchorTag = when (period) {
+                        OverviewPeriod.TODAY -> ""
+                        OverviewPeriod.WEEK -> "s02-loadmore7d"
+                        OverviewPeriod.MONTH -> "s02-loadmore30d"
+                    },
                     onClick = {
                         loadAnchorHour = groups.firstOrNull()?.hour
                         onLoadMore()
@@ -539,7 +564,12 @@ private fun Modifier.focusHighlight(): Modifier {
 
 /** 「加载更早的事件（还有 N 条）」：44dp、按下 0.96、LIGHT；加载中锁连点。 */
 @Composable
-private fun LiveLoadMore(isLoading: Boolean, remaining: Int, onClick: () -> Unit) {
+private fun LiveLoadMore(
+    isLoading: Boolean,
+    remaining: Int,
+    onClick: () -> Unit,
+    anchorTag: String = "",
+) {
     val t = LocalDesignTokens.current
     val interaction = remember { MutableInteractionSource() }
     val haptic = rememberHaptic()
@@ -547,6 +577,7 @@ private fun LiveLoadMore(isLoading: Boolean, remaining: Int, onClick: () -> Unit
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (anchorTag.isEmpty()) Modifier else Modifier.testTag(anchorTag))
             // 原型 .btn 的 min-height 是 --btn-h（48），不是触达下限 --tap-min（44）
             .heightIn(min = t.btnH)
             .pressFeedback(interaction)
@@ -574,4 +605,11 @@ private fun LiveLoadMore(isLoading: Boolean, remaining: Int, onClick: () -> Unit
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** 时间线容器锚点：今日 s02-timeline、7 天 s02-timeline7d、30 天 s02-timeline30d。 */
+internal fun timelineTagOf(period: OverviewPeriod): String = when (period) {
+    OverviewPeriod.TODAY -> "s02-timeline"
+    OverviewPeriod.WEEK -> "s02-timeline7d"
+    OverviewPeriod.MONTH -> "s02-timeline30d"
 }

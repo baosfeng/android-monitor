@@ -86,6 +86,8 @@ import com.bsfeng.monitor.ui.live.matching
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import com.bsfeng.monitor.ui.theme.fgFade
 import kotlinx.coroutines.delay
+import com.bsfeng.monitor.ui.live.groupStreamDesc
+import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
 
 // ── 文案口径（口径末尾「文案口径」逐字） ──
 private const val TOAST_SORTED = "已按时间倒序排列"
@@ -120,6 +122,10 @@ fun MainScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // 档位（今日 / 近 7 天 / 近 30 天）：VM 持有；三档统计一次取齐，切档零查库
+    val periodState by viewModel.periodState.collectAsStateWithLifecycle()
+    val period = periodState.period
+    val periodStats = periodState.current
     val lastUpdatedAt by viewModel.lastUpdatedAt.collectAsStateWithLifecycle()
     val reconnectTick by viewModel.reconnectTick.collectAsStateWithLifecycle()
     // s01-recent-1..3：概览页传来的「滚到这一条」请求（一次性，时间线消费后清空）
@@ -167,6 +173,8 @@ fun MainScreen(
     val visibleEvents = remember(state.recentEvents, filterIndex) {
         state.recentEvents.matching(filter)
     }
+    // 当前档窗口内的已加载事件（切档时 VM 已把 recentEvents 换成该档的第一页）
+    val periodEventCount = periodState.eventCount
     // A10：requester 表按当前可见行裁剪。focusRequesterFor 在每行组合时 getOrPut，
     // LazyColumn 只回收 composable、不回收这张 Map —— 不裁的话滚动过的事件会永久累计。
     // 待回焦的 id 与抽屉里的 id 一并保留：那一行可能刚好不在当前页。
@@ -178,20 +186,25 @@ fun MainScreen(
         }
     }
     LaunchedEffect(visibleRowIds) { rowRequesters.retainOnly(visibleRowIds) }
-    val groups = remember(visibleEvents) { groupByHourDesc(visibleEvents) }
+    // 分组粒度跟档：今日按小时、7 / 30 天按日（与图的桶同源，见 groupStreamDesc）
+    val groups = remember(visibleEvents, period) { groupStreamDesc(visibleEvents, period) }
 
     val realState = when {
         reconnecting -> FiveState.LOADING
-        state.isLoading && state.todayEventCount == 0 -> FiveState.LOADING
+        state.isLoading && periodEventCount == 0 -> FiveState.LOADING
         state.loadError != null -> FiveState.ERROR
-        state.todayEventCount == 0 -> FiveState.EMPTY
+        periodEventCount == 0 -> FiveState.EMPTY
         else -> FiveState.POPULATED
     }
     val shownState = FiveStateDemo.effective(realState)
 
+    // chip 计数按**当前档**的构成算（原来只认今日 typeCounts，切档后 chip 数字不跟着变）
+    val filterCounts = remember(periodStats) {
+        periodStats.composition.associate { it.category to it.count }
+    }
     fun countOf(f: LiveFilter): Int =
-        if (f == LiveFilter.ALL) state.todayEventCount
-        else f.types.sumOf { state.typeCounts[it] ?: 0 }
+        if (f == LiveFilter.ALL) periodStats.events.total.toInt()
+        else f.types.sumOf { filterCounts[it] ?: 0 }
 
     fun closeSheet() {
         val id = selected?.id
@@ -203,20 +216,57 @@ fun MainScreen(
 
     Box(modifier.fillMaxSize().testTag("screen-s02")) {
         Column(Modifier.fillMaxSize().testTag("s02-content")) {
+            // pane 锚点按档（原型 .s02-pane[data-panel]）：下面用字面量 when，对账脚本要认得出
             LivePageHead(
-                count = state.todayEventCount,
+                count = periodEventCount,
                 lastUpdatedAt = lastUpdatedAt,
                 onSortClick = { toast.show(TOAST_SORTED) },
             )
 
+            // 档位条（锚点 s02-range）：今日 / 近 7 天 / 近 30 天
+            LiveRangeSegment(
+                selected = period,
+                onSelect = {
+                    if (it != period) {
+                        viewModel.setPeriod(it)
+                        filterIndex = 0
+                    }
+                },
+            )
+
+            // 一档的内容包一层：pane 锚点（s02-pane-today / -7d / -30d）落在整块上，
+            // weight(1f) 从时间线移到这层，切档时外层结构不变
+            Column(
+                Modifier.fillMaxWidth().weight(1f).then(
+                    when (period) {
+                        OverviewPeriod.TODAY -> Modifier.testTag("s02-pane-today")
+                        OverviewPeriod.WEEK -> Modifier.testTag("s02-pane-7d")
+                        OverviewPeriod.MONTH -> Modifier.testTag("s02-pane-30d")
+                    },
+                ),
+            ) {
             LiveFilterChips(
                 items = LiveFilter.entries.map { it.label + " " + countOf(it) },
                 selectedIndex = filterIndex,
                 onSelect = { filterIndex = it },
             )
 
+            // 7 / 30 天档的主图（今日档没有这张卡：它的图是下面的热力条 + 事件流）
+            if (period != OverviewPeriod.TODAY && shownState == FiveState.POPULATED) {
+                Spacer(Modifier.height(t.space3))
+                S02PeriodChartCard(
+                    period = period,
+                    series = periodStats.events,
+                    chartTag = if (period == OverviewPeriod.WEEK) "s02-chart7d" else "s02-chart30d",
+                    fsTag = if (period == OverviewPeriod.WEEK) "s02-chart7d-fs" else "s02-chart30d-fs",
+                )
+            }
+
             LiveIntensityPanel(
-                hourlyIntensity = state.hourlyIntensity,
+                // 今日逐时（24 格）、7/30 天逐日（7/30 格）：与图的桶同源
+                hourlyIntensity = periodStats.activeMinutes.values(),
+                period = period,
+                labels = periodStats.activeMinutes.buckets.map { it.label },
                 modifier = Modifier.testTag("s02-heatwrap"),
             )
 
@@ -228,17 +278,31 @@ fun MainScreen(
             // data-state-hide="loading empty error" 的内容区：只在有数据时出现。
             if (shownState == FiveState.POPULATED) {
                 Spacer(Modifier.height(t.space3))
-                LiveComposeCard(
-                    typeCounts = state.typeCounts,
-                    total = state.todayEventCount,
-                    modifier = Modifier.testTag("s02-compose").staggerEnterAt(1),
-                )
+                if (period == OverviewPeriod.TODAY) {
+                    // 今日档沿用 6 行横条（原型 .barrows）
+                    LiveComposeCard(
+                        typeCounts = state.typeCounts,
+                        total = periodEventCount,
+                        modifier = Modifier.testTag("s02-compose").staggerEnterAt(1),
+                    )
+                } else {
+                    // 7/30 天档：环 + 可点图例（点图例同步顶部类型 chip）
+                    LiveComposeRingCard(
+                        typeCounts = filterCounts,
+                        total = periodStats.events.total.toInt(),
+                        period = period,
+                        legendTag = if (period == OverviewPeriod.WEEK) "s02-legend7d" else "s02-legend30d",
+                        selectedFilter = filter,
+                        onPickType = { pick -> filterIndex = LiveFilter.entries.indexOf(pick) },
+                        modifier = Modifier.testTag("s02-compose").staggerEnterAt(1),
+                    )
+                }
             }
 
             // 原型时间线容器是 .pad.stack.mt-3（上外边距 12）
             Spacer(Modifier.height(t.space3))
 
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.fillMaxWidth().weight(1f)) {
                 when (shownState) {
                     // 空 / 错 / 边界一律走 ui/components 的共享件：块级锚点走 modifier，
                     // CTA 锚点走 actionModifier（页面不再自持第二份规格）。
@@ -295,15 +359,18 @@ fun MainScreen(
                         enterWindow = enterWindow,
                         hasMore = state.hasMore,
                         isLoadingMore = state.isLoadingMore,
-                        todayEventCount = state.todayEventCount,
+                        todayEventCount = periodEventCount,
                         loadedCount = state.recentEvents.size,
                         onSelect = { selected = it },
                         onLoadMore = { viewModel.loadMore() },
                         focusRequesterFor = { id -> rowRequesters.getOrPut(id) { FocusRequester() } },
                         focusRecordId = pendingFocusId,
                         onFocusConsumed = { viewModel.consumeLiveFocus() },
+                        period = period,
                     )
                 }
+            }
+
             }
 
             FiveStateDemoBar()
@@ -566,4 +633,38 @@ internal fun LiveActionButton(label: String, onClick: () -> Unit, modifier: Modi
             modifier = Modifier.testTag("button.action"),
         )
     }
+}
+/**
+ * s02 档位条（锚点 s02-range）：今日 / 近 7 天 / 近 30 天。
+ *
+ * 复用公共 SegmentedControl：键盘 ← → / Home / End、选中 pill、LIGHT 触觉都已内建，
+ * 这里只负责「档位 ↔ 下标」映射（与 s01 的 RangeSegment 同一视觉）。
+ */
+@Composable
+internal fun LiveRangeSegment(
+    selected: OverviewPeriod,
+    onSelect: (OverviewPeriod) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val t = LocalDesignTokens.current
+    com.bsfeng.monitor.ui.components.SegmentedControl(
+        options = listOf("今日", "近 7 天", "近 30 天"),
+        selectedIndex = livePeriodIndexOf(selected),
+        onSelect = { index -> onSelect(livePeriodAt(index)) },
+        modifier = modifier.padding(horizontal = t.space4).testTag("s02-range"),
+    )
+}
+
+/** 档位 → 分段下标（与 [livePeriodAt] 互为反函数）。 */
+internal fun livePeriodIndexOf(period: OverviewPeriod): Int = when (period) {
+    OverviewPeriod.TODAY -> 0
+    OverviewPeriod.WEEK -> 1
+    OverviewPeriod.MONTH -> 2
+}
+
+/** 分段下标 → 档位。 */
+internal fun livePeriodAt(index: Int): OverviewPeriod = when (index) {
+    0 -> OverviewPeriod.TODAY
+    1 -> OverviewPeriod.WEEK
+    else -> OverviewPeriod.MONTH
 }
