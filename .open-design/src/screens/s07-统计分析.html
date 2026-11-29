@@ -8,6 +8,14 @@
      结构：五档（今日 / 本周 / 本月 / 本年 / 全部）驱动整页——档位主控在顶部，
      每档 3 张图（主图 / 累计或排行 / 分类构成或排行）+ 本档概况；图表交互在原型里
      画「交互后的稳态」（读数行 / 图例高亮 / 指标分段选中），交互本身由实现侧接管。
+
+     主图三块交互（原型内已可点，口径见下）：
+     ① 分类下钻：点图例 / 排行行 / 环分片 / Top5 任一处 → 主图卡头出「只看 X」chip，
+        主图切成该类逐桶趋势；点 chip 上的 ✕ 清除恢复。档位不同则分类集合不同，按当前档取。
+     ② 全屏：卡头全屏按钮 → 页面内浮窗最大化（遮罩 + 居中大面板 + 右上关闭），
+        面板内重绘同一份数据（柱图加高到 260），本月档保留「上月同期」虚线。
+     ③ 本月对比：主图叠加「上月同期」虚线（同档同维度，1–18 日对齐），图下注明口径与增幅。
+     读数口径：主图上横向拖动时读数为手指所在桶（长按后拖动可跨桶连续查看），聚合口径不变。
      口径见 .open-design/impl-notes/s07-period-redesign.md（冲突以它为准）。
      ============================================================ -->
 <!--@od:style-->
@@ -125,6 +133,40 @@
 @media (prefers-reduced-motion: reduce){
   .s07-in,.s07-mlabel.is-bump{animation:none!important}
 }
+/* ── 主图卡头动作：分类筛选 chip + 全屏 ─────────────────────────────
+   筛选 chip 平时不占位（.s07-filterbar 无 .is-on 时 display:none），选中某分类后由脚本加上。
+   全屏是「页面内浮窗最大化」（遮罩 + 居中大面板 + 右上关闭），不是浏览器原生 Fullscreen。 */
+#s07 .s07-cardact{display:inline-flex;align-items:center;gap:var(--space-1);flex:0 0 auto}
+#s07 .s07-fsbtn{width:32px;height:32px;min-height:32px}
+#s07 .s07-fsbtn svg{width:16px;height:16px}
+#s07 .s07-filterbar{display:none;margin-top:var(--space-2)}
+#s07 .s07-filterbar.is-on{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap}
+#s07 .s07-filterchip{min-height:28px;padding:0 var(--space-2);font-size:var(--text-xs);font-weight:600;color:var(--fg);background:color-mix(in srgb,var(--fg) 7%,transparent);border-color:color-mix(in srgb,var(--fg) 24%,transparent)}
+#s07 .s07-filter-x{margin-left:var(--space-1);opacity:.55;font-weight:400}
+#s07 .s07-filterbar .fine{min-width:0}
+/* 主图绘图区：柱图与「上月同期」虚线共用 340×150 视图系叠在同一层
+   （虚线层 top 对齐柱图容器的 .mt-3 = --space-3，左右同宽所以横向坐标直接对得上）。 */
+#s07 .s07-plot{position:relative}
+#s07 .s07-cmpwrap{position:relative}
+#s07 .s07-cmp{position:absolute;left:0;top:0;width:100%;height:auto;pointer-events:none}
+#s07 .s07-fs-plot .s07-cmp{position:static;pointer-events:none}
+#s07 .s07-cmp-line{fill:none;stroke:var(--fg-2);stroke-width:1.6;stroke-dasharray:4 3;stroke-linecap:round;opacity:.7}
+#s07 .s07-cmpkey{display:flex;align-items:center;gap:var(--space-2);margin:var(--space-2) 0 0;font-size:var(--text-sm);color:var(--muted)}
+#s07 .s07-cmpkey i{display:inline-block;width:20px;border-top:1.6px dashed var(--fg-2)}
+/* 全屏浮窗：复用 .scrim（遮罩）+ 面板撑满内容宽、超高时面板内滚动 */
+#s07 .s07-fs-dialog{width:100%;max-width:100%;max-height:100%;overflow:auto;padding:var(--space-4);background:var(--surface-warm);border-radius:var(--radius-lg);box-shadow:var(--elev-3);display:grid;grid-template-rows:auto auto auto auto;gap:var(--space-3)}
+#s07 .s07-fs-scope{display:grid;gap:var(--space-1);margin:0;font-size:var(--text-sm);color:var(--muted)}
+#s07 .s07-fs-scope b{color:var(--fg-2);font-weight:600}
+#s07 .s07-fs-plot{display:grid;place-items:center;min-height:0;position:relative}
+#s07 .s07-fs-plot > svg{grid-area:1/1}
+#s07 .s07-fs-plot svg{width:100%;height:auto}
+#s07 .s07-fs-plot svg{width:100%;max-height:100%}
+#s07 .s07-fs-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2)}
+#s07 .s07-fs-readout{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-1) var(--space-2);font-size:var(--text-sm);color:var(--muted)}
+#s07 .s07-fs-readout b{color:var(--fg-2);font-weight:600;font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion: reduce){
+  #s07 .s07-cmp-line{animation:none!important}
+}
 </style>
 <!--@od:section-->
 <section class="screen" data-screen="s07" data-title="统计分析" id="s07" data-od-id="screen-s07">
@@ -208,7 +250,7 @@
     <!-- ④ 每档 3 张图（主图 / 累计或排行 / 分类构成或排行）+ 本档概况 -->
     <div class="s07-pane" data-unit="day" data-od-id="s07-pane-day">
       <div class="pad mt-3 s07-in" style="--i:3" data-state-hide="loading empty error edge">
-        <div class="card" data-od-id="s07-chart-day"><div class="row-between"><div><h2 class="h2">今日逐时支出</h2><p class="fine">0–23 时 · 单位 ¥</p></div><div class="segmented s07-metricbar" role="group" aria-label="指标"><button type="button" aria-pressed="true">支出</button><button type="button" aria-pressed="false">收入</button><button type="button" aria-pressed="false">笔数</button></div></div><svg class="chart" data-od-min-fs viewBox="0 0 340 176" role="img" aria-label="今日 0 到 23 时逐时支出柱，合计 268 元"><line class="chart-grid" x1="30" y1="154" x2="330" y2="154"/><line class="chart-grid" x1="30" y1="24" x2="330" y2="24"/><text x="24" y="157.5" text-anchor="end">0</text><text x="24" y="27.5" text-anchor="end">100</text><rect class="chart-bar seq" x="130.67" y="104.6" width="10.58" height="49.4" rx="3" style="--bar-d:160ms"/><rect class="chart-bar seq" x="181" y="42.2" width="10.58" height="111.8" rx="3" style="--bar-d:240ms"/><rect class="chart-bar seq" x="231.33" y="42.2" width="10.58" height="111.8" rx="3" style="--bar-d:320ms"/><rect class="chart-bar seq" x="269.08" y="78.6" width="10.58" height="75.4" rx="3" style="--bar-d:380ms"/><text class="chart-value" x="186.29" y="36.2" text-anchor="middle">86</text><text x="35.29" y="170" text-anchor="middle">0</text><text x="110.79" y="170" text-anchor="middle">6</text><text x="186.29" y="170" text-anchor="middle">12</text><text x="261.79" y="170" text-anchor="middle">18</text><text x="324.71" y="170" text-anchor="middle">23</text></svg><p class="meta s07-readout"><b>12 时</b> · 支出 ¥86 · 1 笔</p></div>
+        <div class="card" data-od-id="s07-chart-day"><div class="row-between"><div><h2 class="h2">今日逐时支出</h2><p class="fine">0–23 时 · 单位 ¥ · 横向拖动可跨桶读数</p></div><div class="s07-cardact"><div class="segmented s07-metricbar" role="group" aria-label="指标" data-od-id="s07-metric-day"><button type="button" aria-pressed="true">支出</button><button type="button" aria-pressed="false">收入</button><button type="button" aria-pressed="false">笔数</button></div><button class="icon-btn s07-fsbtn" type="button" data-fs="day" aria-label="今日逐时支出全屏" data-od-id="s07-fullscreen-day"><svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg></button></div></div><div class="s07-filterbar" data-filterbar="day" data-od-id="s07-filter-day"><button class="chip s07-filterchip" type="button" data-filter-clear="day" aria-label="清除「只看购物」筛选" data-od-id="s07-filter-clear">只看 购物<span class="s07-filter-x" aria-hidden="true">✕</span></button><span class="fine">主图已切为「购物」逐桶趋势 · 合计 ¥86</span></div><div class="s07-fplot" data-fplot="day" hidden><div class="mt-3" data-chart="bars" data-chart-values="0,0,0,0,0,0,0,0,0,0,0,0,86,0,0,38,0,0,58,0,86,0,0,0" data-chart-labels="0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23" data-chart-tick="6" data-chart-vlabels="peak" data-chart-label="购物 逐桶趋势，合计 86 元"></div><p class="meta s07-readout">只看 <b>购物</b> · 合计 ¥86 · 11–13 时有支出，峰值 12 时 ¥86</p></div><div class="mt-3" data-chart="bars" data-chart-values="0,0,0,0,0,0,0,0,0,0,0,0,86,0,0,38,0,0,58,0,86,0,0,0" data-chart-labels="0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23" data-chart-tick="6" data-chart-vlabels="peak" data-chart-label="今日 0 到 23 时逐时支出柱，合计 268 元"></div><p class="meta s07-readout"><b>12 时</b> · 支出 ¥86 · 1 笔</p></div>
       </div>
       <div class="pad mt-3 s07-in" style="--i:4" data-state-hide="loading empty error edge">
         <div class="card"><div class="row-between"><h2 class="h2">今日分类排行</h2><span class="meta">Top 5 · 本日 4 类</span></div><ul class="s07-rank mt-2" data-od-id="s07-rank-day"><li><span class="s07-rank-cat"><i class="legend-dot s1"></i>餐饮</span><span class="s07-rank-track"><i class="s1" style="width:100%"></i></span><span class="s07-rank-amt">¥86</span></li><li class="is-on"><span class="s07-rank-cat"><i class="legend-dot s3"></i>购物</span><span class="s07-rank-track"><i class="s3" style="width:100%"></i></span><span class="s07-rank-amt">¥86</span></li><li><span class="s07-rank-cat"><i class="legend-dot s4"></i>娱乐</span><span class="s07-rank-track"><i class="s4" style="width:67%"></i></span><span class="s07-rank-amt">¥58</span></li><li><span class="s07-rank-cat"><i class="legend-dot s2"></i>交通</span><span class="s07-rank-track"><i class="s2" style="width:44%"></i></span><span class="s07-rank-amt">¥38</span></li></ul><p class="meta s07-readout"><b>购物</b> · 支出 ¥86 · 占比 32%</p></div>
@@ -223,7 +265,7 @@
 
     <div class="s07-pane" data-unit="week" data-od-id="s07-pane-week">
       <div class="pad mt-3 s07-in" style="--i:3" data-state-hide="loading empty error edge">
-        <div class="card" data-od-id="s07-chart-week"><div class="row-between"><h2 class="h2">本周每日收支</h2><span class="meta">周一 – 周日 · 单位 ¥</span></div><svg class="chart" data-od-min-fs viewBox="0 0 340 176" role="img" aria-label="本周每日支出与收入分组柱，支出合计 832 元"><line class="chart-grid" x1="30" y1="154" x2="330" y2="154"/><line class="chart-grid" x1="30" y1="24" x2="330" y2="24"/><text x="24" y="157.5" text-anchor="end">0</text><text x="24" y="27.5" text-anchor="end">1200</text><rect class="chart-bar seq-expense" x="36.43" y="144.68" width="14" height="9.32" rx="3" style="--bar-d:0ms"/><rect class="chart-bar seq-income" x="52.43" y="78.17" width="14" height="75.83" rx="3" style="--bar-d:20ms"/><rect class="chart-bar seq-expense" x="79.29" y="145.98" width="14" height="8.02" rx="3" style="--bar-d:40ms"/><rect class="chart-bar seq-income" x="95.29" y="89" width="14" height="65" rx="3" style="--bar-d:60ms"/><rect class="chart-bar seq-expense" x="122.14" y="135.8" width="14" height="18.2" rx="3" style="--bar-d:80ms"/><rect class="chart-bar seq-income" x="138.14" y="67.33" width="14" height="86.67" rx="3" style="--bar-d:100ms"/><rect class="chart-bar seq-expense" x="165" y="148.37" width="14" height="5.63" rx="3" style="--bar-d:120ms"/><rect class="chart-bar seq-income" x="181" y="132.33" width="14" height="21.67" rx="3" style="--bar-d:140ms"/><rect class="chart-bar seq-expense" x="207.86" y="143.6" width="14" height="10.4" rx="3" style="--bar-d:160ms"/><rect class="chart-bar seq-income" x="223.86" y="56.5" width="14" height="97.5" rx="3" style="--bar-d:180ms"/><rect class="chart-bar seq-expense" x="250.71" y="144.47" width="14" height="9.53" rx="3" style="--bar-d:200ms"/><rect class="chart-bar seq-income" x="266.71" y="89" width="14" height="65" rx="3" style="--bar-d:220ms"/><rect class="chart-bar seq-expense" x="293.57" y="124.97" width="14" height="29.03" rx="3" style="--bar-d:240ms"/><rect class="chart-bar seq-income" x="309.57" y="24" width="14" height="130" rx="3" style="--bar-d:260ms"/><text class="chart-value" x="316.57" y="18" text-anchor="middle">1200</text><text x="51.43" y="170" text-anchor="middle">12</text><text x="94.29" y="170" text-anchor="middle">13</text><text x="137.14" y="170" text-anchor="middle">14</text><text x="180" y="170" text-anchor="middle">15</text><text x="222.86" y="170" text-anchor="middle">16</text><text x="265.71" y="170" text-anchor="middle">17</text><text x="308.57" y="170" text-anchor="middle">18</text></svg><p class="meta s07-readout"><b>18 日</b> · 支出 ¥268 · 收入 ¥1,200 · 3 笔</p></div>
+        <div class="card" data-od-id="s07-chart-week"><div class="row-between"><div><h2 class="h2">本周每日收支</h2><p class="fine">周一 – 周日 · 单位 ¥ · 横向拖动可跨桶读数</p></div><div class="s07-cardact"><div class="segmented s07-metricbar" role="group" aria-label="指标" data-od-id="s07-metric-week"><button type="button" aria-pressed="true">支出</button><button type="button" aria-pressed="false">收入</button><button type="button" aria-pressed="false">笔数</button></div><button class="icon-btn s07-fsbtn" type="button" data-fs="week" aria-label="本周每日收支全屏" data-od-id="s07-fullscreen-week"><svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg></button></div></div><div class="s07-filterbar" data-filterbar="week" data-od-id="s07-filter-week"><button class="chip s07-filterchip" type="button" data-filter-clear="week" aria-label="清除「只看餐饮」筛选">只看 餐饮<span class="s07-filter-x" aria-hidden="true">✕</span></button><span class="fine">主图已切为「餐饮」逐桶趋势 · 合计 ¥246</span></div><div class="s07-fplot" data-fplot="week" hidden><div class="mt-3" data-chart="bars" data-chart-values="36,32,28,0,44,58,48" data-chart-labels="一,二,三,四,五,六,日" data-chart-vlabels="peak" data-chart-label="餐饮 逐桶趋势，合计 246 元"></div><p class="meta s07-readout">只看 <b>餐饮</b> · 合计 ¥246 · 峰值 周六 ¥58</p></div><svg class="chart" data-od-min-fs viewBox="0 0 340 176" role="img" aria-label="本周每日支出与收入分组柱，支出合计 832 元"><line class="chart-grid" x1="30" y1="154" x2="330" y2="154"/><line class="chart-grid" x1="30" y1="24" x2="330" y2="24"/><text x="24" y="157.5" text-anchor="end">0</text><text x="24" y="27.5" text-anchor="end">1200</text><rect class="chart-bar seq-expense" x="36.43" y="144.68" width="14" height="9.32" rx="3" style="--bar-d:0ms"/><rect class="chart-bar seq-income" x="52.43" y="78.17" width="14" height="75.83" rx="3" style="--bar-d:20ms"/><rect class="chart-bar seq-expense" x="79.29" y="145.98" width="14" height="8.02" rx="3" style="--bar-d:40ms"/><rect class="chart-bar seq-income" x="95.29" y="89" width="14" height="65" rx="3" style="--bar-d:60ms"/><rect class="chart-bar seq-expense" x="122.14" y="135.8" width="14" height="18.2" rx="3" style="--bar-d:80ms"/><rect class="chart-bar seq-income" x="138.14" y="67.33" width="14" height="86.67" rx="3" style="--bar-d:100ms"/><rect class="chart-bar seq-expense" x="165" y="148.37" width="14" height="5.63" rx="3" style="--bar-d:120ms"/><rect class="chart-bar seq-income" x="181" y="132.33" width="14" height="21.67" rx="3" style="--bar-d:140ms"/><rect class="chart-bar seq-expense" x="207.86" y="143.6" width="14" height="10.4" rx="3" style="--bar-d:160ms"/><rect class="chart-bar seq-income" x="223.86" y="56.5" width="14" height="97.5" rx="3" style="--bar-d:180ms"/><rect class="chart-bar seq-expense" x="250.71" y="144.47" width="14" height="9.53" rx="3" style="--bar-d:200ms"/><rect class="chart-bar seq-income" x="266.71" y="89" width="14" height="65" rx="3" style="--bar-d:220ms"/><rect class="chart-bar seq-expense" x="293.57" y="124.97" width="14" height="29.03" rx="3" style="--bar-d:240ms"/><rect class="chart-bar seq-income" x="309.57" y="24" width="14" height="130" rx="3" style="--bar-d:260ms"/><text class="chart-value" x="316.57" y="18" text-anchor="middle">1200</text><text x="51.43" y="170" text-anchor="middle">12</text><text x="94.29" y="170" text-anchor="middle">13</text><text x="137.14" y="170" text-anchor="middle">14</text><text x="180" y="170" text-anchor="middle">15</text><text x="222.86" y="170" text-anchor="middle">16</text><text x="265.71" y="170" text-anchor="middle">17</text><text x="308.57" y="170" text-anchor="middle">18</text></svg><p class="meta s07-readout"><b>18 日</b> · 支出 ¥268 · 收入 ¥1,200 · 3 笔</p></div>
       </div>
       <div class="pad mt-3 s07-in" style="--i:4" data-state-hide="loading empty error edge">
         <div class="card" data-od-id="s07-chart-week-extra"><div class="row-between"><h2 class="h2">本周累计支出</h2><span class="meta">累计 · 单位 ¥</span></div><svg class="chart" data-od-min-fs viewBox="0 0 340 176" role="img" aria-label="本周累计支出折线，周一 86 元累加到 832 元"><line class="chart-grid" x1="32" y1="150" x2="328" y2="150"/><text x="26" y="153.5" text-anchor="end">0</text><line class="chart-grid" x1="32" y1="90" x2="328" y2="90"/><text x="26" y="93.5" text-anchor="end">450</text><line class="chart-grid" x1="32" y1="30" x2="328" y2="30"/><text x="26" y="33.5" text-anchor="end">900</text><polyline class="chart-line seq" pathLength="1" points="32,138.53 81.33,128.67 130.67,106.27 180,99.33 229.33,86.53 278.67,74.8 328,39.07"/><circle class="chart-dot" cx="32" cy="138.53" r="2.5"/><circle class="chart-dot" cx="81.33" cy="128.67" r="2.5"/><circle class="chart-dot" cx="130.67" cy="106.27" r="2.5"/><circle class="chart-dot" cx="180" cy="99.33" r="2.5"/><circle class="chart-dot" cx="229.33" cy="86.53" r="2.5"/><circle class="chart-dot" cx="278.67" cy="74.8" r="2.5"/><circle class="chart-dot is-on" cx="328" cy="39.07" r="4.5"/><text class="chart-value" x="328" y="30.07" text-anchor="end">832</text><text x="32" y="170" text-anchor="middle">12</text><text x="81.33" y="170" text-anchor="middle">13</text><text x="130.67" y="170" text-anchor="middle">14</text><text x="180" y="170" text-anchor="middle">15</text><text x="229.33" y="170" text-anchor="middle">16</text><text x="278.67" y="170" text-anchor="middle">17</text><text x="328" y="170" text-anchor="middle">18</text></svg><p class="meta s07-readout">至 18 日 · 累计支出 <b>¥832</b></p></div>
@@ -238,7 +280,7 @@
 
     <div class="s07-pane" data-unit="month" data-od-id="s07-pane-month">
       <div class="pad mt-3 s07-in" style="--i:3" data-state-hide="loading empty error edge">
-        <div class="card" data-od-id="s07-chart-month"><div class="row-between"><div><h2 class="h2">本月每日支出</h2><p class="fine">逐日 · 未到期按 0 计</p></div><div class="segmented s07-metricbar" role="group" aria-label="指标"><button type="button" aria-pressed="true">支出</button><button type="button" aria-pressed="false">收入</button><button type="button" aria-pressed="false">笔数</button></div></div><div class="mt-3" data-chart="bars" data-chart-values="138,92,180,76,214,88,146,102,58,268,274,86,74,168,52,96,88,268,0,0,0,0,0,0,0,0,0,0,0,0,0" data-chart-labels="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31" data-chart-tick="5" data-chart-vlabels="peak" data-chart-label="本月每日支出柱，合计 2468 元"></div><p class="meta s07-readout"><b>11 日</b> · 支出 ¥274 · 3 笔</p></div>
+        <div class="card" data-od-id="s07-chart-month"><div class="row-between"><div><h2 class="h2">本月每日支出</h2><p class="fine">逐日 · 未到期按 0 计 · 横向拖动可跨桶读数</p></div><div class="s07-cardact"><div class="segmented s07-metricbar" role="group" aria-label="指标" data-od-id="s07-metric-month"><button type="button" aria-pressed="true">支出</button><button type="button" aria-pressed="false">收入</button><button type="button" aria-pressed="false">笔数</button></div><button class="icon-btn s07-fsbtn" type="button" data-fs="month" aria-label="本月每日支出全屏" data-od-id="s07-fullscreen-month"><svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg></button></div></div><div class="s07-filterbar" data-filterbar="month" data-od-id="s07-filter-month"><button class="chip s07-filterchip" type="button" data-filter-clear="month" aria-label="清除「只看购物」筛选">只看 购物<span class="s07-filter-x" aria-hidden="true">✕</span></button><span class="fine">主图已切为「购物」逐桶趋势 · 合计 ¥862</span></div><div class="s07-fplot" data-fplot="month" hidden><div class="mt-3" data-chart="bars" data-chart-values="42,28,56,30,68,24,44,32,18,74,86,30,22,52,16,28,26,96,0,0,0,0,0,0,0,0,0,0,0,0,0" data-chart-labels="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31" data-chart-tick="5" data-chart-vlabels="peak" data-chart-label="购物 逐桶趋势，合计 862 元"></div><p class="meta s07-readout">只看 <b>购物</b> · 合计 ¥862 · 峰值 18 日 ¥96</p></div><div class="s07-plot" data-od-id="s07-compare-month"><div class="mt-3" data-chart="bars" data-chart-values="138,92,180,76,214,88,146,102,58,268,274,86,74,168,52,96,88,268,0,0,0,0,0,0,0,0,0,0,0,0,0" data-chart-labels="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31" data-chart-tick="5" data-chart-vlabels="peak" data-chart-label="本月每日支出柱，合计 2468 元，虚线为上月同期"></div><svg class="chart s07-cmp" viewBox="0 0 340 150" role="img" aria-label="上月 1 日到 18 日每日支出虚线，同期合计 2244 元"><polyline class="s07-cmp-line" points="33.84,66.79 43.52,92.60 53.19,71.34 62.87,80.45 72.55,53.12 82.23,97.15 91.90,75.90 101.58,84.25 111.26,101.71 120.94,56.92 130.61,51.61 140.29,91.08 149.97,93.36 159.65,77.42 169.32,97.91 179.00,92.60 188.68,87.28 198.35,44.77"/></svg></div><p class="s07-cmpkey"><i aria-hidden="true"></i><span>虚线 = 上月同期（9/1–9/18 ¥2,244）· 本月同期 ¥2,468，+10.0%</span></p><p class="meta s07-readout"><b>11 日</b> · 支出 ¥274 · 3 笔</p></div>
       </div>
       <div class="pad mt-3 s07-in" style="--i:4" data-state-hide="loading empty error edge">
         <div class="card" data-od-id="s07-calendar-month">
@@ -309,7 +351,7 @@
 
     <div class="s07-pane" data-unit="year" data-od-id="s07-pane-year">
       <div class="pad mt-3 s07-in" style="--i:3" data-state-hide="loading empty error edge">
-        <div class="card" data-od-id="s07-chart-year"><div class="row-between"><div><h2 class="h2">本年收支走势</h2><p class="fine">1–10 月 · 单位 ¥</p></div><div class="segmented s07-metricbar" role="group" aria-label="指标"><button type="button" aria-pressed="true">支出</button><button type="button" aria-pressed="false">收入</button><button type="button" aria-pressed="false">笔数</button></div></div><svg class="chart" data-od-min-fs viewBox="0 0 340 176" role="img" aria-label="本年 1 到 10 月支出与收入双线，选中支出，支出累计 18420 元"><line class="chart-grid" x1="36" y1="154" x2="330" y2="154"/><text x="30" y="157.5" text-anchor="end">0</text><line class="chart-grid" x1="36" y1="83" x2="330" y2="83"/><text x="30" y="86.5" text-anchor="end">2500</text><line class="chart-grid" x1="36" y1="12" x2="330" y2="12"/><text x="30" y="15.5" text-anchor="end">5000</text><polyline class="chart-line seq-expense" pathLength="1" style="stroke-width:2.6" points="36,107.65 62.73,112.59 89.45,119.81 116.18,114.64 142.91,110.21 169.64,101.06 196.36,72.89 223.09,98.85 249.82,95.27 276.55,83.91"/><polyline class="chart-line seq-income" pathLength="1" style="stroke-width:1.6;opacity:.55" points="36,68.8 62.73,68.8 89.45,68.8 116.18,68.8 142.91,68.8 169.64,68.8 196.36,68.8 223.09,68.8 249.82,68.8 276.55,12"/><text x="36" y="170" text-anchor="start">1</text><text x="62.73" y="170" text-anchor="middle">2</text><text x="89.45" y="170" text-anchor="middle">3</text><text x="116.18" y="170" text-anchor="middle">4</text><text x="142.91" y="170" text-anchor="middle">5</text><text x="169.64" y="170" text-anchor="middle">6</text><text x="196.36" y="170" text-anchor="middle">7</text><text x="223.09" y="170" text-anchor="middle">8</text><text x="249.82" y="170" text-anchor="middle">9</text><text x="276.55" y="170" text-anchor="middle">10</text><text x="303.27" y="170" text-anchor="middle">11</text><text x="330" y="170" text-anchor="end">12</text></svg><p class="meta s07-readout"><b>7 月</b> · 支出 ¥2,856 · 收入 ¥3,000 · 34 笔</p></div>
+        <div class="card" data-od-id="s07-chart-year"><div class="row-between"><div><h2 class="h2">本年收支走势</h2><p class="fine">1–10 月 · 单位 ¥ · 横向拖动可跨桶读数</p></div><div class="s07-cardact"><div class="segmented s07-metricbar" role="group" aria-label="指标" data-od-id="s07-metric-year"><button type="button" aria-pressed="true">支出</button><button type="button" aria-pressed="false">收入</button><button type="button" aria-pressed="false">笔数</button></div><button class="icon-btn s07-fsbtn" type="button" data-fs="year" aria-label="本年收支走势全屏" data-od-id="s07-fullscreen-year"><svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg></button></div></div><div class="s07-filterbar" data-filterbar="year" data-od-id="s07-filter-year"><button class="chip s07-filterchip" type="button" data-filter-clear="year" aria-label="清除「只看购物」筛选">只看 购物<span class="s07-filter-x" aria-hidden="true">✕</span></button><span class="fine">主图已切为「购物」逐桶趋势 · 合计 ¥4,862</span></div><div class="s07-fplot" data-fplot="year" hidden><div class="mt-3" data-chart="bars" data-chart-values="486,352,420,388,462,510,382,398,514,950" data-chart-labels="1,2,3,4,5,6,7,8,9,10" data-chart-vlabels="peak" data-chart-label="购物 逐桶趋势，合计 4,862 元"></div><p class="meta s07-readout">只看 <b>购物</b> · 合计 ¥4,862 · 峰值 10 月 ¥950</p></div><svg class="chart" data-od-min-fs viewBox="0 0 340 176" role="img" aria-label="本年 1 到 10 月支出与收入双线，选中支出，支出累计 18420 元"><line class="chart-grid" x1="36" y1="154" x2="330" y2="154"/><text x="30" y="157.5" text-anchor="end">0</text><line class="chart-grid" x1="36" y1="83" x2="330" y2="83"/><text x="30" y="86.5" text-anchor="end">2500</text><line class="chart-grid" x1="36" y1="12" x2="330" y2="12"/><text x="30" y="15.5" text-anchor="end">5000</text><polyline class="chart-line seq-expense" pathLength="1" style="stroke-width:2.6" points="36,107.65 62.73,112.59 89.45,119.81 116.18,114.64 142.91,110.21 169.64,101.06 196.36,72.89 223.09,98.85 249.82,95.27 276.55,83.91"/><polyline class="chart-line seq-income" pathLength="1" style="stroke-width:1.6;opacity:.55" points="36,68.8 62.73,68.8 89.45,68.8 116.18,68.8 142.91,68.8 169.64,68.8 196.36,68.8 223.09,68.8 249.82,68.8 276.55,12"/><text x="36" y="170" text-anchor="start">1</text><text x="62.73" y="170" text-anchor="middle">2</text><text x="89.45" y="170" text-anchor="middle">3</text><text x="116.18" y="170" text-anchor="middle">4</text><text x="142.91" y="170" text-anchor="middle">5</text><text x="169.64" y="170" text-anchor="middle">6</text><text x="196.36" y="170" text-anchor="middle">7</text><text x="223.09" y="170" text-anchor="middle">8</text><text x="249.82" y="170" text-anchor="middle">9</text><text x="276.55" y="170" text-anchor="middle">10</text><text x="303.27" y="170" text-anchor="middle">11</text><text x="330" y="170" text-anchor="end">12</text></svg><p class="meta s07-readout"><b>7 月</b> · 支出 ¥2,856 · 收入 ¥3,000 · 34 笔</p></div>
       </div>
       <div class="pad mt-3 s07-in" style="--i:4" data-state-hide="loading empty error edge">
         <div class="card" data-od-id="s07-chart-year-extra"><div class="row-between"><h2 class="h2">本年累计支出</h2><span class="meta">累计 · 单位 ¥</span></div><svg class="chart" data-od-min-fs viewBox="0 0 340 176" role="img" aria-label="本年累计支出折线，1 月到 10 月累计 18420 元"><line class="chart-grid" x1="46" y1="150" x2="328" y2="150"/><text x="40" y="153.5" text-anchor="end">0</text><line class="chart-grid" x1="46" y1="90" x2="328" y2="90"/><text x="40" y="93.5" text-anchor="end">9500</text><line class="chart-grid" x1="46" y1="30" x2="328" y2="30"/><text x="40" y="33.5" text-anchor="end">19000</text><polyline class="chart-line seq" pathLength="1" points="46,139.69 71.64,130.48 97.27,122.88 122.91,114.13 148.55,104.39 174.18,92.61 199.82,74.58 225.45,62.31 251.09,49.25 276.73,33.66"/><circle class="chart-dot" cx="46" cy="139.69" r="2.5"/><circle class="chart-dot" cx="71.64" cy="130.48" r="2.5"/><circle class="chart-dot" cx="97.27" cy="122.88" r="2.5"/><circle class="chart-dot" cx="122.91" cy="114.13" r="2.5"/><circle class="chart-dot" cx="148.55" cy="104.39" r="2.5"/><circle class="chart-dot" cx="174.18" cy="92.61" r="2.5"/><circle class="chart-dot" cx="199.82" cy="74.58" r="2.5"/><circle class="chart-dot" cx="225.45" cy="62.31" r="2.5"/><circle class="chart-dot" cx="251.09" cy="49.25" r="2.5"/><circle class="chart-dot is-on" cx="276.73" cy="33.66" r="4.5"/><text class="chart-value" x="276.73" y="24.66" text-anchor="middle">18420</text><text x="46" y="170" text-anchor="start">1</text><text x="71.64" y="170" text-anchor="middle">2</text><text x="97.27" y="170" text-anchor="middle">3</text><text x="122.91" y="170" text-anchor="middle">4</text><text x="148.55" y="170" text-anchor="middle">5</text><text x="174.18" y="170" text-anchor="middle">6</text><text x="199.82" y="170" text-anchor="middle">7</text><text x="225.45" y="170" text-anchor="middle">8</text><text x="251.09" y="170" text-anchor="middle">9</text><text x="276.73" y="170" text-anchor="middle">10</text><text x="302.36" y="170" text-anchor="middle">11</text><text x="328" y="170" text-anchor="end">12</text></svg><p class="meta s07-readout">至 10 月 · 累计支出 <b>¥18,420</b></p></div>
@@ -324,7 +366,7 @@
 
     <div class="s07-pane" data-unit="all" data-od-id="s07-pane-all">
       <div class="pad mt-3 s07-in" style="--i:3" data-state-hide="loading empty error edge">
-        <div class="card" data-od-id="s07-chart-all"><div class="row-between"><div><h2 class="h2">历年支出</h2><p class="fine">逐年 · 单位 ¥</p></div><div class="segmented s07-metricbar" role="group" aria-label="指标"><button type="button" aria-pressed="true">支出</button><button type="button" aria-pressed="false">收入</button><button type="button" aria-pressed="false">笔数</button></div></div><svg class="chart" data-od-min-fs viewBox="0 0 340 176" role="img" aria-label="历年支出柱，2018 到 2026 年合计 42180 元"><line class="chart-grid" x1="44" y1="154" x2="330" y2="154"/><line class="chart-grid" x1="44" y1="24" x2="330" y2="24"/><text x="38" y="157.5" text-anchor="end">0</text><text x="38" y="27.5" text-anchor="end">18420</text><rect class="chart-bar seq" x="44" y="144.12" width="24" height="9.88" rx="3" style="--bar-d:0ms"/><rect class="chart-bar seq" x="75.5" y="140.87" width="24" height="13.13" rx="3" style="--bar-d:40ms"/><rect class="chart-bar seq" x="107" y="139.18" width="24" height="14.82" rx="3" style="--bar-d:80ms"/><rect class="chart-bar seq" x="138.5" y="135.65" width="24" height="18.35" rx="3" style="--bar-d:120ms"/><rect class="chart-bar seq" x="170" y="133.53" width="24" height="20.47" rx="3" style="--bar-d:160ms"/><rect class="chart-bar seq" x="201.5" y="130.71" width="24" height="23.29" rx="3" style="--bar-d:200ms"/><rect class="chart-bar seq" x="233" y="124.36" width="24" height="29.64" rx="3" style="--bar-d:240ms"/><rect class="chart-bar seq" x="264.5" y="115.89" width="24" height="38.11" rx="3" style="--bar-d:280ms"/><rect class="chart-bar seq" x="296" y="24" width="24" height="130" rx="3" style="--bar-d:320ms"/><text class="chart-value" x="308" y="18" text-anchor="middle">18420</text><text x="56" y="170" text-anchor="middle">2018</text><text x="87.5" y="170" text-anchor="middle">2019</text><text x="119" y="170" text-anchor="middle">2020</text><text x="150.5" y="170" text-anchor="middle">2021</text><text x="182" y="170" text-anchor="middle">2022</text><text x="213.5" y="170" text-anchor="middle">2023</text><text x="245" y="170" text-anchor="middle">2024</text><text x="276.5" y="170" text-anchor="middle">2025</text><text x="308" y="170" text-anchor="middle">2026</text></svg><p class="meta s07-readout"><b>2026 年</b> · 支出 ¥18,420 · 170 笔</p></div>
+        <div class="card" data-od-id="s07-chart-all"><div class="row-between"><div><h2 class="h2">历年支出</h2><p class="fine">逐年 · 单位 ¥ · 横向拖动可跨桶读数</p></div><div class="s07-cardact"><div class="segmented s07-metricbar" role="group" aria-label="指标" data-od-id="s07-metric-all"><button type="button" aria-pressed="true">支出</button><button type="button" aria-pressed="false">收入</button><button type="button" aria-pressed="false">笔数</button></div><button class="icon-btn s07-fsbtn" type="button" data-fs="all" aria-label="历年支出全屏" data-od-id="s07-fullscreen-all"><svg viewBox="0 0 24 24" aria-hidden><path d="M9.5 4.5H4.5v5"/><path d="M14.5 19.5h5v-5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/></svg></button></div></div><div class="s07-filterbar" data-filterbar="all" data-od-id="s07-filter-all"><button class="chip s07-filterchip" type="button" data-filter-clear="all" aria-label="清除「只看购物」筛选">只看 购物<span class="s07-filter-x" aria-hidden="true">✕</span></button><span class="fine">主图已切为「购物」逐桶趋势 · 合计 ¥12,864</span></div><div class="s07-fplot" data-fplot="all" hidden><div class="mt-3" data-chart="bars" data-chart-values="486,728,862,1104,1286,1420,1864,2216,1898" data-chart-labels="2018,2019,2020,2021,2022,2023,2024,2025,2026" data-chart-vlabels="peak" data-chart-label="购物 逐桶趋势，合计 12,864 元"></div><p class="meta s07-readout">只看 <b>购物</b> · 合计 ¥12,864 · 峰值 2025 年 ¥2,216</p></div><div class="mt-3" data-chart="bars" data-chart-values="1400,1860,2100,2600,2900,3300,4200,5400,18420" data-chart-labels="2018,2019,2020,2021,2022,2023,2024,2025,2026" data-chart-vlabels="peak" data-chart-label="历年支出柱，2018 到 2026 年合计 42180 元"></div><p class="meta s07-readout"><b>2026 年</b> · 支出 ¥18,420 · 170 笔</p></div>
       </div>
       <div class="pad mt-3 s07-in" style="--i:4" data-state-hide="loading empty error edge">
         <div class="card" data-od-id="s07-chart-all-extra"><div class="row-between"><h2 class="h2">历年累计净值</h2><span class="meta">累计收入 − 支出 · 单位 ¥</span></div><svg class="chart" data-od-min-fs viewBox="0 0 340 176" role="img" aria-label="历年累计净值折线，2018 年 2600 元累加到 2026 年 33820 元"><line class="chart-grid" x1="46" y1="150" x2="328" y2="150"/><text x="40" y="153.5" text-anchor="end">0</text><line class="chart-grid" x1="46" y1="90" x2="328" y2="90"/><text x="40" y="93.5" text-anchor="end">17000</text><line class="chart-grid" x1="46" y1="30" x2="328" y2="30"/><text x="40" y="33.5" text-anchor="end">34000</text><polyline class="chart-line seq" pathLength="1" points="46,140.82 81.25,131.86 116.5,122.33 151.75,113.15 187,103.62 222.25,94.09 257.5,86.33 292.75,78.56 328,30.64"/><circle class="chart-dot" cx="46" cy="140.82" r="2.5"/><circle class="chart-dot" cx="81.25" cy="131.86" r="2.5"/><circle class="chart-dot" cx="116.5" cy="122.33" r="2.5"/><circle class="chart-dot" cx="151.75" cy="113.15" r="2.5"/><circle class="chart-dot" cx="187" cy="103.62" r="2.5"/><circle class="chart-dot" cx="222.25" cy="94.09" r="2.5"/><circle class="chart-dot" cx="257.5" cy="86.33" r="2.5"/><circle class="chart-dot" cx="292.75" cy="78.56" r="2.5"/><circle class="chart-dot is-on" cx="328" cy="30.64" r="4.5"/><text class="chart-value" x="328" y="21.64" text-anchor="end">33820</text><text x="46" y="170" text-anchor="middle">2018</text><text x="81.25" y="170" text-anchor="middle">2019</text><text x="116.5" y="170" text-anchor="middle">2020</text><text x="151.75" y="170" text-anchor="middle">2021</text><text x="187" y="170" text-anchor="middle">2022</text><text x="222.25" y="170" text-anchor="middle">2023</text><text x="257.5" y="170" text-anchor="middle">2024</text><text x="292.75" y="170" text-anchor="middle">2025</text><text x="328" y="170" text-anchor="middle">2026</text></svg><p class="meta s07-readout">至 2026 年 · 累计净值 <b>¥33,820</b></p></div>
@@ -382,5 +424,223 @@
     </div>
 
   </div>
+  <!-- 主图全屏：页面内浮窗最大化（遮罩 + 居中大面板 + 右上关闭）。
+       面板内容由 s07 脚本在打开时从对应档位的主图卡克隆，读数与图形保真，不重复维护图表数据。 -->
+  <div class="scrim" id="s07-fullscreen" hidden data-od-id="s07-fullscreen">
+    <div class="dialog s07-fs-dialog" role="dialog" aria-modal="true" aria-labelledby="s07-fs-title">
+      <div class="s07-fs-head">
+        <div>
+          <p class="h3" id="s07-fs-title">图表全屏</p>
+          <p class="meta" id="s07-fs-sub">整屏看趋势 · 长按拖动可跨桶读数</p>
+        </div>
+        <button class="icon-btn s07-fsbtn" type="button" data-fs-close aria-label="关闭全屏" data-od-id="s07-fullscreen-close"><svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
+      </div>
+      <p class="s07-fs-scope" id="s07-fs-scope"></p>
+      <div class="s07-fs-plot" id="s07-fs-plot"></div>
+      <p class="s07-fs-readout" id="s07-fs-readout"></p>
+    </div>
+  </div>
+
+  <script>
+  /* s07 交互：分类下钻筛选 + 主图全屏。只共振原型的稳态，不定义新口径。
+     ① 分类下钻：点图例 / 排行 / 环分片 / Top5 任一处 → 出「只看 X」chip，主图切成该类逐桶趋势；
+        点 chip 上的 ✕ 清除，恢复原图。
+     ② 全屏：点主图卡头的全屏按钮 → #s07-fullscreen 浮现，图形与读数从该档主图卡克隆。
+     拖动读数口径：主图上横向拖动时读数为光标所在桶（长按后拖动可跨桶连续查看），
+     实现侧按桶下标取数，不改变聚合口径。 */
+  (function () {
+    'use strict';
+    if (window.__odS07) return;
+    window.__odS07 = true;
+    var UI = ['day', 'week', 'month', 'year', 'all'];
+    function qs(s, r) { return (r || document).querySelector(s); }
+    function qsa(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+    function A() { return window.App || null; }
+    function root() { return document.getElementById('s07'); }
+    function haptic(k) { var a = A(); if (a) a.haptic(k || 'light'); }
+    var CARD_PREFIX = 's07-chart-';
+    function cardOf(u) { return qs('[data-od-id="' + CARD_PREFIX + u + '"]', root()); }
+    /* 当前可见档位：由顶部 radio 的 :checked 推导（与 CSS 同一条链路） */
+    function unit() {
+      for (var i = 0; i < UI.length; i++) {
+        var r = document.getElementById('s07-period-' + UI[i]);
+        if (r && r.checked) return UI[i];
+      }
+      return 'month';
+    }
+    /* 当前档的「原绘制区」：柱图 / 折线 / 含对比虚线的绘图层；筛选时整块让位给逐桶趋势图 */
+    function basePlots(u) {
+      var card = cardOf(u); if (!card) return [];
+      return qsa(':scope > svg.chart, :scope > div.mt-3, :scope > .s07-plot, :scope > p.s07-cmpkey', card);
+    }
+    function baseReadout(u) {
+      var card = cardOf(u); if (!card) return null;
+      return qs(':scope > p.s07-readout', card);
+    }
+    function setFilter(u, name) {
+      var r = root(); if (!r) return false;
+      var bar = qs('[data-filterbar="' + u + '"]', r);
+      var fplot = qs('[data-fplot="' + u + '"]', r);
+      if (!bar || !fplot) return false;
+      var on = !!name;
+      bar.classList.toggle('is-on', on);
+      fplot.hidden = !on;
+      basePlots(u).forEach(function (el) { el.hidden = on; });
+      var base = baseReadout(u); if (base) base.hidden = on;
+      if (on) {
+        var chip = qs('.s07-filterchip', bar);
+        if (chip && chip.firstChild && chip.firstChild.nodeType === 3) chip.firstChild.textContent = '只看 ' + name;
+        var chart = qs('[data-chart]', fplot);
+        if (chart) chart.setAttribute('data-chart-label', name + ' 逐桶趋势');
+        var a = A();
+        if (a && a.chart && a.chart.hydrate) a.chart.hydrate(fplot);
+      }
+      return true;
+    }
+    /* 分类名从被点的行/图例/分片里取：图例 <li> 的文本、排行行的 .s07-rank-cat、环分片的序号映射 */
+    /* 0 值桶在 App.chart.bars 里会画成 2px 最小柱，30 根连起来像一条虚线，
+       与「上月同期」虚线混淆。这里按 data-chart-values 把值为 0 的柱体整个隐藏，轴标签保留。 */
+    function tidyBars(scope) {
+      qsa('[data-chart="bars"]', scope || root()).forEach(function (el) {
+        var vals = (el.getAttribute('data-chart-values') || '').split(',');
+        var bars = qsa('.chart-bar', el);
+        bars.forEach(function (b, i) {
+          if (parseFloat(vals[i] || '0') === 0) b.style.display = 'none';
+        });
+      });
+    }
+    function tidyAll() { tidyBars(root()); }
+    function catOf(node) {
+      /* 环分片：按分片的 .sN 类名回查同一张卡里的图例项（分片本身没有文字） */
+      var arc = node.closest ? node.closest('.chart-arc') : null;
+      if (arc) {
+        var cls = (arc.getAttribute('class') || '').split(/\s+/).filter(function (c) { return /^s[1-8]$/.test(c); })[0];
+        var wrap = arc.closest('.s07-ringwrap');
+        var card = arc.closest('.card');
+        if (cls && card) {
+          var hit = qs('.legend .legend-dot.' + cls, card);
+          if (hit && hit.closest('li')) return (hit.closest('li').textContent || '').trim().split(/[¥\s]/)[0] || '';
+        }
+        return '';
+      }
+      var li = node.closest ? node.closest('li') : null;
+      if (li) {
+        var body = qs('.s07-rank-cat', li) || li;
+        var txt = (body.textContent || '').trim();
+        return txt.split(/[¥\s]/)[0] || '';
+      }
+      return '';
+    }
+    function onClick(e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var r = root();
+      if (!r || !r.contains(t)) return;
+      var fsBtn = t.closest('[data-fs]');
+      if (fsBtn) { openFull(fsBtn.getAttribute('data-fs')); return; }
+      if (t.closest('[data-fs-close]')) { closeFull(); return; }
+      var clear = t.closest('[data-filter-clear]');
+      if (clear) { setFilter(clear.getAttribute('data-filter-clear') || unit(), ''); haptic('light'); return; }
+      var hit = t.closest('.s07-legend li, .s07-rank > li, .s07-ring-day .chart-arc, .s07-ring-week .chart-arc, .s07-ring-month .chart-arc');
+      if (!hit) return;
+      var name = catOf(hit);
+      if (!name) return;
+      if (setFilter(unit(), name)) haptic('light');
+    }
+    /* 本月档「上月同期」逐日支出（9/1–9/18）。虚线几何与 App.chart.bars 同一套边距口径，
+       全屏放大时按目标高度重算，保证与页面上的虚线同形。 */
+    var LAST_MONTH = [156, 88, 144, 120, 192, 76, 132, 110, 64, 182, 196, 92, 86, 128, 74, 88, 102, 214];
+    var THIS_MONTH = [138, 92, 180, 76, 214, 88, 146, 102, 58, 268, 274, 86, 74, 168, 52, 96, 88, 268];
+    function cmpLine(h, n) {
+      var padT = 22, padB = 24, padL = 30, padR = 12, w = 340;
+      var gap = n > 20 ? 2 : (n > 10 ? 4 : 8);
+      var bw = Math.max(2, (w - padL - padR - gap * (n - 1)) / n);
+      var mx = Math.max.apply(null, THIS_MONTH.concat(LAST_MONTH));
+      return LAST_MONTH.map(function (v, i) {
+        var x = padL + i * (bw + gap) + bw / 2;
+        var y = (h - padB) - (h - padB - padT) * (v / mx);
+        return x.toFixed(2) + ',' + y.toFixed(2);
+      }).join(' ');
+    }
+    function openFull(u) {
+      var src = cardOf(u); if (!src) return;
+      var dlg = qs('.s07-fs-dialog', root());
+      var plot = qs('#s07-fs-plot', root());
+      var read = qs('#s07-fs-readout', root());
+      var title = qs('#s07-fs-title', root());
+      if (!dlg || !plot || !read || !title) return;
+      var h2 = qs('h2', src);
+      var filtered = qs('[data-fplot="' + u + '"]', root());
+      var showFiltered = filtered && !filtered.hidden;
+      title.textContent = h2 ? h2.textContent : '图表全屏';
+      plot.innerHTML = '';
+      /* 筛选态全屏该分类的逐桶趋势；否则整块主图（本月档含上月同期虚线） */
+      var node = showFiltered
+        ? filtered.querySelector('[data-chart]')
+        : (qs(':scope > div.mt-3[data-chart]', src) || qs('.s07-plot > div[data-chart]', src) || qs('.s07-plot > .mt-3[data-chart]', src));
+      if (node) {
+        /* 数据驱动的柱图按全屏尺寸重绘（同宽 340、更高 260，读数与标签口径不变） */
+        var a2 = A();
+        var kind = node.getAttribute('data-chart');
+        if (a2 && a2.chart && kind === 'bars') {
+          var vals = (node.getAttribute('data-chart-values') || '').split(',');
+          plot.innerHTML = a2.chart.render('bars', {
+            values: vals.join(','),
+            labels: (node.getAttribute('data-chart-labels') || '').split(','),
+            tick: node.getAttribute('data-chart-tick') || '',
+            vlabels: 'peak',
+            h: 260,
+            label: node.getAttribute('data-chart-label') || ''
+          });
+          /* 本月档放大后仍要看得见「上月同期」虚线：同格叠一条同视图系（340×260）的虚线 */
+          if (u === 'month' && !showFiltered) {
+            plot.innerHTML += '<svg class="chart s07-cmp" viewBox="0 0 340 260" role="img" aria-label="上月同期每日支出虚线，合计 2244 元"><polyline class="s07-cmp-line" points="' +
+              cmpLine(260, vals.length) + '"/></svg>';
+          }
+        } else {
+          plot.appendChild(node.cloneNode(true));
+        }
+      } else {
+        var svgOnly = qs('.s07-plot', src) || qs('svg.chart', src);
+        if (svgOnly) plot.appendChild(svgOnly.cloneNode(true));
+      }
+      var readout = showFiltered
+        ? qs('.s07-readout', filtered)
+        : qs(':scope > p.s07-readout', src);
+      read.innerHTML = (u === 'month' && !showFiltered
+        ? '<span>虚线 = 上月同期（9/1–9/18 ¥2,244）· 本月同期 +10.0%</span>'
+        : '') + (readout ? readout.innerHTML : '');
+      var scope = qs('#s07-fs-scope', root());
+      if (scope) {
+        var fine = qs('.fine', src);
+        scope.innerHTML = '<span>' + (fine ? fine.textContent.replace(' · 横向拖动可跨桶读数', '') : '') +
+          '</span><span>读数随手指所在桶切换，聚合口径与页面一致</span>';
+      }
+      var a = A();
+      if (a && a.chart && a.chart.hydrate) a.chart.hydrate(plot);
+      if (a) a.open('#s07-fullscreen');
+      haptic('medium');
+    }
+    function closeFull() {
+      var a = A();
+      if (a) a.close('#s07-fullscreen');
+      haptic('light');
+    }
+    try {
+      document.addEventListener('click', onClick, false);
+      var host = root();
+      if (host && window.MutationObserver) {
+        new MutationObserver(tidyAll).observe(host, { subtree: true, attributes: true, attributeFilter: ['data-chart-done'] });
+      }
+      window.setTimeout(tidyAll, 60);
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape') { var el = document.getElementById('s07-fullscreen'); if (el && !el.hidden) closeFull(); }
+      }, false);
+    } catch (err) {
+      if (window.console && console.warn) console.warn('[s07] init', err);
+    }
+  })();
+  </script>
+
 </section>
 <!--@od:end-->

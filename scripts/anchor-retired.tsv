@@ -75,3 +75,4 @@ s27-import-dialog	s27-验证器	待实现	s27-验证器 · 备份与导入屏（
 s27-import-err	s27-验证器	待实现	s27-验证器 · 备份与导入屏（加密导出 / Aegis / 2FAS 导入 / 不支持格式报错）：屏已接线 screen-s27，内容级锚点未打
 s27-import-cancel	s27-验证器	待实现	s27-验证器 · 备份与导入屏（加密导出 / Aegis / 2FAS 导入 / 不支持格式报错）：屏已接线 screen-s27，内容级锚点未打
 s27-import-confirm	s27-验证器	待实现	s27-验证器 · 备份与导入屏（加密导出 / Aegis / 2FAS 导入 / 不支持格式报错）：屏已接线 screen-s27，内容级锚点未打
+s07-metric-week	s07-统计分析	待实现	实现任务 task-4 跟进：本周档指标分段沿用原型新增锚点，Kotlin 侧未打 tag

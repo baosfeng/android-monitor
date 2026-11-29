@@ -70,6 +70,25 @@
 #s04-tab-stats:checked ~ .content .s04-pane[data-tab="stats"]{display:block}
 .s04-tabbar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border:1px solid var(--border-soft);border-radius:var(--radius-pill);background:color-mix(in srgb,var(--fg) 5%,transparent);margin-bottom:var(--space-3)}
 .s04-tabbar > label{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tap-min);border:0;border-radius:var(--radius-pill);background:transparent;color:var(--muted);font:inherit;font-size:var(--text-sm);cursor:pointer}
+/* 档位文案显隐：与 .s04-upane 共用 #s04-unit-*:checked ~ .content 这条链路，
+   「当前档位 · 今日/本周/…」标题与三值卡里的每档数值都靠它切换，不写脚本。 */
+#s04 .s04-u{display:none}
+#s04-unit-day:checked ~ .content .s04-u[data-unit="day"],
+#s04-unit-week:checked ~ .content .s04-u[data-unit="week"],
+#s04-unit-month:checked ~ .content .s04-u[data-unit="month"],
+#s04-unit-year:checked ~ .content .s04-u[data-unit="year"],
+#s04-unit-all:checked ~ .content .s04-u[data-unit="all"]{display:inline}
+/* 当前档位三值卡：标题里的档位词与数值同字号基线下排，不额外加字阶 */
+#s04 .s04-curhead{display:flex;align-items:baseline;gap:var(--space-1);flex-wrap:wrap}
+#s04 .s04-curhead .h2{display:inline-flex;align-items:baseline;gap:var(--space-1)}
+#s04 .s04-curv{font-size:var(--text-base);font-weight:600}
+/* 块级档位容器（当前档位三值的整组）：与 .s04-u 同一链路，display 用 grid */
+#s04 .s04-ub{display:none}
+#s04-unit-day:checked ~ .content .s04-ub[data-unit="day"],
+#s04-unit-week:checked ~ .content .s04-ub[data-unit="week"],
+#s04-unit-month:checked ~ .content .s04-ub[data-unit="month"],
+#s04-unit-year:checked ~ .content .s04-ub[data-unit="year"],
+#s04-unit-all:checked ~ .content .s04-ub[data-unit="all"]{display:grid;gap:var(--space-2)}
 </style>
 <!--@od:section-->
 <section class="screen" data-screen="s04" data-title="记账" id="s04" data-od-id="screen-s04">
@@ -177,7 +196,7 @@
 <div class='s04-pane' data-tab='stats' data-od-id='s04-pane-stats'>
     <div class='pad mt-3'>
       <div class='card glass'>
-        <div class='row-between'><h2 class='h2'>时间单位查询</h2><span class='meta'>日 / 周 / 月 / 年 / 全部</span></div>
+        <div class='row-between'><h2 class='h2'>时间单位查询</h2><span class='meta'>改档只换下方「当前档位」</span></div>
         <div class='s04-unitbar' role='tablist' aria-label='时间单位' data-od-id='s04-unitbar'>
           <label for='s04-unit-day' data-od-id='s04-unit-day'>今日</label>
           <label for='s04-unit-week' data-od-id='s04-unit-week'>本周</label>
@@ -185,42 +204,7 @@
           <label for='s04-unit-year' data-od-id='s04-unit-year'>本年</label>
           <label for='s04-unit-all' data-od-id='s04-unit-all'>全部</label>
         </div>
-        <div class='s04-upane' data-unit='day' data-od-id='s04-pane-day'>
-          <div class='grid-2 mt-2' data-od-id='s04-unitkpi-day'>
-            <div class='kpi'><span class='kpi-label'>今日支出</span><span class='s04-amt is-exp num'>¥268</span></div>
-            <div class='kpi'><span class='kpi-label'>今日收入</span><span class='s04-amt is-inc num'>¥1,200</span></div>
-          </div>
-          <div class='mt-3' data-od-id='s04-chart-day' data-chart='heat' data-chart-axis='true' data-chart-values='0,0,0,0,0,0,2,11,17,8,5,19,43,31,9,6,14,32,37,21,9,3,1,0' data-chart-label='今日逐时支出热力（1 格 = 1 小时）'></div>
-          <p class='meta mt-2'>横轴为小时（0 / 6 / 12 / 18 / 24），1 格 = 1 小时；格越深当日该小时支出越多，合计 ¥268。</p>
-        </div>
-        <div class='s04-upane' data-unit='week' data-od-id='s04-pane-week'>
-          <div class='grid-2 mt-2' data-od-id='s04-unitkpi-week'>
-            <div class='kpi'><span class='kpi-label'>本周支出</span><span class='s04-amt is-exp num'>¥832</span></div>
-            <div class='kpi'><span class='kpi-label'>本周收入</span><span class='s04-amt is-inc num'>¥5,000</span></div>
-          </div>
-          <div class='mt-3' data-od-id='s04-chart-week' data-chart='bars' data-chart-values='132,86,246,38,120,96,114' data-chart-labels='一,二,三,四,五,六,日' data-chart-label='本周每日支出，合计 832 元' data-chart-vlabels='peak'></div>
-        </div>
-        <div class='s04-upane' data-unit='month' data-od-id='s04-pane-month'>
-          <div class='grid-2 mt-2' data-od-id='s04-unitkpi-month'>
-            <div class='kpi'><span class='kpi-label'>本月支出</span><span class='s04-amt is-exp num'>¥2,468</span></div>
-            <div class='kpi'><span class='kpi-label'>本月收入</span><span class='s04-amt is-inc num'>¥5,000</span></div>
-          </div>
-          <div class='mt-3' data-od-id='s04-chart-month' data-chart='bars' data-chart-values='77,73,101,85,89,85,73,132,86,246,38,120,96,114,46,39,52,56,23,86,83,61,54,43,100,96,95,68,56,95' data-chart-labels='1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30' data-chart-label='本月每日支出，合计 2468 元' data-chart-vlabels='peak' data-chart-tick='5'></div>
-        </div>
-        <div class='s04-upane' data-unit='year' data-od-id='s04-pane-year'>
-          <div class='grid-2 mt-2' data-od-id='s04-unitkpi-year'>
-            <div class='kpi'><span class='kpi-label'>本年支出</span><span class='s04-amt is-exp num'>¥18,420</span></div>
-            <div class='kpi'><span class='kpi-label'>本年收入</span><span class='s04-amt is-inc num'>¥32,000</span></div>
-          </div>
-          <div class='mt-3' data-od-id='s04-chart-year' data-chart='area' data-chart-values='1746,1371,1144,1286,1381,1785,1962,1816,953,1692,1964,1320' data-chart-labels='1,2,3,4,5,6,7,8,9,10,11,12' data-chart-label='年度支出走势，合计 18420 元'></div>
-        </div>
-        <div class='s04-upane' data-unit='all' data-od-id='s04-pane-all'>
-          <div class='grid-2 mt-2' data-od-id='s04-unitkpi-all'>
-            <div class='kpi'><span class='kpi-label'>全部支出</span><span class='s04-amt is-exp num'>¥42,180</span></div>
-            <div class='kpi'><span class='kpi-label'>全部收入</span><span class='s04-amt is-inc num'>¥76,000</span></div>
-          </div>
-          <div class='mt-3' data-od-id='s04-chart-all' data-chart='area' data-chart-values='1400,1860,2100,2600,2900,3300,4200,5400,18420' data-chart-labels='2018,2019,2020,2021,2022,2023,2024,2025,2026' data-chart-label='历年支出走势，合计 42180 元'></div>
-        </div>
+        <p class='meta mt-3'>本月口径与预算见上方 KPI 卡；本页其余部分跟随所选档位。</p>
       </div>
     </div>
 
@@ -236,22 +220,50 @@
           <div class="s04-ring-txt"><b id="s04-pct">62%</b><span>预算</span></div>
         </div>
       </div>
-      <p class="meta mt-3" id="s04-strip">今日 支出 ¥268 · 收入 ¥1,200 · 结余 ¥932</p>
     </div>
 
-    <div class="pad mt-3 s04-in" style="--i:3b" data-state-hide="loading empty error edge">
+    <div class="pad mt-3 s04-in" style="--i:3b" data-state-hide="loading empty error edge" data-od-id="s04-multiperiod">
       <div class="card glass">
-        <div class="row-between"><h2 class="h2">多周期总花费</h2><span class="meta">支出口径</span></div>
-        <div class="grid-3 mt-3">
-          <div class="kpi"><span class="kpi-label">今日</span><span class="s04-amt is-exp num">¥268</span></div>
-          <div class="kpi"><span class="kpi-label">本周</span><span class="s04-amt is-exp num">¥832</span></div>
-          <div class="kpi"><span class="kpi-label">本月</span><span class="s04-amt is-exp num">¥2,468</span></div>
+        <div class="row-between">
+          <h2 class="h2 s04-curhead">当前档位 · <span class="s04-curv"><span class="s04-u" data-unit="day">今日</span><span class="s04-u" data-unit="week">本周</span><span class="s04-u" data-unit="month">本月</span><span class="s04-u" data-unit="year">本年</span><span class="s04-u" data-unit="all">全部</span></span></h2>
+          <span class="meta">同口径</span>
         </div>
-        <div class="grid-2 mt-3">
-          <div class="kpi"><span class="kpi-label">本年</span><span class="s04-amt is-exp num">¥18,420</span></div>
-          <div class="kpi"><span class="kpi-label">全部</span><span class="s04-amt is-exp num">¥42,180</span></div>
+        <div class="s04-ub" data-unit="day" data-od-id="s04-unitkpi-day">
+          <div class="grid-3 mt-2">
+            <div class="kpi"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥268</span></div>
+            <div class="kpi"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥1,200</span></div>
+            <div class="kpi"><span class="kpi-label">结余</span><span class="s04-amt num">¥932</span></div>
+          </div>
         </div>
-        <p class="meta mt-3">按日 / 周 / 月 / 年 / 全部统计，收入与结余同口径。</p>
+        <div class="s04-ub" data-unit="week" data-od-id="s04-unitkpi-week">
+          <div class="grid-3 mt-2">
+            <div class="kpi"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥832</span></div>
+            <div class="kpi"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥5,000</span></div>
+            <div class="kpi"><span class="kpi-label">结余</span><span class="s04-amt num">¥4,168</span></div>
+          </div>
+        </div>
+        <div class="s04-ub" data-unit="month" data-od-id="s04-unitkpi-month">
+          <div class="grid-3 mt-2">
+            <div class="kpi"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥2,468</span></div>
+            <div class="kpi"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥5,000</span></div>
+            <div class="kpi"><span class="kpi-label">结余</span><span class="s04-amt num">¥2,532</span></div>
+          </div>
+        </div>
+        <div class="s04-ub" data-unit="year" data-od-id="s04-unitkpi-year">
+          <div class="grid-3 mt-2">
+            <div class="kpi"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥18,420</span></div>
+            <div class="kpi"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥32,000</span></div>
+            <div class="kpi"><span class="kpi-label">结余</span><span class="s04-amt num">¥13,580</span></div>
+          </div>
+        </div>
+        <div class="s04-ub" data-unit="all" data-od-id="s04-unitkpi-all">
+          <div class="grid-3 mt-2">
+            <div class="kpi"><span class="kpi-label">支出</span><span class="s04-amt is-exp num">¥42,180</span></div>
+            <div class="kpi"><span class="kpi-label">收入</span><span class="s04-amt is-inc num">¥76,000</span></div>
+            <div class="kpi"><span class="kpi-label">结余</span><span class="s04-amt num">¥33,820</span></div>
+          </div>
+        </div>
+        <p class="meta mt-2">与统计分析页 KPI 同口径 · 换档只换这一张</p>
       </div>
     </div>
 
@@ -260,7 +272,7 @@
         <button class="card s04-entry" type="button" data-goto="s07" data-od-id="s04-entry-stats">
           <span class="s04-entry-ic"><svg viewBox="0 0 24 24" aria-hidden><path d="M4 19.5h16"/><path d="M7.5 16V9.5"/><path d="M12 16V4.5"/><path d="M16.5 16v-4"/></svg></span>
           <span class="s04-entry-t">统计分析</span>
-          <span class="s04-entry-s">分类占比 · 近 7 天</span>
+          <span class="s04-entry-s">五档趋势 · 分类下钻</span>
         </button>
         <button class="card s04-entry" type="button" data-goto="s06" data-od-id="s04-entry-budget">
           <span class="s04-entry-ic"><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="8.5"/><path d="M12 7.6V12l3.1 2"/></svg></span>
@@ -270,19 +282,25 @@
       </div>
     </div>
 
-    <div class="pad mt-3">
-      <div class="card" data-od-id="s04-card-week7"><div class="row-between"><h2 class="h2">近 7 天收支</h2><span class="meta">合计 ¥832</span></div>
-        <div class="mt-3" data-od-id="s04-chart-week7" data-chart="bars" data-chart-values="132,86,246,38,120,96,114" data-chart-labels="08,09,10,11,12,13,14" data-chart-label="近 7 天支出，合计 832 元" data-chart-vlabels="peak"></div>
-      </div>
-    </div>
-    <div class="pad mt-3">
-      <div class="card" data-od-id="s04-card-year12"><div class="row-between"><h2 class="h2">年度趋势</h2><span class="meta">12 个月 · 合计 ¥18,420</span></div>
-        <div class="mt-3" data-od-id="s04-chart-year12" data-chart="area" data-chart-values="1746,1371,1144,1286,1381,1785,1962,1816,953,1692,1964,1320" data-chart-labels="1,2,3,4,5,6,7,8,9,10,11,12" data-chart-label="年度支出走势，合计 18420 元"></div>
-      </div>
-    </div>
-    <div class="pad mt-3">
-      <div class="card" data-od-id="s04-card-pie"><div class="row-between"><h2 class="h2">分类占比</h2><span class="meta">本月 · 合计 ¥2,468</span></div>
-        <div style="width:150px;height:150px;margin:0 auto"><div data-chart="pie" data-chart-values="686,214,862,328,268,110" data-chart-label="分类支出"></div></div>
+    <div class="pad mt-3 s04-in" style="--i:4" data-state-hide="loading empty error edge">
+      <div class="card">
+        <div class="row-between"><h2 class="h2">当前档位走势</h2><span class="meta"><span class="s04-u" data-unit="day">逐时</span><span class="s04-u" data-unit="week">逐日</span><span class="s04-u" data-unit="month">逐日</span><span class="s04-u" data-unit="year">逐月</span><span class="s04-u" data-unit="all">逐年</span></span></div>
+        <div class="s04-ub" data-unit="day">
+          <div class="mt-3" data-od-id="s04-chart-day" data-chart="bars" data-chart-values="0,0,0,0,0,0,0,0,0,0,0,0,86,0,0,38,0,0,58,0,86,0,0,0" data-chart-labels="0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23" data-chart-tick="6" data-chart-vlabels="peak" data-chart-label="今日逐时支出，合计 268 元"></div>
+        </div>
+        <div class="s04-ub" data-unit="week">
+          <div class="mt-3" data-od-id="s04-chart-week" data-chart="bars" data-chart-values="132,86,246,38,120,96,114" data-chart-labels="一,二,三,四,五,六,日" data-chart-label="本周每日支出，合计 832 元"></div>
+        </div>
+        <div class="s04-ub" data-unit="month">
+          <div class="mt-3" data-od-id="s04-chart-month" data-chart="bars" data-chart-values="77,73,101,85,89,85,73,132,86,246,38,120,96,114,46,39,52,56,23,86,83,61,54,43,100,96,95,68,56,95" data-chart-labels="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30" data-chart-label="本月每日支出，合计 2468 元"></div>
+        </div>
+        <div class="s04-ub" data-unit="year">
+          <div class="mt-3" data-od-id="s04-chart-year" data-chart="area" data-chart-values="1746,1371,1144,1286,1381,1785,1962,1816,953,1692,1964,1320" data-chart-labels="1,2,3,4,5,6,7,8,9,10,11,12" data-chart-label="本年支出走势，合计 18420 元"></div>
+        </div>
+        <div class="s04-ub" data-unit="all">
+          <div class="mt-3" data-od-id="s04-chart-all" data-chart="area" data-chart-values="1400,1860,2100,2600,2900,3300,4200,5400,18420" data-chart-labels="2018,2019,2020,2021,2022,2023,2024,2025,2026" data-chart-label="历年支出，合计 42180 元"></div>
+        </div>
+        <p class="meta mt-3">同一张图跟档位切换 · 分类与排行见统计分析页</p>
       </div>
     </div>
     </div>
@@ -462,9 +480,6 @@
         counts(card);
         gauge($('.s04-ring-chart', s), d.p, '预算使用率 ' + Math.round(d.p * 100) + ' 百分比');
         $('#s04-pct', s).textContent = Math.round(d.p * 100) + '%';
-        $('#s04-strip', s).textContent = i === 3
-          ? '今日 支出 ¥268 · 收入 ¥1,200 · 结余 ¥932'
-          : MONTHS[i] + ' 共 ' + d.n + ' 笔 · 预算使用 ' + Math.round(d.p * 100) + '%';
       } else if (sid === 's06') {
         var g = arr[i];
         bump($('#s06-mlabel', s));
@@ -731,11 +746,29 @@
       }).observe(host, { subtree: true, attributes: true, attributeFilter: ['class'] });
     }
 
+    /* 0 值桶在 App.chart.bars 里会画成 2px 最小柱，24 根连起来像一条虚线；
+       这里按 data-chart-values 把值为 0 的柱体隐藏，轴标签保留（与 s07 同一收口）。 */
+    function tidyBars(scope) {
+      var box = scope || document;
+      Array.prototype.forEach.call(box.querySelectorAll('[data-chart="bars"]'), function (el) {
+        var vals = (el.getAttribute('data-chart-values') || '').split(',');
+        Array.prototype.forEach.call(el.querySelectorAll('.chart-bar'), function (b, i) {
+          if (parseFloat(vals[i] || '0') === 0) b.style.display = 'none';
+        });
+      });
+    }
+    function tidyFinance() { var s = scr('s04'); if (s) tidyBars(s); }
+
     try {
       document.addEventListener('click', onClick, false);
       document.addEventListener('mousemove', function (e) { try { showTip(e); } catch (err) {} }, false);
       window.addEventListener('scroll', function () { var t = document.getElementById('odFinTip'); if (t) t.hidden = true; }, true);
       watch();
+      var s4root = scr('s04');
+      if (s4root && window.MutationObserver) {
+        new MutationObserver(tidyFinance).observe(s4root, { subtree: true, attributes: true, attributeFilter: ['data-chart-done'] });
+      }
+      window.setTimeout(tidyFinance, 60);
     } catch (err) {
       if (window.console && console.warn) console.warn('[finance] init', err);
     }
