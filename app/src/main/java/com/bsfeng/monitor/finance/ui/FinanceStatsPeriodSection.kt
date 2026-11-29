@@ -1,9 +1,8 @@
 package com.bsfeng.monitor.finance.ui
 
-// 来源：定稿原型 s07 五档重排（.open-design/src/screens/s07-统计分析.html:88-335）；
-// 职责：五档装配 —— 顶部档位条、本月档月份条 / 其余档区间行、以及 s07-pane-{unit} 的三块内容
-// （主图 / 分类构成或 Top 5 / 概况卡）。数据源由调用点从 ViewModel 取，本文件不拼 SQL、不算金额。
-// 锚点一律写成调用点的 testTag 字面量（s07-chart-* / s07-ring-* / s07-top-* / s07-stats-*）。
+// 来源：定稿原型 s07 第二轮（.open-design/src/screens/s07-统计分析.html:116-259）；
+// 职责：五档装配的**公共壳** —— 顶部档位条、本月档月份条 / 其余档区间行、s07-pane-{unit} 容器。
+// 每档的三张图与概况顺序见 FinanceStatsPaneContent.kt；锚点由这里的 testTag 字面量给。
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -31,18 +30,6 @@ import com.bsfeng.monitor.finance.model.Transaction
 import com.bsfeng.monitor.ui.components.SegmentedControl
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import java.time.LocalDate
-
-/** 今日档 24 个小时的 X 轴文案：0..23（原型刻度 0/6/12/18/23，末位保留 23）。 */
-private val DAY_HOUR_LABELS: List<String> = (0 until HOURS).map { it.toString() }
-
-/** 本月档的日号文案：1..31（本月统计还没取到时也要保留完整的空网格）。 */
-private val MONTH_DAY_LABELS: List<String> = (1..31).map { it.toString() }
-
-/** 今日档的 X 轴抽稀步长：6 → 0 / 6 / 12 / 18 + 末位 23（原型只有这 5 个刻度）。 */
-private const val DAY_X_TICK_STEP = 6
-
-/** 本月档的 X 轴抽稀步长：5 → 1 / 6 / 11 / 16 / 21 / 26 / 31（原型 data-chart-tick="5"）。 */
-private const val MONTH_X_TICK_STEP = 5
 
 /**
  * 顶部五档条（锚点 s07-periodbar + s07-period-{unit}）。
@@ -148,9 +135,9 @@ internal fun FinanceStatsRangeHint(
 }
 
 /**
- * 一档的整块内容（锚点 s07-pane-{unit}）：主图卡 → 分类构成 / Top 5 → 概况卡。
+ * 一档的整块内容（锚点 s07-pane-{unit}）：主图 → 图 2 → 分类构成 / Top 5 → 概况。
  *
- * 三块同属一个档位容器（原型 .s07-pane 是一个 div）：这里合成一个 Column 而不是三个列表项，
+ * 三块同属一个档位容器（原型 .s07-pane 是一个 div）：这里合成一个 Column 而不是四个列表项，
  * 锚点才能落在「这一档的全部内容」上，且切档时整块一起换。
  *
  * @param stats 本档统计（本月档传 monthStats：浏览月整月区间 + 逐日桶）
@@ -188,115 +175,4 @@ internal fun FinanceStatsPeriodPane(
 @Composable
 private fun PaneColumn(modifier: Modifier, content: @Composable () -> Unit) {
     Column(modifier.fillMaxWidth()) { content() }
-}
-
-/** 三块内容本体：主图 / 分类构成（或 Top 5）/ 概况。 */
-@Composable
-private fun PaneContent(
-    unit: FinancePeriod,
-    stats: PeriodStats?,
-    breakdown: List<CategoryAmount>,
-    today: LocalDate,
-    yearMonth: String,
-    transactions: List<Transaction>,
-) {
-    PaneMainChart(unit, stats, today, transactions)
-    PaneComposition(unit, stats, breakdown)
-    PaneOverview(unit, stats, today, yearMonth, transactions)
-}
-
-/** 主图卡（今日 24h 柱 / 本周分组柱 / 本月逐日柱 / 本年双线 / 历年柱）。 */
-@Composable
-private fun PaneMainChart(
-    unit: FinancePeriod,
-    stats: PeriodStats?,
-    today: LocalDate,
-    transactions: List<Transaction>,
-) {
-    val title = s07MainTitle(unit)
-    val meta = s07MainMeta(unit, stats, today)
-    val note = s07MainNote(unit, stats, today, transactions)
-    val a11y = s07MainA11y(unit, stats, today)
-    // 全负（只有退款）/ 全零时不给空绘图区：柱只画正值，空白图会被读成「图表坏了」
-    val emptyNote = s07EmptyChartNote(stats)
-    when (unit) {
-        FinancePeriod.DAY -> FinanceStatsBarChartCard(
-            title, meta, note, a11y, stats?.expenseValues ?: List(HOURS) { 0f }, DAY_HOUR_LABELS,
-            Modifier.testTag("s07-chart-day"), DAY_X_TICK_STEP, emptyNote = emptyNote,
-        )
-        FinancePeriod.WEEK -> FinanceStatsWeekCard(
-            s07WeekValues(stats), title, meta, note, a11y, Modifier.testTag("s07-chart-week"),
-            emptyNote = emptyNote,
-        )
-        FinancePeriod.MONTH -> FinanceStatsBarChartCard(
-            title, meta, note, a11y,
-            stats?.expenseValues ?: List(MONTH_DAY_LABELS.size) { 0f },
-            stats?.labels?.takeIf { it.isNotEmpty() } ?: MONTH_DAY_LABELS,
-            Modifier.testTag("s07-chart-month"), MONTH_X_TICK_STEP, emptyNote = emptyNote,
-        )
-        FinancePeriod.YEAR -> FinanceStatsYearTrendCard(
-            stats, title, meta, note, a11y, Modifier.testTag("s07-chart-year"),
-        )
-        FinancePeriod.ALL -> FinanceStatsBarChartCard(
-            title, meta, note, a11y, stats?.expenseValues.orEmpty(), stats?.labels.orEmpty(),
-            // 4 位年份标签短 → 放宽刻度数，9 个年份全标
-            Modifier.testTag("s07-chart-all"), xLabelMax = PERIOD_ALL_X_LABEL_MAX, emptyNote = emptyNote,
-        )
-    }
-}
-
-/** 分类构成：今日 / 本周 / 本月是环形图；本年 / 全部是 Top 5 列表（原型不给这两档画环）。 */
-@Composable
-private fun PaneComposition(unit: FinancePeriod, stats: PeriodStats?, breakdown: List<CategoryAmount>) {
-    val total = stats?.totalExpense ?: 0.0
-    when (unit) {
-        FinancePeriod.DAY -> FinanceStatsRingCard(
-            s07RingTitle(unit), total, breakdown, Modifier.testTag("s07-ring-day"),
-        )
-        FinancePeriod.WEEK -> FinanceStatsRingCard(
-            s07RingTitle(unit), total, breakdown, Modifier.testTag("s07-ring-week"),
-        )
-        FinancePeriod.MONTH -> FinanceStatsRingCard(
-            s07RingTitle(unit), total, breakdown, Modifier.testTag("s07-ring-month"),
-        )
-        FinancePeriod.YEAR -> FinanceStatsTopCategoriesCard(
-            breakdown, s07TopTitle(unit), Modifier.testTag("s07-top-year"),
-        )
-        FinancePeriod.ALL -> FinanceStatsTopCategoriesCard(
-            breakdown, s07TopTitle(unit), Modifier.testTag("s07-top-all"),
-        )
-    }
-}
-
-/** 概况卡：三行内容由 [s07StatsRows] 决定（每档只放本档口径的数）。 */
-@Composable
-private fun PaneOverview(
-    unit: FinancePeriod,
-    stats: PeriodStats?,
-    today: LocalDate,
-    yearMonth: String,
-    transactions: List<Transaction>,
-) {
-    val title = s07StatsTitle(unit)
-    val rows = s07StatsRows(unit, stats, today, yearMonth, transactions)
-    when (unit) {
-        FinancePeriod.DAY -> FinanceStatsOverviewCard(title, rows, Modifier.testTag("s07-stats-day"))
-        FinancePeriod.WEEK -> FinanceStatsOverviewCard(title, rows, Modifier.testTag("s07-stats-week"))
-        FinancePeriod.MONTH -> FinanceStatsOverviewCard(title, rows, Modifier.testTag("s07-stats-month"))
-        FinancePeriod.YEAR -> FinanceStatsOverviewCard(title, rows, Modifier.testTag("s07-stats-year"))
-        FinancePeriod.ALL -> FinanceStatsOverviewCard(title, rows, Modifier.testTag("s07-stats-all"))
-    }
-}
-
-/**
- * 本周 7 个桶 → (支出, 收入, yyyy-MM-dd)。
- *
- * 数据层 WEEK 桶的标签是「一..日」，而原型横轴与读数是**日号**（10/12..10/18），
- * 所以日期由周一（WEEK 区间的 fromDate）逐日推出来；推不出来时退回桶标签。
- */
-internal fun s07WeekValues(stats: PeriodStats?): List<Triple<Float, Float, String>> {
-    val dates = s07WeekDates(stats?.fromDate.orEmpty())
-    return stats?.buckets.orEmpty().mapIndexed { index, bucket ->
-        Triple(bucket.expense.toFloat(), bucket.income.toFloat(), dates.getOrNull(index) ?: bucket.label)
-    }
 }

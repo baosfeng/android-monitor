@@ -143,12 +143,12 @@ class FinanceStatsPeriodMetricsTest {
     @Test
     fun `Top 5 之外给余量合计`() {
         val all = (1..17).map { CategoryAmount("分类" + it, 100.0) }
-        assertEquals("其余 12 个分类合计 ¥1,200", s07TopRestText(all))
+        assertEquals("其余 12 类合计 ¥1,200", s07TopRestText(all))
         // 分类数不足 5 个时不出这一行
         assertNull(s07TopRestText(all.take(5)))
         // 余量按展示顺序之外的金额求和（与 Top 5 不重复计数）
         val skewed = all.take(5) + listOf(CategoryAmount("小1", 30.0), CategoryAmount("小2", 12.0))
-        assertEquals("其余 2 个分类合计 ¥42", s07TopRestText(skewed))
+        assertEquals("其余 2 类合计 ¥42", s07TopRestText(skewed))
     }
 
     @Test
@@ -169,5 +169,45 @@ class FinanceStatsPeriodMetricsTest {
         )
         assertEquals(86.0, s07DayMaxExpense(txs, today)!!, 0.001)
         assertNull(s07DayMaxExpense(txs, LocalDate.of(2026, 10, 19)))
+    }
+
+    @Test
+    fun `累计序列逐点累加`() {
+        assertEquals(listOf(138f, 230f, 410f), s07Cumulative(listOf(138f, 92f, 180f)))
+        assertEquals(emptyList<Float>(), s07Cumulative(emptyList()))
+        // 退款（负额）照样累计：累计线可以往下走，不能把负值当 0
+        assertEquals(listOf(100f, 70f), s07Cumulative(listOf(100f, -30f)))
+    }
+
+    @Test
+    fun `累计净值是收入减支出`() {
+        // 原型全部档：2018 年 2600 起，逐年累加
+        assertEquals(
+            listOf(2600f, 5000f, 9000f),
+            s07CumulativeNet(income = listOf(3000f, 2400f, 4000f), expense = listOf(400f, 0f, 0f)),
+        )
+        // 长度不等时短的一侧按 0 补，不越界
+        assertEquals(listOf(10f, 5f), s07CumulativeNet(listOf(10f), listOf(0f, 5f)))
+    }
+
+    @Test
+    fun `排行条按本组最大值归一`() {
+        val rows = s07RankRows(
+            listOf(CategoryAmount("购物", 862.0), CategoryAmount("餐饮", 431.0), CategoryAmount("交通", 0.0)),
+        )
+        assertEquals(listOf("购物", "餐饮", "交通"), rows.map { it.name })
+        assertEquals(1f, rows[0].fraction, 0.001f)
+        assertEquals(0.5f, rows[1].fraction, 0.001f)
+        assertEquals(0f, rows[2].fraction, 0.001f)
+        // 只取前 limit 个
+        assertEquals(2, s07RankRows((1..8).map { CategoryAmount("c" + it, 10.0) }, limit = 2).size)
+    }
+
+    @Test
+    fun `占比百分数四舍五入且分母为零给零`() {
+        assertEquals(35, s07SharePercent(862.0, 2468.0))
+        assertEquals(32, s07SharePercent(86.0, 268.0))
+        assertEquals(0, s07SharePercent(10.0, 0.0))
+        assertEquals(100, s07SharePercent(50.0, 50.0))
     }
 }

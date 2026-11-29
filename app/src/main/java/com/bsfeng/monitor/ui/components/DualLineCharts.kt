@@ -6,6 +6,7 @@ package com.bsfeng.monitor.ui.components
 // 为什么不给 ChartFrame 加参数：ChartFrame 的 kind 分派只喂单序列，而双线要求「两条线共用同一个
 // Y 轴上限」；往单序列外壳里塞第二组参数，会让既有调用点也背上与它们无关的概念。
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -65,6 +67,7 @@ private val DUAL_LINE_PAD_TOP = AREA_PAD_TOP
  * @param yTicks Y 轴网格行数，默认 2 → 3 条网格线、3 个刻度（0 / ½上限 / 上限），与原型
  *   s07-统计分析.html:79-94 的 y=132/84/36 三条网格 + 0/1200/2400 三个刻度同口径；
  *   两条序列全为 0 时不画刻度列（假刻度会让空图看着「有量但很小」）
+ * @param onIndexTap 点击绘图区回调（桶下标）；null = 不响应点击（既有调用点零影响）
  */
 @Composable
 fun DualLineChartFrame(
@@ -81,6 +84,7 @@ fun DualLineChartFrame(
     animated: Boolean = rememberMotionEnabled(),
     height: Dp? = null,
     contentDescription: String? = null,
+    onIndexTap: ((Int) -> Unit)? = null,
 ) {
     val t = LocalDesignTokens.current
     val plotHeight = height ?: t.chartH
@@ -118,7 +122,23 @@ fun DualLineChartFrame(
                 ChartYAxis(axisMax, yRows, plotHeight, DUAL_LINE_PAD_TOP, labelRows = yRows)
                 Spacer(Modifier.width(t.space1))
             }
-            Box(Modifier.weight(1f)) {
+            Box(
+                Modifier.weight(1f).then(
+                    if (onIndexTap == null) {
+                        Modifier
+                    } else {
+                        Modifier.pointerInput(primary.size) {
+                            detectTapGestures { offset ->
+                                if (primary.isNotEmpty() && size.width > 0) {
+                                    val index = (offset.x / size.width * primary.size).toInt()
+                                        .coerceIn(0, primary.lastIndex)
+                                    onIndexTap(index)
+                                }
+                            }
+                        }
+                    },
+                ),
+            ) {
                 DualLinePlot(
                     primary = primary,
                     secondary = secondary,

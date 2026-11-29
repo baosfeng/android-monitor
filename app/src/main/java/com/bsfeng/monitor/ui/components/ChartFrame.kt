@@ -4,6 +4,7 @@ package com.bsfeng.monitor.ui.components
 // Y 轴刻度值 + X 轴刻度文字 + 右上单位 + 左上标题，内部按 kind 复用手绘柱状 / 面积 / 折线 / 热力基元。
 // 只做外壳与刻度布局，不改变既有图表基元的视觉约束（柱状单色、面积峰值标注）。
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -184,6 +186,8 @@ internal fun chartXTicksFor(
  *   全 0 数据一律按 [ChartValueLabels.None] 处理
  * @param height 绘图区高度；null 时按 kind 取默认值（热力 = t.heatH 的 44dp 细带，其余 = t.chartH）
  * @param xTickStep X 轴按步长抽稀（原型面积 / 柱两套规则，见 [chartXTicksByStep]）；null 走 [xLabelMax]
+ * @param onIndexTap 点击绘图区回调（桶下标，按 x 均分算）；null = 不响应点击（既有调用点零影响）。
+ *   点哪根柱 / 哪个数据点由调用方按同一条均分规则解释，读数与高亮在调用方实现。
  */
 @Composable
 fun ChartFrame(
@@ -201,6 +205,7 @@ fun ChartFrame(
     /** X 轴最多标出的刻度数：短标签（4 位年份）可放宽，默认 [CHART_X_TICKS_MAX]。 */
     xLabelMax: Int = CHART_X_TICKS_MAX,
     xTickStep: Int? = null,
+    onIndexTap: ((Int) -> Unit)? = null,
 ) {
     val t = LocalDesignTokens.current
     // 热力是「一条细带」（原型 s04:193 cellH 44、s07 热力卡同为 heatH）：按 chartH 铺 148dp
@@ -262,7 +267,24 @@ fun ChartFrame(
                 ChartYAxis(axisMax, yRows, plotHeight, plotTopInset, labelRows = labelRows)
                 Spacer(Modifier.width(t.space1))
             }
-            Box(Modifier.weight(1f)) {
+            Box(
+                Modifier.weight(1f).then(
+                    if (onIndexTap == null) {
+                        Modifier
+                    } else {
+                        // 柱 / 折线 / 面积的桶都在绘图区里等分：x → 桶下标，与各基元的落点口径一致
+                        Modifier.pointerInput(values.size) {
+                            detectTapGestures { offset ->
+                                if (values.isNotEmpty() && size.width > 0) {
+                                    val index = (offset.x / size.width * values.size).toInt()
+                                        .coerceIn(0, values.lastIndex)
+                                    onIndexTap(index)
+                                }
+                            }
+                        }
+                    },
+                ),
+            ) {
                 ChartPlot(
                     values, kind, labelMode, animated, plotHeight, axisMax,
                     gridRows = yRows.coerceAtLeast(1),

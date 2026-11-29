@@ -95,14 +95,14 @@ internal fun peakMonthLabel(stats: PeriodStats?): String {
 }
 
 /**
- * Top 5 之外余量的合计行（原型「其余 12 个分类合计 ¥4,696」）。
+ * Top 5 之外余量的合计行（第二轮原型「其余 12 类合计 ¥4,696」）。
  *
- * 分类数不足 limit 时返回 null（不出现「其余 0 个分类」这种空行）。
+ * 分类数不足 limit 时返回 null（不出现「其余 0 类合计」这种空行）。
  */
 internal fun s07TopRestText(categories: List<CategoryAmount>, limit: Int = YEAR_TOP_CATEGORY_LIMIT): String? {
     val rest = categories.drop(limit)
     if (rest.isEmpty()) return null
-    return "其余 " + rest.size + " 个分类合计 " + yen(rest.sumOf { it.amount }, 0)
+    return "其余 " + rest.size + " 类合计 " + yen(rest.sumOf { it.amount }, 0)
 }
 
 /**
@@ -121,6 +121,19 @@ internal fun s07SpanText(fromDate: String, toDate: String): String {
         years <= 0 -> rest.toString() + " 个月"
         rest == 0 -> years.toString() + " 年"
         else -> years.toString() + " 年 " + rest + " 个月"
+    }
+}
+
+/**
+ * 本周 7 个桶 → (支出, 收入, yyyy-MM-dd)。
+ *
+ * 数据层 WEEK 桶的标签是「一..日」，而原型横轴与读数是**日号**（10/12..10/18），
+ * 所以日期由周一（WEEK 区间的 fromDate）逐日推出来；推不出来时退回桶标签。
+ */
+internal fun s07WeekValues(stats: PeriodStats?): List<Triple<Float, Float, String>> {
+    val dates = s07WeekDates(stats?.fromDate.orEmpty())
+    return stats?.buckets.orEmpty().mapIndexed { index, bucket ->
+        Triple(bucket.expense.toFloat(), bucket.income.toFloat(), dates.getOrNull(index) ?: bucket.label)
     }
 }
 
@@ -144,3 +157,66 @@ internal fun parseDateOrNull(text: String?): LocalDate? =
 
 private fun parseYearMonthOrNull(text: String?): YearMonth? =
     text?.takeIf { it.length >= 7 }?.let { runCatching { YearMonth.from(LocalDate.parse(it)) }.getOrNull() }
+
+
+// ========== 第二轮：指标切换 / 累计 / 排行（纯派生） ==========
+
+/** 主图指标（支出 / 收入 / 笔数）：卡头小分段切换，柱高、直标与读数跟着换。 */
+internal enum class S07Metric(val label: String) {
+    EXPENSE("支出"),
+    INCOME("收入"),
+    COUNT("笔数"),
+}
+
+/** 指标分段的文案（原型 s07-metricbar 的三段）。 */
+internal val S07_METRIC_LABELS: List<String> = S07Metric.entries.map { it.label }
+
+/** 指标分段的下标（未知落支出）。 */
+internal fun s07MetricAt(index: Int): S07Metric = S07Metric.entries.getOrElse(index) { S07Metric.EXPENSE }
+
+/** 指标 → 该指标的分桶序列（桶里 expense / income / count 三列都齐，切指标不重查库）。 */
+internal fun s07MetricValues(stats: PeriodStats?, metric: S07Metric): List<Float> = when (metric) {
+    S07Metric.EXPENSE -> stats?.expenseValues.orEmpty()
+    S07Metric.INCOME -> stats?.incomeValues.orEmpty()
+    S07Metric.COUNT -> stats?.countValues.orEmpty()
+}
+
+/** 累计序列：第 i 个点 = 前 i+1 个桶之和（累计支出折线）。 */
+internal fun s07Cumulative(values: List<Float>): List<Float> {
+    var sum = 0f
+    return values.map { value ->
+        sum += value
+        sum
+    }
+}
+
+/** 累计净值：逐点累计（收入 − 支出），全部档的「历年累计净值」折线。 */
+internal fun s07CumulativeNet(income: List<Float>, expense: List<Float>): List<Float> {
+    val size = maxOf(income.size, expense.size)
+    var sum = 0f
+    return (0 until size).map { index ->
+        sum += (income.getOrNull(index) ?: 0f) - (expense.getOrNull(index) ?: 0f)
+        sum
+    }
+}
+
+/** 排行条一行：[fraction] 是条宽占比（按本组金额最大值归一，1 = 最长）。 */
+internal data class S07RankRow(val name: String, val amount: Double, val fraction: Float)
+
+/**
+ * 分类排行（Top N）：金额降序取前 [limit] 个，条宽按**本组最大值**归一。
+ *
+ * 归一按本组最大值而不是总额：排行条回答「谁比谁多」，按总额归一时第一根也只有
+ * 35% 长（购物 862 / 2468），条形长度浪费一半，看起来像图表坏了。
+ */
+internal fun s07RankRows(categories: List<CategoryAmount>, limit: Int = YEAR_TOP_CATEGORY_LIMIT): List<S07RankRow> {
+    val rows = categories.take(limit)
+    val max = rows.maxOfOrNull { it.amount }?.takeIf { it > 0.0 } ?: 0.0
+    return rows.map { row ->
+        S07RankRow(row.name, row.amount, if (max > 0.0) (row.amount / max).toFloat().coerceIn(0f, 1f) else 0f)
+    }
+}
+
+/** 占比百分数（0..100，四舍五入；分母 ≤0 给 0，避免除零与 NaN 文案）。 */
+internal fun s07SharePercent(amount: Double, total: Double): Int =
+    if (total > 0.0) ((amount / total) * 100).roundToLong().toInt().coerceIn(0, 100) else 0

@@ -154,3 +154,7 @@ s07	s07-chart-month	几何	未到期日期画 0 高柱：原型把「已过日�
 s07	s07-chart-week	几何	与 s07-chart-month 同族：分组柱自绘 Canvas 的 Y 轴列（padL 30）与 X 轴日号行在绘图区之外，原型是一张 viewBox 340×176 的 svg
 s07	s07-chart-year	几何	与 s07-chart-month 同族：双线图的 Y 轴刻度列与 X 轴月份行在 canvas 之外（原型 svg 自带轴）
 s07	s07-stats-day	文案	数据源边界：今日「最大一笔」与今日逐笔图注取自**浏览月**交易列表（FinanceViewModel.monthlyTransactions），浏览月≠当前月时该格给「—」、图注退回「逐时桶 · 合计 ¥X」；数据层只按月交付交易列表
+s07	s07-legend-month	几何	可点图例行 44dp：原型 li 只有 20.6 且不可点（靠 JS），实现要真能点就必须给到触达下限 44，6 行图例让环卡高 538.7 / 原型 369.5
+s07	s07-chart-month	几何	主图卡头第二轮加了指标分段（44dp 高）与 fine 副行，月档主图卡高 290.7 / 原型 240.9；轴行仍在 canvas 之外（同上一轮口径）
+s07	s07-chart-month-extra	几何	累计折线卡 267.7 高：ChartFrame 的 Y 轴刻度列 + X 轴桶标签行在 canvas 之外，原型折线图的轴画在同一张 svg 里
+s07	s07-chart-year	几何	本年档「笔数」指标态原型未画：实现用同口径的单条笔数折线（每月笔数），避免分段点了没反应；其余两态按原型强调/淡化双线
