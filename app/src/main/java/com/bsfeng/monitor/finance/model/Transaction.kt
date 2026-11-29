@@ -16,6 +16,8 @@ import java.time.format.DateTimeFormatter
  * @param platformCategory 平台自带分类原文（如「餐饮美食」），用于校准我们自己的分类映射
  * @param tradeTime 页面上的**原始交易时间**（如 `2026-10-16 18:32:21`）；[date] / [dateTime] 是它的规范化结果
  * @param toAccountName 转入账户名（仅 [type]=2 转账使用）：[accountName] 是转出账户，本字段是转入账户
+ * @param groupKey 同一订单的共享标识（空串 = 未分组）。列表按它折叠成一行显示净额，
+ *                 底层每笔仍逐条保留：金额 / 账户 / 日期都不改写，统计与导入对账口径不变
  */
 data class Transaction(
     val id: Long = 0,
@@ -37,7 +39,8 @@ data class Transaction(
     val orderId: String = "",
     val platformCategory: String = "",
     val tradeTime: String = "",
-    val toAccountName: String = ""
+    val toAccountName: String = "",
+    val groupKey: String = ""
 ) {
     val isExpense: Boolean get() = type == 0
     val isIncome: Boolean get() = type == 1
@@ -46,6 +49,9 @@ data class Transaction(
 
     /** 负数支出：熊猫记账退款导入后为此形态，用于抵扣当月支出而非虚增支出 */
     val isRefundEntry: Boolean get() = isExpense && amount < 0
+
+    /** 是否属于某个订单组（列表折叠成一行显示） */
+    val isGrouped: Boolean get() = groupKey.isNotEmpty()
 
     /**
      * 展示用金额（绝对值），符号由 [isExpense] / [isIncome] 决定。

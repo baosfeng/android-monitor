@@ -189,7 +189,11 @@ fun FinanceMainScreen(
         viewModel.periodStatsOf(allPeriodStats, selectedPeriod)
     }
     val monthDisplay = monthLabelOf(currentMonth)
-    val grouped = remember(transactions) { viewModel.getTransactionsGroupedByDate(transactions) }
+    val groupCounts by viewModel.groupCounts.collectAsState()
+    // 折叠后的明细：同组多笔只留代表行，净额由整组算（跨月组靠 groupCounts 显示整组笔数）
+    val grouped = remember(transactions, groupCounts) {
+        viewModel.getEntriesGroupedByDate(transactions, groupCounts)
+    }
     val overallBudget = remember(budgets) { budgets.find { it.isOverall } }
     val today = remember(transactions, currentMonth) { todayTotals(transactions, currentMonth) }
     // O(n) 计数 + LocalDate.now()：只随列表数据 / 月份变化重算（放在屏级，列表头滚出再滚回不重算）；
@@ -226,7 +230,7 @@ fun FinanceMainScreen(
             onRowFocusConsumed()
             return@LaunchedEffect
         }
-        if (grouped.values.any { txs -> txs.any { it.id == pending.deletedId } }) return@LaunchedEffect
+        if (grouped.values.any { entries -> entries.any { e -> e.members.any { it.id == pending.deletedId } } }) return@LaunchedEffect
         val index = pending.targetId?.let { financeMainItemIndexOf(grouped, it) }
         if (state == FiveState.POPULATED && index != null) {
             runCatching { listState.scrollToItem(index) }

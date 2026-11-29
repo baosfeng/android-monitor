@@ -83,7 +83,11 @@ class FinanceManager internal constructor(context: Context) {
         dao.runInTransaction {
             val existing = dao.getTransactionById(id)
             dao.deleteTransaction(id)
-            if (existing != null) accountBalance.applyTransactionEffect(existing, sign = -1.0)
+            if (existing != null) {
+                accountBalance.applyTransactionEffect(existing, sign = -1.0)
+                // 删掉的是组内一笔：剩 1 笔时解散，否则列表会一直显示「共 1 笔」的假组
+                dissolveIfLonely(existing.groupKey)
+            }
         }
         notifyChanged()
     }
@@ -128,6 +132,79 @@ class FinanceManager internal constructor(context: Context) {
     /** 同一商户最近一笔交易：自动记账记住上次选的类型 / 分类 */
     suspend fun getLastTransactionByMerchant(merchant: String): Transaction? = withContext(Dispatchers.IO) {
         dao.findLastByMerchant(merchant)
+    }
+
+    // ========== 订单组（多笔折叠成一行） ==========
+
+    /** 组内全部成员（按发生时间升序）；未分组返回空列表。 */
+    suspend fun getGroupMembers(groupKey: String): List<Transaction> = withContext(Dispatchers.IO) {
+        dao.findByGroupKey(groupKey)
+    }
+
+    /** 组键 → 整组笔数（含其他月份），列表「共 N 笔」用。 */
+    suspend fun countGroupMembers(groupKeys: List<String>): Map<String, Int> = withContext(Dispatchers.IO) {
+        dao.countByGroupKeys(groupKeys)
+    }
+
+    /**
+     * 合并候选：近 [MERGE_CANDIDATE_DAYS] 天的交易（按时间倒序）。
+     *
+     * 只限制时间窗口、不限制类型 —— 退款要能和原支出合到一组；排除自身由调用方做。
+     */
+    suspend fun getMergeCandidates(today: java.time.LocalDate = java.time.LocalDate.now()): List<Transaction> =
+        withContext(Dispatchers.IO) {
+            dao.getTransactionsSince(today.minusDays(MERGE_CANDIDATE_DAYS.toLong()).toString())
+        }
+
+    /**
+     * 合并：把 [ids] 写进同一订单组，返回组键；少于 2 笔直接返回 null（没有组的意义）。
+     *
+     * 键一律**新建**，不沿用旧键：选中的可能是两个已有组的一部分，沿用任何一个都会让
+     * 没被选中的旧成员留在旧键里变成「单人组」，所以统一换新键、再把旧键的残留解散。
+     */
+    suspend fun mergeTransactions(ids: List<Long>): String? = withContext(Dispatchers.IO) {
+        val distinct = ids.distinct()
+        if (distinct.size < 2) return@withContext null
+        val key = TransactionGrouping.newGroupKey()
+        dao.runInTransaction {
+            val oldKeys = distinct
+                .mapNotNull { dao.getTransactionById(it)?.groupKey }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            dao.updateGroupKey(distinct, key)
+            oldKeys.forEach { dissolveIfLonely(it) }
+        }
+        notifyChanged()
+        key
+    }
+
+    /**
+     * 取消合并：把这笔移出组。
+     *
+     * 组内只剩 1 笔时，剩余那笔也清空 —— 单人组没有任何展示意义，留着只会让它在
+     * 「已合并」的卡片里永远出现。
+     *
+     * @return 是否真的改动（未分组返回 false）
+     */
+    suspend fun unmergeTransaction(id: Long): Boolean = withContext(Dispatchers.IO) {
+        val changed = dao.runInTransaction {
+            val tx = dao.getTransactionById(id) ?: return@runInTransaction false
+            if (tx.groupKey.isEmpty()) return@runInTransaction false
+            dao.updateGroupKey(listOf(id), "")
+            dissolveIfLonely(tx.groupKey)
+            true
+        }
+        if (changed) notifyChanged()
+        changed
+    }
+
+    /** 组内只剩 0/1 笔时清空剩余成员的组键（幂等，事务内调用）。 */
+    private fun dissolveIfLonely(groupKey: String) {
+        if (groupKey.isEmpty()) return
+        val rest = dao.findByGroupKey(groupKey)
+        if (rest.size < 2) {
+            dao.updateGroupKey(rest.map { it.id }, "")
+        }
     }
 
     // ========== 统计 ==========
@@ -352,6 +429,9 @@ class FinanceManager internal constructor(context: Context) {
 
         /** 分类目录补齐标记前缀，拼 [CategoryCatalog.VERSION] 组成 key（每次扩容各补一次） */
         private const val KEY_CATALOG_SYNC_PREFIX = "catalog_sync_v"
+
+        /** 合并候选的时间窗口（天）：更早的账要在统计页翻，不该塞进合并抽屉 */
+        const val MERGE_CANDIDATE_DAYS = 180
 
         /** 交易类型：支出 */
         const val TYPE_EXPENSE = 0

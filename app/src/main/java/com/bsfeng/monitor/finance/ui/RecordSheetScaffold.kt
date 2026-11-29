@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.ui.components.BottomSheet
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
+import com.bsfeng.monitor.ui.theme.fgFade
 
 /**
  * 抽屉外壳：底部面板 + 标题（原型 .scrim.is-bottom > .sheet + .h3）。
@@ -70,24 +71,32 @@ internal fun SheetGhostButton(text: String, onClick: () -> Unit) {
     }
 }
 
-/** 抽屉主按钮（原型 .btn.btn-block：用于时间抽屉的「确定」） */
+/**
+ * 抽屉主按钮（原型 .btn.btn-block：用于时间抽屉的「确定」与合并抽屉的「合并 N 笔」）。
+ *
+ * @param enabled false 时置灰且不可点：合并抽屉在「选不满 2 笔」时不能把无效动作交给调用方
+ */
 @Composable
-internal fun SheetPrimaryButton(text: String, onClick: () -> Unit) {
+internal fun SheetPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
     val t = LocalDesignTokens.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(t.radiusLg))
-            .background(t.accent)
+            .background(if (enabled) t.accent else t.fgFade(8))
             .testTag("button.primary")
-            .clickable { onClick() }
+            .clickable(enabled = enabled) { onClick() }
             .padding(vertical = t.space3),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
             style = MaterialTheme.typography.titleSmall,
-            color = t.accentOn,
+            color = if (enabled) t.accentOn else t.muted,
             fontWeight = FontWeight.SemiBold,
         )
     }

@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -77,6 +78,8 @@ fun AddTransactionScreen(
     fromMonth: String? = null,
     onImportClick: (() -> Unit)? = null,
     categoryTree: CategoryTree? = null,
+    /** 「同一订单」卡里点另一笔时切到那笔编辑；null = 不切（测试 / 无路由场景） */
+    onEditMate: ((Transaction) -> Unit)? = null,
 ) {
     val t = LocalDesignTokens.current
     val editingId = editing?.id
@@ -99,6 +102,10 @@ fun AddTransactionScreen(
 
     var openSheet by remember { mutableStateOf(RecordSheet.NONE) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    // 订单组键：表单里可能就地合并 / 取消合并，所以不能只读 editing.groupKey（旧快照），
+    // 否则保存时会把本页刚建立的组清掉
+    var groupKey by remember(editingId) { mutableStateOf(editing?.groupKey ?: "") }
+    var showMergeSheet by remember { mutableStateOf(false) }
     // 提交态：保存 / 删除后到路由返回之间（MainTabContent 的 FINANCE_BACK_DELAY_MS = 260ms）
     // 表单仍在组合、按钮仍可点 —— 没有这个闸门，双击就写两笔（锚点 s14a-save「连续点只写一次」）。
     // rememberSaveable 让旋转期间也不放行第二笔。
@@ -170,6 +177,12 @@ fun AddTransactionScreen(
     // 「还没有可用的分类」（那是空态，不是故障），否则用户没有任何重试入口。
     val loadFailed = vm?.loadFailed?.collectAsState()?.value == true
     val control = rememberFinanceStateControl()
+    // 订单组数据：vm 为空时（预览 / 无 ViewModel 测试）用空流兜底，卡片照样渲染成「单独一笔」
+    val emptyGroupFlow = remember { MutableStateFlow<List<Transaction>>(emptyList()) }
+    val groupMates by (vm?.groupMates ?: emptyGroupFlow).collectAsState()
+    val mergeCandidates by (vm?.mergeCandidates ?: emptyGroupFlow).collectAsState()
+    val groupBusy by (vm?.groupBusy ?: remember { MutableStateFlow(false) }).collectAsState()
+    LaunchedEffect(editingId) { vm?.loadGroupContext(editing) }
 
     // 分类树：MainActivity 传全量分类（一级 + 二级），这里构造成树供两级选择器使用。
     // 类型校正要按「该类型下所有分类名（一级 + 二级）」判断，否则编辑一笔二级分类的交易
@@ -222,6 +235,7 @@ fun AddTransactionScreen(
         parts = parts,
         editing = editing,
         isRefundEntry = isRefundEntry,
+        groupKey = groupKey,
     ).build()
 
     val derivedState = addTransactionState(
@@ -322,6 +336,37 @@ fun AddTransactionScreen(
                             timeFocus = timeFocus,
                         )
 
+                        // ②b 同一订单卡（仅编辑态）：已合并列成员，未合并只留一行入口。
+                        // 放在字段卡之后、单据卡之前：单据是只读对账信息，而「这笔和谁是同一单」
+                        // 属于用户当下的整理动作，挨着可编辑的字段卡更好找。
+                        if (isEditing) {
+                            Spacer(Modifier.height(t.space3 + t.space3))
+                            RecordGroupCard(
+                                editing = editing,
+                                mates = if (groupKey.isEmpty()) emptyList() else groupMates,
+                                busy = groupBusy,
+                                onMergeClick = {
+                                    vm?.loadMergeCandidates()
+                                    showMergeSheet = true
+                                },
+                                onUnmergeClick = {
+                                    val target = editing
+                                    if (target != null) {
+                                        vm?.unmergeTransaction(target.id) { result ->
+                                            if (result.getOrNull() == true) {
+                                                groupKey = ""
+                                                vm.loadGroupContext(target)
+                                                toast.show(UNMERGE_NOTICE)
+                                            }
+                                        }
+                                    }
+                                },
+                                onMateClick = { mate ->
+                                    if (mate.id != editingId) onEditMate?.invoke(mate)
+                                },
+                            )
+                        }
+
                         // ③ 单据卡：只有自动记账记下的交易才带单据，手动录入不摆空行
                         // 卡片不渲染时不占位：ReceiptCard 内部提前 return，这里的间距由卡内高度 0 抵消
                         if (RecordForm.hasReceipt(editing)) {
@@ -395,6 +440,26 @@ fun AddTransactionScreen(
             onConfirmTime = {
                 parts = it
                 closeSheet(RecordSheet.TIME)
+            },
+        )
+
+        // 合并选择抽屉（与四个字段抽屉同一套 BottomSheet 承载，互斥由各自 visible 控制）
+        MergeSheet(
+            visible = showMergeSheet,
+            candidates = mergeCandidates,
+            selfId = editingId ?: 0L,
+            busy = groupBusy,
+            onDismiss = { showMergeSheet = false },
+            onConfirm = { ids ->
+                vm?.mergeTransactions(ids) { result ->
+                    val key = result.getOrNull()
+                    if (key != null) {
+                        groupKey = key
+                        showMergeSheet = false
+                        vm.loadGroupContext(editing)
+                        toast.show(MERGE_NOTICE)
+                    }
+                }
             },
         )
 

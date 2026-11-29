@@ -21,6 +21,13 @@ internal data class AddTransactionDraft(
     val parts: RecordForm.TimeParts,
     val editing: Transaction?,
     val isRefundEntry: Boolean,
+    /**
+     * 当前的订单组键（空串 = 未分组）。
+     *
+     * 不能只靠 `editing.groupKey`：用户可能**在本页里**刚把几笔合并 / 取消合并，
+     * 而 `editing` 是路由传进来的旧快照；再拿它去 copy 会把刚建立的组清掉。
+     */
+    val groupKey: String = "",
 ) {
 
     /** 组装成交易：编辑走 copy、新增走构造，两条路径保留同一套字段口径。 */
@@ -46,6 +53,7 @@ internal data class AddTransactionDraft(
                 date = parts.date,
                 dateTime = timestamp,
                 updatedAt = now,
+                groupKey = groupKey,
             )
         } else {
             Transaction(
@@ -60,6 +68,7 @@ internal data class AddTransactionDraft(
                 dateTime = timestamp,
                 createdAt = now,
                 updatedAt = now,
+                groupKey = groupKey,
             )
         }
     }

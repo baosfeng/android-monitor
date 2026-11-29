@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
+import com.bsfeng.monitor.finance.ListEntry
 import com.bsfeng.monitor.finance.model.Transaction
 import com.bsfeng.monitor.finance.ui.FinanceMainListHead
 import com.bsfeng.monitor.finance.ui.FinanceScreenHead
@@ -91,10 +92,12 @@ class S04FinanceParityTest {
     @Test
     fun exportFinanceS04() {
         val list = fakeTransactions()
+        // 折叠后的条目：这 8 笔都没有 groupKey，每笔各自一行
+        fun rows(date: String) = list.filter { it.date == date }.map { ListEntry(it, listOf(it), 1) }
         val grouped = linkedMapOf(
-            "2026-10-14" to list.filter { it.date == "2026-10-14" },
-            "2026-10-13" to list.filter { it.date == "2026-10-13" },
-            "2026-10-12" to list.filter { it.date == "2026-10-12" },
+            "2026-10-14" to rows("2026-10-14"),
+            "2026-10-13" to rows("2026-10-13"),
+            "2026-10-12" to rows("2026-10-12"),
         )
         compose.setContent {
             MonitorTheme(themeId = "apple") {

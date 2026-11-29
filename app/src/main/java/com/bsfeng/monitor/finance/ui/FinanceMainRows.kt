@@ -56,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bsfeng.monitor.finance.ListEntry
+import com.bsfeng.monitor.finance.NetAmount
 import com.bsfeng.monitor.finance.model.Transaction
 import com.bsfeng.monitor.ui.components.AppCard
 import com.bsfeng.monitor.ui.components.Badge
@@ -213,6 +215,34 @@ private fun TxAutoBadge(text: String) {
     }
 }
 
+/**
+ * 折叠行徽标（「共 N 笔」）：accent 浅底胶囊 + accent-text 文字。
+ *
+ * 与「自动」灰底徽标区分开 —— 一个是来源、一个是「这几笔被合成一行了」，两种信息不能同色。
+ * 文字用 accent-text 而不是 accent：8 套主题下 accent 当文字最低 4.19:1，过不了 4.5:1。
+ */
+@Composable
+private fun TxGroupBadge(text: String) {
+    val t = LocalDesignTokens.current
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(t.accent.copy(alpha = 0.12f))
+            .padding(horizontal = t.space2, vertical = 1.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Normal,
+                letterSpacing = 0.24.sp,
+            ),
+            color = t.accentText,
+            maxLines = 1,
+        )
+    }
+}
+
 /** 单笔交易行（分类图标 + 标题/副标题 + 金额）。 */
 @Composable
 internal fun TransactionRow(
@@ -226,6 +256,10 @@ internal fun TransactionRow(
     enterIndex: Int,
     /** 锚点序号（0 起，对应 s04-tx-1..8）；-1 = 不带锚点 */
     anchorIndex: Int = -1,
+    /** >1 时在副标题右侧显示「共 N 笔」徽标（同一订单折叠行）；0/1 = 普通一行 */
+    groupCount: Int = 0,
+    /** 折叠行净额覆盖（文本 + 方向）；null = 用交易自身金额 */
+    net: NetAmount? = null,
     onClick: () -> Unit,
 ) {
     val t = LocalDesignTokens.current
@@ -242,9 +276,13 @@ internal fun TransactionRow(
     val rowBackground = pressBackground(interaction, highlightColor)
     val anchorModifier = if (anchorIndex >= 0) Modifier.txRowAnchor(anchorIndex) else Modifier
     // 行内金额的 String.format 只随金额 / 收支方向变化重算，滚动挂载不重复格式化
-    val amountText = remember(transaction.amount, isTransfer, amountIsPositive) {
-        if (isTransfer) "¥" + transaction.displayAmount
-        else (if (amountIsPositive) "+" else "-") + "¥" + transaction.displayAmount
+    // 折叠行用整组净额（可能是 +¥30.00 这种退款多于支出的情况），单笔行仍走原口径
+    val amountText = remember(transaction.amount, isTransfer, amountIsPositive, net) {
+        when {
+            net != null -> net.text
+            isTransfer -> "¥" + transaction.displayAmount
+            else -> (if (amountIsPositive) "+" else "-") + "¥" + transaction.displayAmount
+        }
     }
     Row(
         modifier = Modifier
@@ -309,6 +347,11 @@ internal fun TransactionRow(
             Spacer(Modifier.width(t.space1))
             TxAutoBadge(TransactionSourceBadge.AUTO_LABEL)
         }
+        // 折叠行徽标：与「自动」同款小号胶囊，说明这一行代表几笔（点进去可看每笔）
+        if (groupCount > 1) {
+            Spacer(Modifier.width(t.space1))
+            TxGroupBadge(groupBadgeText(groupCount))
+        }
         Spacer(Modifier.width(t.space2))
         Text(
             // 转账既不是花掉也不是赚到：不带正负号、用中性色（账户余额仍按双向真实增减）
@@ -318,6 +361,11 @@ internal fun TransactionRow(
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             color = when {
+                net != null -> when (net.direction) {
+                    -1 -> t.expenseText
+                    1 -> t.incomeText
+                    else -> t.muted
+                }
                 isTransfer -> t.muted
                 amountIsPositive -> t.incomeText
                 else -> t.expenseText
@@ -608,7 +656,7 @@ internal fun S04EdgeBlock() {
  */
 internal fun LazyListScope.financeMainItems(
     state: FiveState,
-    grouped: Map<String, List<Transaction>>,
+    grouped: Map<String, List<ListEntry>>,
     highlightId: Long,
     tokens: DesignTokens,
     onRowClick: (Transaction) -> Unit,
@@ -621,7 +669,7 @@ internal fun LazyListScope.financeMainItems(
     when (state) {
         FiveState.POPULATED -> {
             var rowIndex = 0
-            grouped.entries.forEachIndexed { groupIndex, (date, txs) ->
+            grouped.entries.forEachIndexed { groupIndex, (date, entries) ->
                 item(key = "day-" + date) {
                     // 日期解析 + LocalDate.now() 只在挂载时算一次；
                     // 「今天/昨天」跨零点不会自动刷新 —— 本屏每次进入 Tab / 回前台都会重新 loadMonth 并重组，
@@ -645,18 +693,18 @@ internal fun LazyListScope.financeMainItems(
                         )
                     }
                 }
-                txs.forEachIndexed { index, tx ->
+                entries.forEachIndexed { index, entry ->
+                    val tx = entry.representative
                     // 锚点序号在构建期递增（不在 item 内容里自增），保证与可见顺序一致
                     val anchor = if (rowIndex < TX_ANCHOR_COUNT) rowIndex else -1
                     val enterIndex = if (rowIndex < STAGGER_MAX_STEPS) rowIndex else -1
                     rowIndex++
-                    // key 只用主键：finance_transactions.id 是 INTEGER PRIMARY KEY AUTOINCREMENT，
-                    // toContentValues 不写 id（导入同样走自增），同一查询内 id 必然唯一。
-                    // 带组内下标会让「插入/删除一笔」把该日后续行的 key 全改掉 → 整组丢状态、重播入场动画。
+                    // key 只用代表行的主键：finance_transactions.id 是 INTEGER PRIMARY KEY AUTOINCREMENT，
+                    // 同一查询内 id 必然唯一；带组内下标会让「插入/删除一笔」把该日后续行的 key 全改掉。
                     item(key = "tx-" + tx.id) {
                         DayGroupRow(
                             first = index == 0,
-                            last = index == txs.lastIndex,
+                            last = index == entries.lastIndex,
                         ) {
                             TransactionRow(
                                 transaction = tx,
@@ -664,6 +712,9 @@ internal fun LazyListScope.financeMainItems(
                                 highlighted = tx.id == highlightId,
                                 enterIndex = enterIndex,
                                 anchorIndex = anchor,
+                                // 折叠行：整组笔数 + 本屏净额；单笔行两个参数都不生效
+                                groupCount = entry.totalCount,
+                                net = if (entry.isGroup) entry.net else null,
                                 // 只有「删除后的目标行」带焦点落点，其余行不多挂一个请求器
                                 modifier = if (focusRowId == tx.id && focusRequester != null) {
                                     Modifier.focusRequester(focusRequester)
@@ -672,7 +723,7 @@ internal fun LazyListScope.financeMainItems(
                                 },
                                 onClick = { onRowClick(tx) },
                             )
-                            if (index != txs.lastIndex) {
+                            if (index != entries.lastIndex) {
                                 HorizontalDivider(
                                     thickness = DividerDefaults.Thickness,
                                     color = tokens.borderSoft,
@@ -743,15 +794,16 @@ internal fun neighborRowIdAfterDelete(displayOrder: List<Long>, deletedId: Long)
  * 找不到该笔返回 null，调用方兜底把焦点落到明细区标题。
  */
 internal fun financeMainItemIndexOf(
-    grouped: Map<String, List<Transaction>>,
+    grouped: Map<String, List<ListEntry>>,
     txId: Long,
     headerItems: Int = FINANCE_MAIN_HEADER_ITEMS,
 ): Int? {
     var index = headerItems
-    grouped.forEach { (_, txs) ->
+    grouped.forEach { (_, entries) ->
         index++ // 日期分组头
-        txs.forEach { tx ->
-            if (tx.id == txId) return index
+        entries.forEach { entry ->
+            // 目标笔可能被折叠进组里（不是代表行）：落到它所在的那一行，而不是找不到
+            if (entry.representative.id == txId || entry.members.any { it.id == txId }) return index
             index++
         }
     }

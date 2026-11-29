@@ -169,6 +169,22 @@ class FinanceDao(internal val dbHelper: FinanceDatabaseHelper) {
     /** 按订单号查一条（**跨源**去重用：自动记账与导入的 source 前缀不同） */
     fun findByOrderId(orderId: String): Transaction? = transactionDao.findByOrderId(orderId)
 
+    // ========== 订单组（多笔折叠成一行） ==========
+
+    /** 把若干笔写进同一订单组：只改 group_key，不动金额 / 账户 / 日期 */
+    fun updateGroupKey(ids: List<Long>, groupKey: String): Int =
+        transactionDao.updateGroupKey(ids, groupKey)
+
+    /** 组内全部成员（按交易时间升序） */
+    fun findByGroupKey(groupKey: String): List<Transaction> = transactionDao.findByGroupKey(groupKey)
+
+    /** 组键 → 成员数（一次 GROUP BY，含其他月份） */
+    fun countByGroupKeys(keys: List<String>): Map<String, Int> = transactionDao.countByGroupKeys(keys)
+
+    /** 合并候选：某日期之后的交易（按时间倒序） */
+    fun getTransactionsSince(sinceDate: String, limit: Int = MERGE_CANDIDATE_LIMIT): List<Transaction> =
+        transactionDao.getTransactionsSince(sinceDate, limit)
+
     /** 把交易里旧的分类名批量改到新分类（迁移用；不动金额/余额/时间） */
     fun updateTransactionCategory(oldName: String, newName: String): Int =
         transactionDao.updateTransactionCategory(oldName, newName)

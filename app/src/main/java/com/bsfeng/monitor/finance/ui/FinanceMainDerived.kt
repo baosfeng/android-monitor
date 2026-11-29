@@ -37,6 +37,9 @@ internal fun groupLabel(date: String): String {
     return parsed.monthValue.toString() + " 月 " + parsed.dayOfMonth + " 日" + suffix
 }
 
+/** 折叠行徽标文案：与「自动」徽标同款胶囊，只写整组笔数（点进去能看到每一笔）。 */
+internal fun groupBadgeText(count: Int): String = "共 $count 笔"
+
 /** 最近 [days] 天（含今天）的笔数：日期为 ISO yyyy-MM-dd，可直接做字典序比较。 */
 internal fun recentDayCount(transactions: List<Transaction>, days: Int): Int {
     if (days <= 0) return 0

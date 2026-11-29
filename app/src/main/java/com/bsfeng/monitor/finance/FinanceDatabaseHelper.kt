@@ -26,8 +26,10 @@ class FinanceDatabaseHelper(context: Context) : SQLiteOpenHelper(
          *   两个账户才能把余额算对（[com.bsfeng.monitor.finance.FinanceManager] 按此双向增减）
          * - V4：给 (source, source_id) 与 order_id 建索引 —— 账单导入逐行查重，
          *   原先这两个条件都走全表扫描，上千条导入 × 上万行账本会把单事务拖到几十秒
+         * - V5：[TransactionEntity] 增 1 列 group_key —— 同一订单的多笔（拆单支付 / 退款）
+         *   共享一个标识，列表折叠成一行显示净额；老数据为空串表示独立一笔
          */
-        internal const val DATABASE_VERSION = 4
+        internal const val DATABASE_VERSION = 5
 
         @Volatile
         private var INSTANCE: FinanceDatabaseHelper? = null
@@ -61,6 +63,7 @@ class FinanceDatabaseHelper(context: Context) : SQLiteOpenHelper(
         // 账单导入的查重条件（V4 起；新库直接在这里建，老库由 onUpgrade 补）
         db.execSQL(DedupeIndex.SOURCE_ID)
         db.execSQL(DedupeIndex.ORDER_ID)
+        db.execSQL(GroupIndex.CREATE)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -91,6 +94,13 @@ class FinanceDatabaseHelper(context: Context) : SQLiteOpenHelper(
             db.execSQL(DedupeIndex.SOURCE_ID_IF_NOT_EXISTS)
             db.execSQL(DedupeIndex.ORDER_ID_IF_NOT_EXISTS)
         }
+        // V4 → V5：订单组的共享标识。老数据一律空串（= 每笔独立），不改任何既有行；
+        // 索引支撑「按组取成员」与「按组计数」，否则列表每次加载都要全表扫 group_key。
+        if (oldVersion < 5) {
+            val t = TransactionEntity.TABLE_NAME
+            db.execSQL("ALTER TABLE $t ADD COLUMN ${TransactionEntity.COL_GROUP_KEY} TEXT NOT NULL DEFAULT ''")
+            db.execSQL(GroupIndex.CREATE_IF_NOT_EXISTS)
+        }
     }
 
     /**
@@ -113,5 +123,13 @@ class FinanceDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
         val SOURCE_ID_IF_NOT_EXISTS = SOURCE_ID.replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ")
         val ORDER_ID_IF_NOT_EXISTS = ORDER_ID.replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ")
+    }
+
+    /** 订单组索引；理由同上，SQL 集中在这里，onCreate 与 onUpgrade 不各写一份。 */
+    private object GroupIndex {
+        private const val T = TransactionEntity.TABLE_NAME
+
+        val CREATE = "CREATE INDEX idx_finance_tx_group ON $T(${TransactionEntity.COL_GROUP_KEY})"
+        val CREATE_IF_NOT_EXISTS = CREATE.replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ")
     }
 }

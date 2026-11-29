@@ -26,7 +26,7 @@ internal val FinanceRouteSaver: Saver<FinanceRoute, Any> = listSaver(
             is FinanceRoute.EditTransaction -> with(route.transaction) {
                 listOf(
                     "edit", id, type, categoryName, amount, accountName, remark, tag,
-                    date, dateTime, createdAt, updatedAt, source, sourceId,
+                    date, dateTime, createdAt, updatedAt, source, sourceId, groupKey,
                 )
             }
             is FinanceRoute.Stats -> listOf("stats")
@@ -52,6 +52,8 @@ internal val FinanceRouteSaver: Saver<FinanceRoute, Any> = listSaver(
                     updatedAt = saved[11] as Long,
                     source = saved[12] as String,
                     sourceId = saved[13] as String,
+                    // 旧版本保存的列表只有 14 项，缺 groupKey 时按「未分组」恢复
+                    groupKey = saved.getOrNull(14) as? String ?: "",
                 )
             )
             "stats" -> FinanceRoute.Stats

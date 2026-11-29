@@ -182,4 +182,48 @@ class FinanceDatabaseMigrationTest {
         assertTrue("缺 (source, source_id) 索引：" + indexes, "idx_finance_tx_source_id" in indexes)
         assertTrue("缺 order_id 索引：" + indexes, "idx_finance_tx_order_id" in indexes)
     }
+
+    @Test
+    fun `V4 库升级到 V5 后补上组键列且老数据默认未分组`() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        FinanceDatabaseHelper.resetForTesting()
+        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
+
+        // 1) 造一个 V4 库（V3 的表结构 + 两个查重索引，但没有 group_key）
+        val v4CreateTable = v2CreateTable.replace(
+            "trade_time TEXT NOT NULL DEFAULT ''",
+            "trade_time TEXT NOT NULL DEFAULT '',\n            to_account_name TEXT NOT NULL DEFAULT ''",
+        )
+        val old = context.openOrCreateDatabase(FinanceDatabaseHelper.DATABASE_NAME, Context.MODE_PRIVATE, null)
+        old.execSQL(v4CreateTable)
+        old.execSQL(
+            "INSERT INTO finance_transactions (amount, remark, date, date_time, created_at, updated_at) " +
+                "VALUES (12.5, '老数据', '2026-10-01', '2026-10-01 10:00:00', 1, 1)"
+        )
+        old.version = 4
+        old.close()
+
+        // 2) 打开 → 触发 V4 → V5
+        val db = FinanceDatabaseHelper.getInstance(context).writableDatabase
+        assertEquals(FinanceDatabaseHelper.DATABASE_VERSION, db.version)
+
+        // 3) 老数据不丢，组键默认空串（= 独立一笔），不是 null
+        db.rawQuery("SELECT amount, group_key FROM finance_transactions", null).use { c ->
+            assertEquals(1, c.count)
+            assertTrue(c.moveToFirst())
+            assertEquals(12.5, c.getDouble(0), 0.001)
+            assertEquals("", c.getString(1))
+        }
+
+        // 4) 迁移后可以写组键并读回；组索引也建好了（列表按组取成员会用到）
+        db.execSQL("UPDATE finance_transactions SET group_key = 'g-new'")
+        db.rawQuery("SELECT group_key FROM finance_transactions", null).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("g-new", c.getString(0))
+        }
+        val indexes = mutableSetOf<String>()
+        db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'finance_transactions'", null)
+            .use { c -> while (c.moveToNext()) indexes += c.getString(0) }
+        assertTrue("缺 group_key 索引：" + indexes, "idx_finance_tx_group" in indexes)
+    }
 }

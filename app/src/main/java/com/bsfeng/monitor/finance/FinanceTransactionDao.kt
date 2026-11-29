@@ -7,6 +7,9 @@ import androidx.core.database.sqlite.transaction
 import android.database.sqlite.SQLiteDatabase
 import com.bsfeng.monitor.finance.model.Transaction
 
+/** 合并候选上限：近 180 天、最多 300 笔 —— 再多用户也翻不动，且一次加载全部行会拖慢抽屉。 */
+internal const val MERGE_CANDIDATE_LIMIT = 300
+
 /**
  * 交易记录数据访问（由 [FinanceDao] 持有并转发）。
  *
@@ -359,6 +362,77 @@ internal class FinanceTransactionDao(private val dbHelper: FinanceDatabaseHelper
             "1"
         )
         return TransactionEntity.listFromCursor(cursor).firstOrNull()
+    }
+
+
+    // ========== 订单组（同一订单的多笔折叠成一行） ==========
+
+    /**
+     * 把若干笔交易写进同一订单组：**只改 group_key**，不动金额 / 账户 / 日期 / 类型。
+     *
+     * 合并因此不需要余额副作用，也不会让统计口径变化 —— 每笔仍按自己的类型计入当月。
+     */
+    fun updateGroupKey(ids: List<Long>, groupKey: String): Int {
+        if (ids.isEmpty()) return 0
+        val db = dbHelper.writableDatabase
+        val cv = ContentValues().apply { put(TransactionEntity.COL_GROUP_KEY, groupKey) }
+        val placeholders = ids.joinToString(",") { "?" }
+        return db.update(
+            TransactionEntity.TABLE_NAME, cv,
+            "${TransactionEntity.COL_ID} IN ($placeholders)",
+            ids.map { it.toString() }.toTypedArray()
+        )
+    }
+
+    /** 组内全部成员，按交易时间**升序**（先发生的在前，编辑页按发生顺序展示）。 */
+    fun findByGroupKey(groupKey: String): List<Transaction> {
+        if (groupKey.isEmpty()) return emptyList()
+        val db = dbHelper.readableDatabase
+        val cursor = db.query(
+            TransactionEntity.TABLE_NAME, null,
+            "${TransactionEntity.COL_GROUP_KEY} = ?", arrayOf(groupKey),
+            null, null,
+            "${TransactionEntity.COL_DATE_TIME} ASC, ${TransactionEntity.COL_ID} ASC"
+        )
+        return TransactionEntity.listFromCursor(cursor)
+    }
+
+    /**
+     * 组键 → 成员数。列表要显示「共 N 笔」（含其他月份），逐组查库会把一屏 8 组变成 8 次 IO，
+     * 这里一次 GROUP BY 取完。
+     */
+    fun countByGroupKeys(keys: List<String>): Map<String, Int> {
+        if (keys.isEmpty()) return emptyMap()
+        val db = dbHelper.readableDatabase
+        val placeholders = keys.joinToString(",") { "?" }
+        val cursor = db.rawQuery(
+            "SELECT ${TransactionEntity.COL_GROUP_KEY}, COUNT(*) FROM ${TransactionEntity.TABLE_NAME} " +
+                "WHERE ${TransactionEntity.COL_GROUP_KEY} IN ($placeholders) " +
+                "GROUP BY ${TransactionEntity.COL_GROUP_KEY}",
+            keys.toTypedArray()
+        )
+        return cursor.use { c ->
+            val counts = mutableMapOf<String, Int>()
+            while (c.moveToNext()) counts[c.getString(0)] = c.getInt(1)
+            counts
+        }
+    }
+
+    /**
+     * 合并候选：某日期（含）之后的交易，按时间倒序。
+     *
+     * 候选不排除任何类型 —— 支出 + 退款本来就要能合到一组；排除自身与已选由 UI 侧做。
+     */
+    fun getTransactionsSince(sinceDate: String, limit: Int = MERGE_CANDIDATE_LIMIT): List<Transaction> {
+        val db = dbHelper.readableDatabase
+        val cursor = db.query(
+            TransactionEntity.TABLE_NAME, null,
+            "${TransactionEntity.COL_DATE} >= ?", arrayOf(sinceDate),
+            null, null,
+            "${TransactionEntity.COL_DATE} DESC, ${TransactionEntity.COL_DATE_TIME} DESC",
+            limit.toString()
+        )
+        return TransactionEntity.listFromCursor(cursor)
     }
 
     /** 把交易里旧的分类名批量改到新分类（迁移用；不动金额/余额/时间） */

@@ -8,6 +8,8 @@ import com.bsfeng.monitor.finance.CategoryAmount
 import com.bsfeng.monitor.finance.FinanceInsertSignal
 import com.bsfeng.monitor.finance.FinanceManager
 import com.bsfeng.monitor.finance.FinancePeriod
+import com.bsfeng.monitor.finance.ListEntry
+import com.bsfeng.monitor.finance.TransactionGrouping
 import com.bsfeng.monitor.finance.model.PeriodStats
 import com.bsfeng.monitor.finance.importer.BillImporter
 import com.bsfeng.monitor.finance.PandaImporter
@@ -50,6 +52,15 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     private val _monthlyTransactions = MutableStateFlow<List<Transaction>>(emptyList())
     val monthlyTransactions: StateFlow<List<Transaction>> = _monthlyTransactions.asStateFlow()
+
+    /**
+     * 组键 → 整组笔数（含其他月份）。
+     *
+     * 列表折叠成一行时要显示「共 N 笔」，N 必须是整组而不是当月那几笔；跨月组的当月成员
+     * 可能只有 1 笔，按当月数会显示成「共 1 笔」的假组。
+     */
+    private val _groupCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val groupCounts: StateFlow<Map<String, Int>> = _groupCounts.asStateFlow()
 
     private val _monthlyStats = MutableStateFlow(FinanceStats())
     val monthlyStats: StateFlow<FinanceStats> = _monthlyStats.asStateFlow()
@@ -350,6 +361,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             _loading.value = true
             try {
                 val transactions = manager.getMonthlyTransactions(yearMonth)
+                val counts = manager.countGroupMembers(TransactionGrouping.groupKeysOf(transactions))
                 val stats = manager.getMonthlyStats(yearMonth)
                 val breakdown = manager.getCategoryBreakdown(yearMonth)
                 val budgets = manager.getMonthlyBudget(yearMonth)
@@ -358,6 +370,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 val months = manager.getAvailableMonths()
                 if (token != loadSequence.get()) return@launch
                 _monthlyTransactions.value = transactions
+                _groupCounts.value = counts
                 _monthlyStats.value = stats
                 _categoryBreakdown.value = breakdown
                 _budgets.value = budgets
@@ -494,6 +507,102 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // ========== 订单组（合并 / 取消合并） ==========
+
+    /** 当前编辑的那笔所在组的全部成员（按发生时间升序）；未分组为空。 */
+    private val _groupMates = MutableStateFlow<List<Transaction>>(emptyList())
+    val groupMates: StateFlow<List<Transaction>> = _groupMates.asStateFlow()
+
+    /** 合并候选（近 180 天）；点开合并抽屉时才加载，避免每次进编辑页白读一次。 */
+    private val _mergeCandidates = MutableStateFlow<List<Transaction>>(emptyList())
+    val mergeCandidates: StateFlow<List<Transaction>> = _mergeCandidates.asStateFlow()
+
+    /** 合并 / 取消合并进行中：按钮据此禁用，挡住连点写两次。 */
+    private val _groupBusy = MutableStateFlow(false)
+    val groupBusy: StateFlow<Boolean> = _groupBusy.asStateFlow()
+
+    /**
+     * 编辑页进入 / 合并后刷新组信息：传 null（新增）直接清空，不读库。
+     *
+     * **按 id 重新读库**而不是用传进来的对象：合并刚发生时路由里的 `editing` 还是旧快照
+     * （groupKey 为空），拿旧对象查组会得到空列表，界面看起来像「合并没生效」。
+     */
+    fun loadGroupContext(transaction: Transaction?) {
+        val id = transaction?.id ?: 0L
+        if (id == 0L) {
+            _groupMates.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            _groupMates.value = runCatching {
+                val fresh = manager.getTransactionById(id)
+                val key = fresh?.groupKey.orEmpty()
+                if (key.isEmpty()) emptyList() else manager.getGroupMembers(key)
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    /** 点开「合并到同一订单」时加载候选；自身由 UI 侧按 id 排除。 */
+    fun loadMergeCandidates() {
+        viewModelScope.launch {
+            _mergeCandidates.value = runCatching { manager.getMergeCandidates() }.getOrDefault(emptyList())
+        }
+    }
+
+    /**
+     * 合并选中的若干笔；成功后刷新本月（折叠行立即生效）。
+     *
+     * @param onResult 真实结果：成功返回组键、不足两笔 / 写库失败返回 failure 或 null
+     */
+    fun mergeTransactions(ids: List<Long>, onResult: (Result<String?>) -> Unit = {}) {
+        if (_groupBusy.value) return
+        _groupBusy.value = true
+        viewModelScope.launch {
+            try {
+                val key = manager.mergeTransactions(ids)
+                if (key == null) {
+                    onResult(Result.success(null))
+                } else {
+                    _actionNotice.value = FinanceActionNotice(MERGE_NOTICE, deleted = false)
+                    loadMonth(_currentMonth.value)
+                    onResult(Result.success(key))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("FinanceViewModel", "合并交易失败", e)
+                _actionNotice.value = FinanceActionNotice(MERGE_FAILED_NOTICE, deleted = false)
+                onResult(Result.failure(e))
+            } finally {
+                _groupBusy.value = false
+            }
+        }
+    }
+
+    /** 把当前这笔移出组；组内只剩一笔时后端一并解散。 */
+    fun unmergeTransaction(id: Long, onResult: (Result<Boolean>) -> Unit = {}) {
+        if (_groupBusy.value) return
+        _groupBusy.value = true
+        viewModelScope.launch {
+            try {
+                val changed = manager.unmergeTransaction(id)
+                if (changed) {
+                    _actionNotice.value = FinanceActionNotice(UNMERGE_NOTICE, deleted = false)
+                    loadMonth(_currentMonth.value)
+                }
+                onResult(Result.success(changed))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("FinanceViewModel", "取消合并失败", e)
+                _actionNotice.value = FinanceActionNotice(UNMERGE_FAILED_NOTICE, deleted = false)
+                onResult(Result.failure(e))
+            } finally {
+                _groupBusy.value = false
+            }
+        }
+    }
+
     // ========== 预算操作 ==========
 
     /**
@@ -623,10 +732,17 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     // ========== 工具方法 ==========
 
-    /** 按日期分组的交易列表 */
-    fun getTransactionsGroupedByDate(transactions: List<Transaction>): Map<String, List<Transaction>> {
-        return transactions.groupBy { it.date }
-    }
+    /**
+     * 按日期分组的**折叠后**列表：同组多笔合成一行（代表行 = 组内第一笔）。
+     *
+     * 分组键仍取代表行的 `date`，所以日期头的顺序与数量跟折叠前一致；
+     * 组内其余成员不单独成行，但净额已按整组合并（见 [ListEntry.netAmount]）。
+     */
+    fun getEntriesGroupedByDate(
+        transactions: List<Transaction>,
+        counts: Map<String, Int>,
+    ): Map<String, List<ListEntry>> =
+        TransactionGrouping.fold(transactions, counts).groupBy { it.representative.date }
 
     /** 获取当月中文标题 "2024年5月" */
     fun getMonthDisplayName(yearMonth: String): String {
@@ -684,6 +800,12 @@ private const val DELETE_NOTICE: String = "已删除这笔交易"
 internal const val SAVE_FAILED_NOTICE: String = "保存失败 · 未写入，请重试"
 internal const val DELETE_FAILED_NOTICE: String = "删除失败 · 记录还在，请重试"
 internal const val UPDATE_FAILED_NOTICE: String = "保存失败 · 修改未写入，请重试"
+
+/** 合并 / 取消合并的提示文案（成功与失败分开，失败绝不复用「已合并」）。 */
+internal const val MERGE_NOTICE: String = "已合并为同一订单"
+internal const val MERGE_FAILED_NOTICE: String = "合并失败 · 未改动任何记录，请重试"
+internal const val UNMERGE_NOTICE: String = "已取消合并"
+internal const val UNMERGE_FAILED_NOTICE: String = "取消合并失败 · 记录未改动，请重试"
 
 /**
  * 保存成功文案（s05-save 逐字）：「已保存 · 支出 餐饮 ¥38.00」= 已保存 · 类型 分类 ¥金额。

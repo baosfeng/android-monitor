@@ -1,5 +1,6 @@
 package com.bsfeng.monitor.finance.ui
 
+import com.bsfeng.monitor.finance.ListEntry
 import com.bsfeng.monitor.finance.model.Transaction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -17,6 +18,9 @@ import org.junit.Test
 class RowFocusAfterDeleteTest {
 
     private fun tx(id: Long, date: String) = Transaction(id = id, date = date)
+
+    /** 未分组的一笔 = 只含自己的条目（折叠后的列表行） */
+    private fun row(tx: Transaction) = ListEntry(tx, listOf(tx), 1)
 
     @Test
     fun `删除中间一行焦点落下一行`() {
@@ -47,8 +51,8 @@ class RowFocusAfterDeleteTest {
     @Test
     fun `目标行的 item 下标含页头与日期头`() {
         val grouped = linkedMapOf(
-            "2026-10-03" to listOf(tx(1L, "2026-10-03"), tx(2L, "2026-10-03")),
-            "2026-10-02" to listOf(tx(3L, "2026-10-02")),
+            "2026-10-03" to listOf(row(tx(1L, "2026-10-03")), row(tx(2L, "2026-10-03"))),
+            "2026-10-02" to listOf(row(tx(3L, "2026-10-02"))),
         )
         // 页头 3 项 → [3]=日期头, [4]=tx-1, [5]=tx-2, [6]=日期头, [7]=tx-3
         assertEquals(4, financeMainItemIndexOf(grouped, 1L))
@@ -58,7 +62,7 @@ class RowFocusAfterDeleteTest {
 
     @Test
     fun `找不到的目标行返回 null 由调用方兜底`() {
-        val grouped = linkedMapOf("2026-10-03" to listOf(tx(1L, "2026-10-03")))
+        val grouped = linkedMapOf("2026-10-03" to listOf(row(tx(1L, "2026-10-03"))))
         assertNull(financeMainItemIndexOf(grouped, 999L))
     }
 

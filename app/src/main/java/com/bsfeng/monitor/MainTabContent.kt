@@ -217,7 +217,9 @@ internal fun MainTabContent(
                                 onFinanceRoute(FinanceRoute.Main)
                             }
                         },
-                        onDismiss = onBackToFinanceMain
+                        onDismiss = onBackToFinanceMain,
+                        // 「同一订单」卡里点另一笔：换成那笔的编辑路由（表单按 editingId 重置）
+                        onEditMate = { mate -> onFinanceRoute(FinanceRoute.EditTransaction(mate)) },
                     )
                 }
                 is FinanceRoute.Stats -> FinanceStatsScreen(

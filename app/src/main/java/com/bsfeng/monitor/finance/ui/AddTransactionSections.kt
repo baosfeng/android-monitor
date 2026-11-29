@@ -105,7 +105,7 @@ private val AMOUNT_ROW_H = 79.dp
  * padding 12/16 会让卡内每一行比原型左移 / 上移 1dp、宽 2dp。补偿按台账「自绘卡补 1dp」的口径
  * 加在内容内边距上（同 FinanceStatsDailyAvgCard）。
  */
-private val CARD_BORDER = 1.dp
+internal val CARD_BORDER = 1.dp
 
 /**
  * 卡片级锚点（s14a-amount / s14a-fields / s14a-receipt）的落点。
@@ -114,7 +114,7 @@ private val CARD_BORDER = 1.dp
  * 锚点落在卡片上会差 x 16 / w 32。
  */
 @Composable
-private fun AddTransactionFormSection(
+internal fun AddTransactionFormSection(
     anchor: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
