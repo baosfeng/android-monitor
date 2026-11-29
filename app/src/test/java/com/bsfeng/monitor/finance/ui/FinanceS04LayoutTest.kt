@@ -35,24 +35,27 @@ class FinanceS04LayoutTest {
 
     @Test
     fun `统计汇总 pane 的段落顺序与原型 DOM 顺序一致`() {
+        // 原型 s04:177-289：查询卡 → 本月 KPI → 当前档位三值卡 → 双入口。
+        // 原「三图卡」段（近 7 天 / 年度趋势 / 分类占比）已删除，能力移到统计分析页按档承担。
         assertEquals(
-            listOf("periodcard", "statskpis", "multiperiod", "entries", "charts"),
+            listOf("periodcard", "statskpis", "multiperiod", "entries"),
             FINANCE_STATS_PANE_SECTIONS,
         )
     }
 
     @Test
     fun `本月 KPI 卡排在多周期总花费之前`() {
-        // 原型 227-240 的 s04-kpis 在 241-256 的「多周期总花费」之前；反过来就会让视线第一落点变成五档支出
+        // 原型 s04:212 的 s04-kpis 在 s04:225 的「当前档位」三值卡之前；反过来视线第一落点会变成档位数字
         val kpi = FINANCE_STATS_PANE_SECTIONS.indexOf("statskpis")
         val multi = FINANCE_STATS_PANE_SECTIONS.indexOf("multiperiod")
         assertTrue("KPI 卡应先于多周期总花费出现", kpi >= 0 && multi >= 0 && kpi < multi)
     }
 
     @Test
-    fun `统计 pane 以时间单位查询卡开头并以三图卡收尾`() {
+    fun `统计 pane 以时间单位查询卡开头并以双入口收尾`() {
         assertEquals("periodcard", FINANCE_STATS_PANE_SECTIONS.first())
-        assertEquals("charts", FINANCE_STATS_PANE_SECTIONS.last())
+        // 收尾从「三图卡」改成「双入口」：跨维度图卡已删，双入口是原型 DOM 里最后一块
+        assertEquals("entries", FINANCE_STATS_PANE_SECTIONS.last())
     }
 
     @Test

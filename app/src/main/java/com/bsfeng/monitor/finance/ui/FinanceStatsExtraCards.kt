@@ -103,10 +103,12 @@ internal fun FinanceStatsCumulativeCard(
                 yTicks = 2,
                 yLabelRows = 2,
                 valueLabels = com.bsfeng.monitor.ui.components.ChartValueLabels.None,
+                // 累计折线也要能拖动连续读数（横向跨桶），纵向仍交给列表滚动
                 onIndexTap = { index ->
                     haptic(HapticTone.LIGHT)
                     onSelectIndex(index)
                 },
+                onIndexDrag = { index -> onSelectIndex(index) },
                 selectedIndex = selectedIndex.takeIf { it >= 0 },
             )
         }

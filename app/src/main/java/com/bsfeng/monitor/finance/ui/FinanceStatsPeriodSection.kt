@@ -27,8 +27,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import com.bsfeng.monitor.finance.CategoryAmount
 import com.bsfeng.monitor.finance.FinancePeriod
+import com.bsfeng.monitor.finance.model.PeriodBucket
 import com.bsfeng.monitor.finance.model.PeriodStats
 import com.bsfeng.monitor.finance.model.Transaction
+import com.bsfeng.monitor.ui.components.ChartFullscreenState
 import com.bsfeng.monitor.ui.components.Chip
 import com.bsfeng.monitor.ui.components.SegmentedControl
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
@@ -185,22 +187,64 @@ internal fun FinanceStatsPeriodPane(
     metric: S07Metric = S07Metric.EXPENSE,
     onMetricChange: (S07Metric) -> Unit = {},
     modifier: Modifier = Modifier,
+    /** 全屏浮窗状态（页面级，五档共用）。 */
+    fullscreen: ChartFullscreenState? = null,
+    /** 分类下钻的趋势桶（null = 未筛选）。 */
+    categoryTrend: List<PeriodBucket>? = null,
+    categoryTrendLoading: Boolean = false,
+    /** 上月同期（仅本月档）。 */
+    previousMonth: PeriodStats? = null,
 ) {
     when (unit) {
         FinancePeriod.DAY -> PaneColumn(modifier.testTag("s07-pane-day")) {
-            PaneContent(unit, stats, breakdown, today, yearMonth, transactions, selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange)
+            PaneContent(
+                unit, stats, breakdown, today, yearMonth, transactions,
+                selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange,
+                fullscreen = fullscreen,
+                categoryTrend = categoryTrend,
+                categoryTrendLoading = categoryTrendLoading,
+                previousMonth = previousMonth,
+            )
         }
         FinancePeriod.WEEK -> PaneColumn(modifier.testTag("s07-pane-week")) {
-            PaneContent(unit, stats, breakdown, today, yearMonth, transactions, selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange)
+            PaneContent(
+                unit, stats, breakdown, today, yearMonth, transactions,
+                selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange,
+                fullscreen = fullscreen,
+                categoryTrend = categoryTrend,
+                categoryTrendLoading = categoryTrendLoading,
+                previousMonth = previousMonth,
+            )
         }
         FinancePeriod.MONTH -> PaneColumn(modifier.testTag("s07-pane-month")) {
-            PaneContent(unit, stats, breakdown, today, yearMonth, transactions, selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange)
+            PaneContent(
+                unit, stats, breakdown, today, yearMonth, transactions,
+                selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange,
+                fullscreen = fullscreen,
+                categoryTrend = categoryTrend,
+                categoryTrendLoading = categoryTrendLoading,
+                previousMonth = previousMonth,
+            )
         }
         FinancePeriod.YEAR -> PaneColumn(modifier.testTag("s07-pane-year")) {
-            PaneContent(unit, stats, breakdown, today, yearMonth, transactions, selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange)
+            PaneContent(
+                unit, stats, breakdown, today, yearMonth, transactions,
+                selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange,
+                fullscreen = fullscreen,
+                categoryTrend = categoryTrend,
+                categoryTrendLoading = categoryTrendLoading,
+                previousMonth = previousMonth,
+            )
         }
         FinancePeriod.ALL -> PaneColumn(modifier.testTag("s07-pane-all")) {
-            PaneContent(unit, stats, breakdown, today, yearMonth, transactions, selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange)
+            PaneContent(
+                unit, stats, breakdown, today, yearMonth, transactions,
+                selectedCategory, onSelectCategory, selectedBucket, onSelectBucket, metric, onMetricChange,
+                fullscreen = fullscreen,
+                categoryTrend = categoryTrend,
+                categoryTrendLoading = categoryTrendLoading,
+                previousMonth = previousMonth,
+            )
         }
     }
 }

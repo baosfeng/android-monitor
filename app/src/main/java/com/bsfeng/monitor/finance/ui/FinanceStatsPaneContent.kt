@@ -9,7 +9,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.bsfeng.monitor.finance.CategoryAmount
+import com.bsfeng.monitor.ui.components.ChartFullscreenState
 import com.bsfeng.monitor.finance.FinancePeriod
+import com.bsfeng.monitor.finance.model.PeriodBucket
 import com.bsfeng.monitor.finance.model.PeriodStats
 import com.bsfeng.monitor.finance.model.Transaction
 import java.time.LocalDate
@@ -21,10 +23,12 @@ internal val DAY_HOUR_LABELS: List<String> = (0 until HOURS).map { it.toString()
 internal val MONTH_DAY_LABELS: List<String> = (1..31).map { it.toString() }
 
 /** 今日档的 X 轴抽稀步长：6 → 0 / 6 / 12 / 18 + 末位 23（原型只有这 5 个刻度）。 */
-private const val DAY_X_TICK_STEP = 6
+/** 今日档 X 轴抽稀步长（全屏浮窗也用它，两处必须同值）。 */
+internal const val DAY_X_TICK_STEP = 6
 
 /** 本月档的 X 轴抽稀步长：5 → 1 / 6 / 11 / 16 / 21 / 26 / 31（原型 data-chart-tick="5"）。 */
-private const val MONTH_X_TICK_STEP = 5
+/** 本月档 X 轴抽稀步长（同 [DAY_X_TICK_STEP]）。 */
+internal const val MONTH_X_TICK_STEP = 5
 
 /**
  * 一档的内容（锚点 s07-pane-{unit} 由 [FinanceStatsPeriodPane] 给）：
@@ -47,6 +51,13 @@ internal fun PaneContent(
     /** 本档的主图指标（页面级按档记忆）。 */
     metric: S07Metric,
     onMetricChange: (S07Metric) -> Unit,
+    /** 全屏浮窗状态（页面级：五档共用一份，切档不重置打开态）。 */
+    fullscreen: ChartFullscreenState? = null,
+    /** 分类下钻：非空时主图切成该分类逐桶趋势，卡头出现「只看 X」chip。 */
+    categoryTrend: List<PeriodBucket>? = null,
+    categoryTrendLoading: Boolean = false,
+    /** 上月同期（仅本月档用）：主图叠加虚线参考。null = 不画（还没有数据 / 非本月档）。 */
+    previousMonth: PeriodStats? = null,
 ) {
     val note = s07MainNote(unit, stats, today, transactions)
     val a11y = s07MainA11y(unit, stats, today)
@@ -60,15 +71,15 @@ internal fun PaneContent(
     when (unit) {
         FinancePeriod.DAY -> {
             BucketDetailHost(detail) {
-                FinanceStatsMetricBarChartCard(
+                MainChartCardFor(
                     unit = unit,
                     stats = stats,
                     today = today,
                     note = note,
                     a11yBase = a11y,
                     labelsFallback = DAY_HOUR_LABELS,
-                    modifier = Modifier.testTag("s07-chart-day"),
-                    metricModifier = Modifier.testTag("s07-metric-day"),
+                    chartTag = "s07-chart-day",
+                    metricTag = "s07-metric-day",
                     xTickStep = DAY_X_TICK_STEP,
                     // 数据层的 day 桶标签是两位「00..23」，原型横轴是单字 0/6/12/18/23
                     labelsOverride = DAY_HOUR_LABELS,
@@ -76,6 +87,12 @@ internal fun PaneContent(
                     onMetricChange = onMetricChange,
                     selectedIndex = selectedBucket,
                     onSelectIndex = onBucketTap,
+                    selectedCategory = selectedCategory,
+                    onSelectCategory = onSelectCategory,
+                    trend = categoryTrend,
+                    trendLoading = categoryTrendLoading,
+                    fullscreen = fullscreen,
+                    previousMonth = null,
                 )
             }
             FinanceStatsRankCard(
@@ -109,6 +126,12 @@ internal fun PaneContent(
                     selectedIndex = selectedBucket,
                     onSelectIndex = onBucketTap,
                     modifier = Modifier.testTag("s07-chart-week"),
+                    fullscreen = fullscreen,
+                    // 下钻：与其余四档同一条链路（本周粒度恒为 DAY，趋势 7 桶与主图对齐）
+                    selectedCategory = selectedCategory,
+                    onClearCategory = { onSelectCategory(null) },
+                    categoryTrend = categoryTrend,
+                    categoryTrendLoading = categoryTrendLoading,
                 )
             }
             FinanceStatsCumulativeCard(
@@ -133,20 +156,27 @@ internal fun PaneContent(
 
         FinancePeriod.MONTH -> {
             BucketDetailHost(detail) {
-                FinanceStatsMetricBarChartCard(
+                MainChartCardFor(
                     unit = unit,
                     stats = stats,
                     today = today,
                     note = note,
                     a11yBase = a11y,
                     labelsFallback = MONTH_DAY_LABELS,
-                    modifier = Modifier.testTag("s07-chart-month"),
-                    metricModifier = Modifier.testTag("s07-metric-month"),
+                    chartTag = "s07-chart-month",
+                    metricTag = "s07-metric-month",
                     xTickStep = MONTH_X_TICK_STEP,
                     metric = metric,
                     onMetricChange = onMetricChange,
                     selectedIndex = selectedBucket,
                     onSelectIndex = onBucketTap,
+                    selectedCategory = selectedCategory,
+                    onSelectCategory = onSelectCategory,
+                    trend = categoryTrend,
+                    trendLoading = categoryTrendLoading,
+                    fullscreen = fullscreen,
+                    // 本月档才叠上月同期虚线（锚点 s07-compare-month 落在绘图区盒上）
+                    previousMonth = previousMonth,
                 )
             }
             // 第四轮：本月日历热力图（主图之后、累计折线之前）；点某天 → 该日的桶下标，与主图 / 折线共用选中桶
@@ -200,6 +230,7 @@ internal fun PaneContent(
                     onMetricChange = onMetricChange,
                     selectedIndex = selectedBucket,
                     onSelectIndex = onBucketTap,
+                    fullscreen = fullscreen,
                 )
             }
             FinanceStatsCumulativeCard(
@@ -224,20 +255,26 @@ internal fun PaneContent(
 
         FinancePeriod.ALL -> {
             BucketDetailHost(detail) {
-                FinanceStatsMetricBarChartCard(
+                MainChartCardFor(
                     unit = unit,
                     stats = stats,
                     today = today,
                     note = note,
                     a11yBase = a11y,
                     labelsFallback = emptyList(),
-                    modifier = Modifier.testTag("s07-chart-all"),
-                    metricModifier = Modifier.testTag("s07-metric-all"),
+                    chartTag = "s07-chart-all",
+                    metricTag = "s07-metric-all",
                     xLabelMax = PERIOD_ALL_X_LABEL_MAX,
                     metric = metric,
                     onMetricChange = onMetricChange,
                     selectedIndex = selectedBucket,
                     onSelectIndex = onBucketTap,
+                    selectedCategory = selectedCategory,
+                    onSelectCategory = onSelectCategory,
+                    trend = categoryTrend,
+                    trendLoading = categoryTrendLoading,
+                    fullscreen = fullscreen,
+                    previousMonth = null,
                 )
             }
             FinanceStatsCumulativeCard(

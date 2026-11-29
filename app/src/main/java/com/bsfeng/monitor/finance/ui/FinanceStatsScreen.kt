@@ -43,12 +43,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.finance.CategoryAmount
 import com.bsfeng.monitor.finance.FinancePeriod
+import com.bsfeng.monitor.finance.model.PeriodBucket
 import com.bsfeng.monitor.finance.model.PeriodStats
 import com.bsfeng.monitor.finance.model.Transaction
 import com.bsfeng.monitor.ui.components.AppToast
 import com.bsfeng.monitor.ui.components.ErrorState
 import com.bsfeng.monitor.ui.components.FiveState
 import com.bsfeng.monitor.ui.components.MotionToken
+import com.bsfeng.monitor.ui.components.rememberChartFullscreenState
 import com.bsfeng.monitor.ui.components.rememberToastHostState
 import com.bsfeng.monitor.ui.components.staggerEnterAt
 import com.bsfeng.monitor.ui.foundation.pageBackdrop
@@ -104,9 +106,18 @@ fun FinanceStatsScreen(
     val monthBreakdown by (vm?.monthBreakdown ?: noBreakdown).collectAsState()
     val periodBreakdown by (vm?.periodBreakdown ?: noPeriodBreakdown).collectAsState()
     val toast = rememberToastHostState()
+    // 分类下钻 / 上月同期的数据源（页面级订阅：切档不重取，按档缓存见 ViewModel）
+    val categoryTrendMap by (vm?.categoryTrend ?: remember { MutableStateFlow<Map<String, List<PeriodBucket>>>(emptyMap()) })
+        .collectAsState()
+    val categoryTrendLoading by (vm?.categoryTrendLoading ?: remember { MutableStateFlow(false) })
+        .collectAsState()
+    val previousMonthMap by (vm?.previousMonthStats ?: remember { MutableStateFlow<Map<String, PeriodStats>>(emptyMap()) })
+        .collectAsState()
+    // 全屏浮窗：五档共用一份（切档不关闭浮窗，用户还在看那张图）
+    val fullscreen = rememberChartFullscreenState()
 
     // 档位：rememberSaveable 保住旋转 / 进程重建后的选择；默认「本月」（原型 #s07-period-month checked）
-    var periodIndex by rememberSaveable { mutableIntStateOf(financePeriodIndexOf(FinancePeriod.MONTH)) }
+    var periodIndex by rememberSaveable { mutableIntStateOf(financePeriodIndexOf(S07_DEFAULT_PERIOD)) }
     val unit = financePeriodAt(periodIndex)
     val today = remember { LocalDate.now() }
     // 本档数据源：本月档跟月份条走，其余档走五档一次取齐的结果
@@ -170,6 +181,15 @@ fun FinanceStatsScreen(
 
     // 进入本页 / 切月 / 数据刷新后重取「五档 + 各档分类构成」
     LaunchedEffect(currentMonth, transactions) { vm?.loadPeriods() }
+    // 本月档才要上月同期（翻月 / 首次进页各取一次；失败保留旧值口径由 ViewModel 保证）
+    LaunchedEffect(currentMonth) { vm?.loadPreviousMonth() }
+    // 切档 / 切分类后补齐该分类在本档的逐桶趋势（缓存命中时 ViewModel 内部直接返回）。
+    // 必须显式传 unit：s07 的档位是页面局部状态，与 ViewModel 的 selectedPeriod（默认今日）不是同一份值。
+    // key 带 currentMonth：本月档翻月后区间变了，必须按新月重取（否则筛选图还停在旧月份）
+    LaunchedEffect(unit, selectedCategory, currentMonth) {
+        val picked = selectedCategory ?: return@LaunchedEffect
+        vm?.loadCategoryTrend(picked, unit)
+    }
     // 锚点 s07-loading：加载超过 8s 自动转错误态
     LaunchedEffect(loadingLike) {
         loadTimedOut = false
@@ -290,8 +310,11 @@ fun FinanceStatsScreen(
                                         scrollAnchor = listState.firstVisibleItemIndex to
                                             listState.firstVisibleItemScrollOffset
                                         periodIndex = financePeriodIndexOf(period)
-                                        selectedCategory = null
+                                        // 切档**保留**分类筛选：五档都接通了下钻（本周档 2026-11 起补齐），
+                                        // 用户在看「餐饮 · 本月」→ 切本周继续看「餐饮 · 本周」；
+                                        // 趋势由下方 LaunchedEffect 按新档重取。
                                         selectedBucket = -1
+                                        fullscreen.close()
                                     },
                                     modifier = Modifier.testTag("s07-periodbar"),
                                 )
@@ -333,11 +356,25 @@ fun FinanceStatsScreen(
                                         yearMonth = currentMonth,
                                         transactions = transactions,
                                         selectedCategory = selectedCategory,
-                                        onSelectCategory = { selectedCategory = it },
+                                        onSelectCategory = { picked ->
+                                            selectedCategory = picked
+                                            // 选了分类就取该分类在当前档的逐桶趋势（显式传当前档）；
+                                            // 清除时不查库（恢复主图即可）
+                                            if (picked != null) vm?.loadCategoryTrend(picked, unit)
+                                        },
                                         selectedBucket = selectedBucket,
                                         onSelectBucket = { selectedBucket = it },
                                         metric = metric,
                                         onMetricChange = { metricByUnit[unit] = it },
+                                        fullscreen = fullscreen,
+                                        // 趋势按当前档 + 当前分类取（键由 ViewModel 拼，界面不自己拼）
+                                        categoryTrend = selectedCategory?.let { vm?.categoryTrendOf(unit.key, it) },
+                                        categoryTrendLoading = categoryTrendLoading,
+                                        previousMonth = if (unit == FinancePeriod.MONTH) {
+                                            previousMonthMap[currentMonth]
+                                        } else {
+                                            null
+                                        },
                                         // 切档入场：本档内容淡入 120ms（--dur-state）+ 上移 4dp。
                                         // 复用 staggerEnterAt：index 变即重播，maxSteps = 0 去掉逐项延迟，
                                         // riseFrom 4dp 落在绘制期 graphicsLayer（不改布局，不推动滚动）；
@@ -369,8 +406,33 @@ fun FinanceStatsScreen(
             onDismiss = { if (monthNotice != null) vm?.consumeMonthNotice() else toast.clear() },
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = t.space12),
         )
+
+        // 图表全屏（页面内浮窗最大化）：面板里重画当前档主图，读数与图形与卡片同源
+        S07FullscreenHost(
+            state = fullscreen,
+            unit = unit,
+            stats = stats,
+            metric = metric,
+            selectedBucket = selectedBucket,
+            onSelectBucket = { selectedBucket = it },
+            a11yLabel = s07MainA11y(unit, stats, today),
+            selectedCategory = selectedCategory,
+            categoryTrend = selectedCategory?.let { vm?.categoryTrendOf(unit.key, it) },
+            categoryTrendLoading = categoryTrendLoading,
+            previousMonth = if (unit == FinancePeriod.MONTH) {
+                s07PreviousSeries(stats, previousMonthMap[currentMonth])
+            } else {
+                null
+            },
+        )
     }
 }
+
+/** s07 页面的默认档（原型 #s07-period-month checked）。 */
+internal val S07_DEFAULT_PERIOD: FinancePeriod = FinancePeriod.MONTH
+
+/** s04 侧（ViewModel.selectedPeriod）的默认档；两者不同源，见 S07FilterPeriodTest。 */
+internal val S04_DEFAULT_PERIOD: FinancePeriod = FinancePeriod.DAY
 
 /** 切档入场位移 4dp；淡入 120ms 取 --dur-state（见 item(key = "pane") 的 staggerEnterAt 调用）。 */
 private val S07_PERIOD_SWITCH_RISE = 4.dp

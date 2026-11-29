@@ -102,6 +102,22 @@ internal fun s07MainCaption(unit: FinancePeriod, stats: PeriodStats?, today: Loc
     }
 }
 
+/**
+ * 分类下钻的图注（筛选态替代 [s07MainNote]）。
+ *
+ * 为什么必须分流：筛选态主图画的是「该分类逐桶趋势折线」，**没有**上月同期虚线；
+ * 沿用未筛选的图注会出现「文字写虚线、图上没有虚线」（真机实测发现）。
+ *
+ * 文案形态对齐原型 .s07-fplot 的读数行：「只看 购物 · 合计 ¥862 · 峰值 18 日 ¥96」。
+ * 全 0 趋势时只写合计，不写「峰值 —」（没有峰值的图不该出现一个占位峰值）。
+ */
+internal fun s07FilterNote(unit: FinancePeriod, category: String, trend: List<PeriodBucket>?): String {
+    val head = "只看 " + category + " · 合计 " + yen(trend?.sumOf { it.expense } ?: 0.0, 0)
+    val peak = trend?.maxByOrNull { it.expense }
+    if (peak == null || peak.expense <= 0.0) return head
+    return head + " · 峰值 " + peak.label + " " + s07AxisSuffix(unit) + " " + yen(peak.expense, 0)
+}
+
 /** 图 2 的标题（累计支出折线；全部档是累计净值折线）。 */
 internal fun s07ExtraTitle(unit: FinancePeriod): String = when (unit) {
     FinancePeriod.WEEK -> "本周累计支出"

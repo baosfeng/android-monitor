@@ -36,8 +36,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.finance.FinancePeriod
+import com.bsfeng.monitor.finance.model.PeriodBucket
 import com.bsfeng.monitor.finance.model.PeriodStats
+import androidx.compose.ui.platform.testTag
 import com.bsfeng.monitor.ui.components.AppCard
+import com.bsfeng.monitor.ui.components.ChartFullscreenState
 import com.bsfeng.monitor.ui.components.CHART_X_TICKS_MAX
 import com.bsfeng.monitor.ui.components.ChartFrame
 import com.bsfeng.monitor.ui.components.ChartFrameKind
@@ -62,11 +65,17 @@ private val OVERVIEW_ROW_GAP = 8.dp
 /** 概况卡行盒：原型 .s07-srow 的行高 = 17px × normal(1.47) ≈ 25。 */
 private val OVERVIEW_ROW_H = 25.dp
 
+/**
+ * 卡头标题的组件级标识（s12a 口径，与页面锚点分层：页面锚点在卡片本体上）。
+ * 布局回归测试用它量标题宽度（FinanceStatsHeaderLayoutTest）。
+ */
+internal const val S07_CARD_TITLE_TAG: String = "chart.card.title"
+
 /** 卡头副行（原型 .fine = --text-xs 12px）。 */
 private val CAPTION_TOP = 2.dp
 
 /**
- * 主图卡外壳：卡头（h2 + fine 副行 + 右侧指标分段或口径）+ 图表 + 底部一行。
+ * 主图卡外壳：卡头（第一行 h2 + 右侧动作，第二行 fine 副行 + 右侧指标分段）+ 图表 + 底部一行。
  *
  * 底部一行二选一：[readout] 非空时是交互读数，否则是 [note] 口径行 —— 读数只替换这一行，
  * 卡高稳定。锚点落在卡本体（361 宽）：左右 16 的间距必须在 tag 之外。
@@ -82,7 +91,12 @@ internal fun FinanceStatsMainCard(
     caption: String = "",
     meta: String = "",
     readout: String? = null,
-    headerTrailing: (@Composable () -> Unit)? = null,
+    /** 卡头**第一行**右侧动作（全屏按钮）；null = 不渲染。 */
+    headerAction: (@Composable () -> Unit)? = null,
+    /** 卡头**第二行**右侧控件（指标分段）；null = 该行只放口径副行 / meta。 */
+    headerSecondary: (@Composable () -> Unit)? = null,
+    /** 卡头下方的筛选 chip 槽（「只看 X」）；null = 不渲染、不占位。 */
+    filterChip: (@Composable () -> Unit)? = null,
     chart: @Composable () -> Unit,
 ) {
     val t = LocalDesignTokens.current
@@ -92,32 +106,55 @@ internal fun FinanceStatsMainCard(
         modifier = Modifier.padding(top = t.space3).padding(horizontal = t.space4).then(modifier),
         padding = t.space4 + 1.dp,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = t.fg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        // 卡头两级（真机实测：标题 + 指标分段 + 全屏按钮挤一行时，1080px 屏上标题只剩约 4 个汉字）：
+        // 第一行 = 标题 + 全屏按钮；第二行 = 口径副行 + 指标分段（右对齐）。
+        // 这样标题可用宽度 = 卡宽 − 2×padding − 44 − 8 ≈ 280px，五档标题都能写全。
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = t.fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                // 组件级标识（不是页面锚点）：卡头标题的可用宽度是「标题不被截断」的回归判据，
+                // 见 FinanceStatsHeaderLayoutTest。走常量以免被锚点对账当成「代码自造页面锚点」。
+                modifier = Modifier.weight(1f).testTag(S07_CARD_TITLE_TAG),
+            )
+            if (headerAction != null) {
+                Spacer(Modifier.width(t.space2))
+                headerAction()
+            }
+        }
+        if (caption.isNotEmpty() || meta.isNotEmpty() || headerSecondary != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = CAPTION_TOP),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (caption.isNotEmpty()) {
                     Text(
                         caption,
                         style = MaterialTheme.typography.labelSmall,
                         color = t.muted,
                         maxLines = 1,
-                        modifier = Modifier.padding(top = CAPTION_TOP),
+                        overflow = TextOverflow.Ellipsis,
+                        // 副行让位给右侧分段：分段固定 168dp，副行超长时先省略而不是把分段挤变形
+                        modifier = Modifier.weight(1f),
                     )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (headerSecondary != null) {
+                    Spacer(Modifier.width(t.space2))
+                    headerSecondary()
+                } else if (meta.isNotEmpty()) {
+                    Spacer(Modifier.width(t.space2))
+                    Text(meta, style = MaterialTheme.typography.bodySmall, color = t.meta, maxLines = 1)
                 }
             }
-            if (headerTrailing != null) {
-                Spacer(Modifier.width(t.space2))
-                headerTrailing()
-            } else if (meta.isNotEmpty()) {
-                Spacer(Modifier.width(t.space2))
-                Text(meta, style = MaterialTheme.typography.bodySmall, color = t.meta, maxLines = 1)
-            }
+        }
+        if (filterChip != null) {
+            Spacer(Modifier.height(t.space2))
+            filterChip()
         }
         Spacer(Modifier.height(t.space2))
         chart()
@@ -200,50 +237,128 @@ internal fun FinanceStatsMetricBarChartCard(
     onMetricChange: (S07Metric) -> Unit,
     selectedIndex: Int,
     onSelectIndex: (Int) -> Unit,
+    /** 分类下钻：选中分类名（非空时主图切成该分类逐桶趋势）。 */
+    selectedCategory: String? = null,
+    onClearCategory: () -> Unit = {},
+    /** 该分类的逐桶趋势（null = 还没取到，图上给「读取中」文案而不是一条 0 线）。 */
+    categoryTrend: List<PeriodBucket>? = null,
+    categoryTrendLoading: Boolean = false,
+    /** 是否处于「只看某分类」筛选态（与趋势是否已到达无关）。 */
+    filterActive: Boolean = false,
+    /** 全屏浮窗状态；null = 卡头不出现全屏按钮（默认，既有调用点零影响）。 */
+    fullscreen: ChartFullscreenState? = null,
+    /** 全屏按钮锚点（每档一个字面量）；[fullscreen] 非空时才挂。 */
+    fullscreenTag: String = "",
+    /** 上月同期（仅本月档传）：主图叠加虚线参考。 */
+    previousMonth: PeriodStats? = null,
 ) {
     val haptic = rememberHaptic()
+    val t = LocalDesignTokens.current
     val labels = labelsOverride ?: stats?.labels?.takeIf { it.isNotEmpty() } ?: labelsFallback
     val values = s07MetricValues(stats, metric).takeIf { it.isNotEmpty() } ?: List(labels.size) { 0f }
     val readout = stats?.buckets?.getOrNull(selectedIndex)?.let { bucket -> s07BarReadout(unit, bucket, metric) }
-    // 支出档没有正值可画（全退款）时，空白绘图区会被读成「图表坏了」：换成一句说明
+    // 图注按「是否筛选」分流：筛选态画的是该分类逐桶折线、没有上月同期虚线，
+    // 沿用未筛选图注会出现「文字写虚线、图上没有虚线」（真机实测发现）。
     val shownNote = when {
+        // 筛选态：只讲该分类自己的口径（合计 / 峰值），不提虚线、不提退款抵扣
+        filterActive || selectedCategory != null ->
+            selectedCategory?.let { s07FilterNote(unit, it, categoryTrend) }
+                ?: s07FilterCaption(unit, categoryTrend)
         // 全退款（支出档没有正值可画）→ 说明行
         metric == S07Metric.EXPENSE && values.none { it > 0f } -> s07EmptyChartNote(stats)
         // 收入 / 笔数档每笔都有桶，图注不能再说「退款不画柱」
         else -> s07NoteForMetric(note, metric)
     }
-    val a11y = if (readout != null) a11yBase + "，" + readout else a11yBase
+    // 未筛选 + 本月档且有上月同期：图注补一句「虚线 = 上月同期」（ChartFrame 只画线，文案由调用点负责）
+    val compareNote = if (previousMonth != null && !filterActive && selectedCategory == null) {
+        shownNote + " · 虚线 = 上月同期"
+    } else {
+        shownNote
+    }
+    val a11y = buildString {
+        append(if (readout != null) a11yBase + "，" + readout else a11yBase)
+        // 筛选态图上没有虚线，读屏也不该念
+        if (previousMonth != null && !filterActive && selectedCategory == null) append("，虚线 = 上月同期")
+        if (selectedCategory != null) append("，只看 " + selectedCategory)
+    }
     FinanceStatsMainCard(
-        title = s07MainTitle(unit, metric),
-        note = shownNote,
+        title = if (selectedCategory != null) selectedCategory + " 逐桶趋势" else s07MainTitle(unit, metric),
+        note = compareNote,
         modifier = modifier,
-        caption = s07MainCaption(unit, stats, today, metric),
+        // 筛选态 caption 只留档位口径（合计在卡底图注里，两处都写会重复）
+        caption = if (selectedCategory != null) unit.label + "口径" else s07MainCaption(unit, stats, today, metric),
         readout = readout,
-        headerTrailing = {
-            FinanceStatsMetricBar(metric = metric, onSelect = onMetricChange, modifier = metricModifier)
+        // 第一行右侧：只有全屏按钮（指标分段移到第二行，把整行宽度让给标题）
+        headerAction = fullscreen?.let { fs ->
+            {
+                S07FullscreenButton(
+                    onClick = fs::open,
+                    contentDescription = s07MainTitle(unit, metric) + "全屏",
+                    modifier = s07FullscreenTagOf(unit),
+                )
+            }
+        },
+        // 第二行右侧：指标分段（下钻时不显示：折线只有「该类支出」一条口径，切指标会自相矛盾）
+        headerSecondary = if (selectedCategory == null) {
+            {
+                FinanceStatsMetricBar(metric = metric, onSelect = onMetricChange, modifier = metricModifier)
+            }
+        } else {
+            null
+        },
+        filterChip = if (selectedCategory != null) {
+            {
+                S07FilterChip(
+                    category = selectedCategory,
+                    onClear = onClearCategory,
+                    modifier = s07FilterTagOf(unit),
+                )
+            }
+        } else {
+            null
         },
     ) {
-        StatsChartBox(
-            label = a11y,
-            modifier = Modifier.chartKeyNav(selectedIndex, values.size, onSelectIndex),
-        ) {
-            ChartFrame(
-                values = values,
-                xLabels = labels,
-                kind = ChartFrameKind.Bars,
-                title = "",
-                unit = "",
-                valueLabels = ChartValueLabels.Peak,
-                xTickStep = xTickStep,
-                xLabelMax = xLabelMax,
-                onIndexTap = { index ->
-                    haptic(HapticTone.LIGHT)
-                    onSelectIndex(index)
-                },
-                selectedIndex = selectedIndex.takeIf { it >= 0 },
-            )
-        }
+        val previousSeries = s07PreviousSeries(stats, previousMonth)
+        S07MainChart(
+            unit = unit,
+            stats = stats,
+            metric = metric,
+            values = values,
+            labels = labels,
+            selectedIndex = selectedIndex,
+            onSelectIndex = onSelectIndex,
+            a11yLabel = a11y,
+            // 锚点 s07-compare-month 落在绘图区盒上（只在本月档确有对比数据时出现）
+            modifier = s07CompareTagOf(previousSeries != null),
+            xTickStep = xTickStep,
+            xLabelMax = xLabelMax,
+            categoryTrend = categoryTrend,
+            categoryTrendLoading = categoryTrendLoading,
+            filterActive = filterActive,
+            // 长度必须与本月桶一一对齐，不等就不画（见 s07PreviousSeries 的注释）
+            previousMonth = previousSeries,
+        )
     }
+}
+
+/**
+ * 上月同期序列：与本月主图的桶逐一对应（同日号），**长度不等就返回 null（整条不画）**。
+ *
+ * 为什么不补 0：本月有 31 号、上月没有时，补 0 等于画出一条「上月 31 号花了 0 元」的折线，
+ * 而事实是「上月不存在这一天」。少画一段只是缺参考，画错一段是给出错误结论。
+ * 数据层已按日号 1..N 补齐缺天的桶（见 FinancePreviousPeriod），相等的情况才是常态。
+ */
+internal fun s07PreviousSeries(current: PeriodStats?, previous: PeriodStats?): List<Float>? {
+    val currentBuckets = current?.buckets.orEmpty()
+    val prevBuckets = previous?.buckets.orEmpty()
+    if (currentBuckets.isEmpty() || prevBuckets.size != currentBuckets.size) return null
+    return prevBuckets.map { it.expense.toFloat() }
+}
+
+/** 下钻态卡头副行：口径 + 合计（与主图同源，不写「本月」这类跨档字眼）。 */
+internal fun s07FilterCaption(unit: FinancePeriod, trend: List<PeriodBucket>?): String {
+    val total = trend?.sumOf { it.expense } ?: 0.0
+    return "逐桶趋势 · 合计 " + yen(total, 0) + " · " + unit.label + "口径"
 }
 
 /** 图表键盘：← → 移动选中桶（首末不回绕），Enter 无额外动作；与周卡 / 热力卡同一口径。 */

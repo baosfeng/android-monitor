@@ -7,6 +7,7 @@ package com.bsfeng.monitor.finance.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.finance.CategoryAmount
@@ -25,6 +27,7 @@ import com.bsfeng.monitor.ui.foundation.HapticTone
 import com.bsfeng.monitor.ui.foundation.rememberHaptic
 import com.bsfeng.monitor.ui.components.AppCard
 import com.bsfeng.monitor.ui.components.ChartFrame
+import com.bsfeng.monitor.ui.components.ChartFullscreenState
 import com.bsfeng.monitor.ui.components.ChartFrameKind
 import com.bsfeng.monitor.ui.components.ChartValueLabels
 import com.bsfeng.monitor.ui.components.DualLineChartFrame
@@ -58,6 +61,8 @@ internal fun FinanceStatsYearTrendCard(
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
     metricModifier: Modifier = Modifier,
+    /** 全屏浮窗状态；非空时卡头出现全屏按钮（锚点 s07-fullscreen-year）。 */
+    fullscreen: ChartFullscreenState? = null,
 ) {
     val t = LocalDesignTokens.current
     val haptic = rememberHaptic()
@@ -74,7 +79,16 @@ internal fun FinanceStatsYearTrendCard(
         modifier = modifier,
         caption = s07MainCaption(FinancePeriod.YEAR, stats, today, metric),
         readout = readout,
-        headerTrailing = {
+        headerAction = fullscreen?.let { fs ->
+            {
+                S07FullscreenButton(
+                    onClick = fs::open,
+                    contentDescription = s07MainTitle(FinancePeriod.YEAR, metric) + "全屏",
+                    modifier = s07FullscreenTagOf(FinancePeriod.YEAR),
+                )
+            }
+        },
+        headerSecondary = {
             FinanceStatsMetricBar(metric = metric, onSelect = onMetricChange, modifier = metricModifier)
         },
     ) {
@@ -93,10 +107,13 @@ internal fun FinanceStatsYearTrendCard(
                     yTicks = 2,
                     yLabelRows = 2,
                     valueLabels = ChartValueLabels.None,
+                    // 笔数折线也必须压缩刻度：年笔数会到四位数，窄卡片放不下
+                    compactAxis = true,
                     onIndexTap = { index ->
                         haptic(HapticTone.LIGHT)
                         onSelectIndex(index)
                     },
+                    onIndexDrag = { index -> onSelectIndex(index) },
                     selectedIndex = selectedIndex.takeIf { it >= 0 },
                 )
             } else {
@@ -109,10 +126,14 @@ internal fun FinanceStatsYearTrendCard(
                     primaryColor = expenseColor,
                     secondaryColor = incomeColor,
                     height = YEAR_TREND_PLOT_H,
+                    // 本年双线走压缩刻度（¥1.2万）：年累计到六位数，窄卡片必须压
+                    compactAxis = true,
                     onIndexTap = { index ->
                         haptic(HapticTone.LIGHT)
                         onSelectIndex(index)
                     },
+                    // 拖动连续读数（两条线共用同一个桶）
+                    onIndexDrag = { index -> onSelectIndex(index) },
                     selectedIndex = selectedIndex.takeIf { it >= 0 },
                 )
             }

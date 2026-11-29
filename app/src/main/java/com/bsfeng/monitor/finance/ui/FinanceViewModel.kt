@@ -10,6 +10,9 @@ import com.bsfeng.monitor.finance.FinanceManager
 import com.bsfeng.monitor.finance.FinancePeriod
 import com.bsfeng.monitor.finance.ListEntry
 import com.bsfeng.monitor.finance.TransactionGrouping
+import com.bsfeng.monitor.finance.TrendCache
+import com.bsfeng.monitor.finance.TrendGranularity
+import com.bsfeng.monitor.finance.model.PeriodBucket
 import com.bsfeng.monitor.finance.model.PeriodStats
 import com.bsfeng.monitor.finance.importer.BillImporter
 import com.bsfeng.monitor.finance.PandaImporter
@@ -405,6 +408,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                     _monthStats.value = aggregates.first
                     _monthBreakdown.value = aggregates.second
                 }
+                // 上月同期跟着浏览月一起刷新：参考线与本月柱必须同批到位，否则会出现
+                // 「柱子已经是 9 月、参考线还是 8 月」的错位一帧。
+                loadPreviousMonth()
                 _loadFailed.value = false
                 // 近 7 天卡与浏览月无关，但写操作后可能有新的一笔落进这 7 天，所以一起重取。
                 loadLastDays()
@@ -701,6 +707,131 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     /** 全库逐年的一级分类金额：分类 → (年份, 金额) 升序（缺年补 0.0）；全部档 Top5 分类的逐年折线用。 */
     suspend fun categoryYearlyTotals(categories: List<String>): Map<String, List<Pair<Int, Double>>> =
         manager.getCategoryYearlyTotals(categories)
+
+    // ========== 分类逐桶趋势 / 上月同期（s07 分类下钻与本月对比） ==========
+
+    /**
+     * 分类逐桶趋势缓存：键 = `"<unitKey>|<分类名>"`，值 = 该档区间内该分类的定长桶序列。
+     *
+     * 为什么按档缓存而不是只存"当前分类"：用户在五档之间来回切（今日 → 本年 → 今日）时，
+     * 回到同一档同一分类应当零等待、也不该重新查库；每个键只存最后一次的结果，内存上限是
+     * 档数 × 分类数，远小于任何明细缓存。
+     *
+     * 键里带 unitKey 而不是只带分类名：同一个分类在"本周"和"本年"区间不同，混用键会把
+     * 一种区间的柱画到另一种下面。
+     */
+    private val _categoryTrend = MutableStateFlow<Map<String, List<PeriodBucket>>>(emptyMap())
+    val categoryTrend: StateFlow<Map<String, List<PeriodBucket>>> = _categoryTrend.asStateFlow()
+
+    private val _categoryTrendLoading = MutableStateFlow(false)
+    val categoryTrendLoading: StateFlow<Boolean> = _categoryTrendLoading.asStateFlow()
+
+    /**
+     * 上月同期统计缓存：键 = 浏览月（yyyy-MM）。s07 本月档主图的对比参考线读它。
+     *
+     * 按浏览月缓存而不是只存一份：翻回上一个月时参考线立即就位，不必再查库。
+     */
+    private val _previousMonthStats = MutableStateFlow<Map<String, PeriodStats>>(emptyMap())
+    val previousMonthStats: StateFlow<Map<String, PeriodStats>> = _previousMonthStats.asStateFlow()
+
+    private val _previousMonthLoading = MutableStateFlow(false)
+    val previousMonthLoading: StateFlow<Boolean> = _previousMonthLoading.asStateFlow()
+
+    /** 分类趋势 / 上月同期的加载序号（同 [periodSequence] 口径：只让最新一次写状态）。 */
+    private val categoryTrendSequence = AtomicInteger(0)
+    private var categoryTrendJob: Job? = null
+    private val previousMonthSequence = AtomicInteger(0)
+    private var previousMonthJob: Job? = null
+
+    /** 分类趋势的缓存键（**唯一**一处拼法：读写两侧都走它，避免一处带空格一处不带）。 */
+    fun trendCacheKey(unitKey: String, category: String): String = TrendCache.trendKey(unitKey, category)
+
+    /** 已缓存的分类逐桶趋势；没取过返回 null（界面渲染占位而不是一条空折线）。 */
+    fun categoryTrendOf(unitKey: String, category: String): List<PeriodBucket>? =
+        _categoryTrend.value[trendCacheKey(unitKey, category)]
+
+    /** 已缓存的上月同期；没取过返回 null。 */
+    fun previousMonthStatsOf(yearMonth: String): PeriodStats? = _previousMonthStats.value[yearMonth]
+
+    /**
+     * 取**指定档** + 指定分类的逐桶趋势。
+     *
+     * @param period 要查的档位；null（默认）= 用 [selectedPeriod]（s04 侧口径，行为与改造前一致）。
+     *   s07 的档位是**页面局部状态**（默认本月），与 [selectedPeriod]（默认今日）不是同一份值：
+     *   不显式传就会把「今日该分类的小时桶」画在「本月逐日」的轴上（24 格 vs 31 格，整张图对不上）。
+     *
+     * 区间与粒度都从**已有状态**换算（不重新判定"今天是几号"）：本月档跟浏览月走（读 [monthStats]，
+     * 区间 1 日 .. 月末），其余档读 [allPeriodStats] 的对应档；粒度映射固定在
+     * [TrendGranularity.ofPeriod]，与主图分桶同构。还没取到该档统计时直接返回 —— 等统计到位后
+     * 由界面重新触发，免得用空区间查一次库得到一条 0 折线。
+     *
+     * 失败不清旧值（与 [loadPeriods] 同一口径）：一次读库抖动不该把已经画出来的折线变成空白。
+     */
+    fun loadCategoryTrend(category: String, period: FinancePeriod? = null) {
+        // 参数与局部值不同名：同名 val 会与形参「conflicting declarations」
+        val target = period ?: _selectedPeriod.value
+        val range = trendRangeOf(target) ?: return
+        val key = trendCacheKey(target.key, category)
+        val token = categoryTrendSequence.incrementAndGet()
+        categoryTrendJob?.cancel()
+        _categoryTrendLoading.value = true
+        categoryTrendJob = viewModelScope.launch {
+            val buckets = readOrNull("读取分类逐桶趋势失败") {
+                manager.getCategoryTrend(
+                    category = category,
+                    fromDate = range.first,
+                    toDate = range.second,
+                    granularity = TrendGranularity.ofPeriod(target),
+                )
+            }
+            if (token != categoryTrendSequence.get()) return@launch
+            _categoryTrend.value = TrendCache.keep(_categoryTrend.value, key, buckets)
+            _categoryTrendLoading.value = false
+        }
+    }
+
+    /** 某档的可比区间：本月档读浏览月统计，其余档读五档一次取齐的结果；都还没到时返回 null。 */
+    private fun trendRangeOf(period: FinancePeriod): Pair<String, String>? =
+        if (period == FinancePeriod.MONTH) {
+            _monthStats.value?.let { it.fromDate to it.toDate }
+        } else {
+            _allPeriodStats.value.firstOrNull { it.unitKey == period.key }?.let { it.fromDate to it.toDate }
+        }
+
+    /**
+     * 取当前浏览月的上月同期统计（s07 本月档对比参考线）；失败保留旧值、不清空。
+     *
+     * 只认 [currentMonth]，不看 [selectedPeriod]：参考线只属于本月档，翻到别的档不该多查一次库。
+     */
+    fun loadPreviousMonth() {
+        val month = _currentMonth.value
+        val token = previousMonthSequence.incrementAndGet()
+        previousMonthJob?.cancel()
+        _previousMonthLoading.value = true
+        previousMonthJob = viewModelScope.launch {
+            val stats = readOrNull("读取 $month 上月同期失败") { manager.getPreviousMonthStats(month) }
+            if (token != previousMonthSequence.get()) return@launch
+            _previousMonthStats.value = TrendCache.keep(_previousMonthStats.value, month, stats)
+            _previousMonthLoading.value = false
+        }
+    }
+
+    /**
+     * 读一次库：只吞 Exception、**重抛取消**，失败落 null（与 [runFinanceWrite] 同一条纪律）。
+     *
+     * 为什么抽出来：「失败保留旧值」是这个页面既有的口径（[loadPeriods]），落到调用方就是
+     * 「try/catch + 判 null + 只在成功时覆盖」，写两遍两处迟早会分叉成两种行为。
+     * 覆盖规则本身在 [TrendCache.keep] 里（纯逻辑，可 JVM 单测）。
+     */
+    private suspend fun <T> readOrNull(what: String, block: suspend () -> T): T? =
+        try {
+            block()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("FinanceViewModel", what, e)
+            null
+        }
 
     // ========== 工具方法 ==========
 

@@ -164,63 +164,74 @@ internal fun FinancePeriodQueryCard(
 internal const val PLACEHOLDER_AMOUNT: String = "—"
 
 /**
- * 多周期总花费卡（原型 s04 241-256）：今日 / 本周 / 本周三格 + 本年 / 全部两格，支出口径。
+ * 「当前档位 · {档位}」三值卡（原型 s04:225-266 的 s04-multiperiod）：
+ * 只显示**当前选中档**的支出 / 收入 / 结余，不再把五档并排列出。
  *
- * 五个金额来自一次 getPeriodStatsAll 的同一份结果，跨档之间天然同口径；
- * 某档缺失时显示「—」而不是 ¥0，避免把「没算出来」说成「没花钱」。
+ * 为什么改：五档同屏是上一版的遗留——同一屏出现「今日 / 本周 / 本月 / 本年 / 全部」五个支出，
+ * 读者没法判断自己在看哪一档。现在它跟随 unitbar，换档只换这一张卡（原型注释「换档只换这一张」）。
+ *
+ * 数据来自同一次 getPeriodStatsAll 里与 [selected] 同键的那一份；缺失时三格都给占位符，
+ * 不写 ¥0（那会被读成「本档没花钱」）。
  */
 @Composable
 internal fun FinanceMultiPeriodCard(
     allStats: List<PeriodStats>,
+    selected: FinancePeriod,
     modifier: Modifier = Modifier,
 ) {
     val t = LocalDesignTokens.current
+    val stats = allStats.firstOrNull { it.unitKey == selected.key }
+    val expense = stats?.totalExpense
+    val income = stats?.totalIncome
+    val balance = stats?.let { if (it.hasData) it.totalIncome - it.totalExpense else 0.0 }
     GlassCard(modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("多周期总花费", style = MaterialTheme.typography.headlineSmall, color = t.fg)
-            Text("支出口径", style = MaterialTheme.typography.labelSmall, color = t.meta)
+            Text(
+                "当前档位 · " + selected.label,
+                style = MaterialTheme.typography.headlineSmall,
+                color = t.fg,
+                maxLines = 1,
+            )
+            Text("同口径", style = MaterialTheme.typography.labelSmall, color = t.meta)
         }
         Spacer(Modifier.height(t.space3))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(t.space3),
         ) {
-            FINANCE_PERIOD_ORDER.subList(0, 3).forEach { period ->
-                KpiTile(
-                    label = period.label,
-                    value = periodExpenseText(allStats, period),
-                    color = t.expenseText,
-                    modifier = Modifier.weight(1f),
-                    labelStyle = MaterialTheme.typography.bodySmall,
-                    valueStyle = monitorMonoValue,
-                )
-            }
-        }
-        Spacer(Modifier.height(t.space2))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(t.space3),
-        ) {
-            FINANCE_PERIOD_ORDER.subList(3, FINANCE_PERIOD_ORDER.size).forEach { period ->
-                KpiTile(
-                    label = period.label,
-                    value = periodExpenseText(allStats, period),
-                    color = t.expenseText,
-                    modifier = Modifier.weight(1f),
-                    labelStyle = MaterialTheme.typography.bodySmall,
-                    valueStyle = monitorMonoValue,
-                )
-            }
+            KpiTile(
+                label = "支出",
+                value = expense?.let { yen(it, 0) } ?: PLACEHOLDER_AMOUNT,
+                color = t.expenseText,
+                modifier = Modifier.weight(1f),
+                labelStyle = MaterialTheme.typography.bodySmall,
+                valueStyle = monitorMonoValue,
+            )
+            KpiTile(
+                label = "收入",
+                value = income?.let { yen(it, 0) } ?: PLACEHOLDER_AMOUNT,
+                color = t.incomeText,
+                modifier = Modifier.weight(1f),
+                labelStyle = MaterialTheme.typography.bodySmall,
+                valueStyle = monitorMonoValue,
+            )
+            KpiTile(
+                label = "结余",
+                value = balance?.let { yen(it, 0) } ?: PLACEHOLDER_AMOUNT,
+                color = if ((balance ?: 0.0) >= 0.0) t.fg else t.expenseText,
+                modifier = Modifier.weight(1f),
+                labelStyle = MaterialTheme.typography.bodySmall,
+                valueStyle = monitorMonoValue,
+            )
         }
         Spacer(Modifier.height(t.space3))
-        // 审计 P2-6：原型卡底有两段说明（支持哪几档 + 三值口径），实现只剩右上「支出口径」四字。
-        // 压成一行（不换行、不省略）：说明是读一次就够的背景信息，占两行会把五格金额挤到屏幕外。
+        // 卡底一行说明：与统计分析页 KPI 同口径（原型 s04:266 的 .meta）
         Text(
-            "按日 / 周 / 月 / 年 / 全部统计，收入与结余同口径",
+            "与统计分析页 KPI 同口径 · 换档只换这一张",
             style = MaterialTheme.typography.labelSmall,
             color = t.meta,
             maxLines = 1,
@@ -236,18 +247,20 @@ internal fun periodExpenseText(allStats: List<PeriodStats>, period: FinancePerio
 /**
  * 统计汇总 pane 的段落顺序（原型 s04:177-289 的 DOM 顺序）。
  *
- * 顺序是原型口径的一部分：查询卡 → 本月 KPI（含预算环 + 今日摘要）→ 多周期总花费 → 双入口 → 三图卡。
+ * 顺序是原型口径的一部分：查询卡 → 本月 KPI（含预算环 + 今日摘要）→ 当前档位三值卡 → 双入口。
+ * 原来的「近 7 天 / 年度趋势 / 分类占比」三张固定跨维度图卡已删除：那三种能力都由统计分析页
+ * 按档承担，s04 只留「本档」的东西（见 anchor-retired.tsv 的作废登记）。
  * 收成常量后 [statsPane] 按它逐段派发，顺序只有一处定义，也才能被单测钉住。
  */
 internal val FINANCE_STATS_PANE_SECTIONS: List<String> =
-    listOf("periodcard", "statskpis", "multiperiod", "entries", "charts")
+    listOf("periodcard", "statskpis", "multiperiod", "entries")
 
 /**
- * 统计 pane 里受五态门控的三块：KPI 三值卡（s04:227）、多周期总花费（s04:242）、双入口（s04:259）
+ * 统计 pane 里受五态门控的三块：KPI 三值卡（s04:212）、当前档位三值卡（s04:225）、双入口（s04:270）
  * 原型都带 data-state-hide="loading empty error edge" —— 只在「有数据」态渲染。
  *
- * 查询卡（s04:177）与三图卡（s04:274-288）原型没有 state-hide，任何态都照常出现：
- * 空态下它们给的是「本档全是 0」的真实信息，收起来反而像整块功能坏了。
+ * 查询卡（s04:177）原型没有 state-hide，任何态都照常出现：空态下它给的是「本档全是 0」的
+ * 真实信息，收起来反而像整块功能坏了。
  */
 internal val FINANCE_STATS_PANE_STATE_GATED: Set<String> = setOf("statskpis", "multiperiod", "entries")
 
@@ -265,13 +278,11 @@ internal fun financeStatsSectionVisible(section: String, state: FiveState): Bool
  * statskpis / multiperiod / entries 三块整段不产生 item，顺序常量与其余段落保持原样。
  */
 internal fun LazyListScope.statsPane(
-    viewModel: FinanceViewModel,
     allPeriodStats: List<PeriodStats>,
     activePeriodStats: PeriodStats?,
-    lastDaysStats: PeriodStats?,
     selectedPeriod: FinancePeriod,
+    /** 本月统计（FinanceStats 口径）：KPI 卡固定本月，与 [selectedPeriod] 解耦。 */
     stats: FinanceStats,
-    categoryBreakdown: Map<String, Double>,
     overallBudget: Budget?,
     onPeriodSelect: (FinancePeriod) -> Unit,
     onStatsClick: () -> Unit,
@@ -314,7 +325,12 @@ internal fun LazyListScope.statsPane(
             // 否则会出现「档位切不了、但五个档的金额照常列着」的半开半关状态。
             "multiperiod" -> if (periodBarEnabled) {
                 item(key = "multiperiod") {
-                    FinanceMultiPeriodCard(allStats = allPeriodStats)
+                    // 锚点 s04-multiperiod：卡片本体（随档位换内容，位置不变）
+                    FinanceMultiPeriodCard(
+                        allStats = allPeriodStats,
+                        selected = selectedPeriod,
+                        modifier = Modifier.testTag("s04-multiperiod"),
+                    )
                 }
             }
 
@@ -326,15 +342,6 @@ internal fun LazyListScope.statsPane(
                 )
             }
 
-            "charts" -> item(key = "charts") {
-                FinanceStatsChartsSection(
-                    // 近 7 天卡用滚动 7 天（今天往前 6 天），不是五档里的「本周」（审计 s04 #32/#33）
-                    lastDaysStats = lastDaysStats,
-                    yearStats = viewModel.periodStatsOf(allPeriodStats, FinancePeriod.YEAR),
-                    stats = stats,
-                    categoryBreakdown = categoryBreakdown,
-                )
-            }
         }
     }
 }

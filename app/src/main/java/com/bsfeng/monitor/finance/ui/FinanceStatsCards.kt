@@ -51,7 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.bsfeng.monitor.finance.FinancePeriod
+import com.bsfeng.monitor.finance.model.PeriodBucket
 import com.bsfeng.monitor.finance.model.PeriodStats
+import com.bsfeng.monitor.ui.components.ChartFullscreenState
 import com.bsfeng.monitor.ui.components.animatedAmount
 import com.bsfeng.monitor.ui.components.keyboardFocusRing
 import com.bsfeng.monitor.ui.foundation.HapticTone
@@ -124,6 +127,14 @@ internal fun FinanceStatsWeekCard(
     selectedIndex: Int,
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** 全屏浮窗状态；非空时卡头出现全屏按钮（锚点 s07-fullscreen-week）。 */
+    fullscreen: ChartFullscreenState? = null,
+    /** 分类下钻：选中分类名（非空时主图从「每日收支分组柱」切成该分类逐日折线）。 */
+    selectedCategory: String? = null,
+    onClearCategory: () -> Unit = {},
+    /** 该分类的逐日趋势（7 个桶，与主图 7 天对齐）；null = 还没取到。 */
+    categoryTrend: List<PeriodBucket>? = null,
+    categoryTrendLoading: Boolean = false,
 ) {
     val t = LocalDesignTokens.current
     val haptic = rememberHaptic()
@@ -136,15 +147,63 @@ internal fun FinanceStatsWeekCard(
     val padRightPx = with(density) { WEEK_AXIS_PAD_RIGHT.toPx() }
     val a11y = if (readout != null) a11yBase + "，" + readout else a11yBase
     // 一组柱都没有正值（全退款）时给说明行，不留一张空网格
-    val shownNote = if (values.none { maxOf(it.first, it.second) > 0f }) s07EmptyChartNote(stats) else note
+    // 图注按「是否筛选」分流：筛选态画的是该类逐日折线，不能沿用「本周每日收支」的口径说明
+    val shownNote = when {
+        selectedCategory != null -> s07FilterNote(FinancePeriod.WEEK, selectedCategory, categoryTrend)
+        values.none { maxOf(it.first, it.second) > 0f } -> s07EmptyChartNote(stats)
+        else -> note
+    }
 
+    // 筛选态：主图换成该分类的逐日折线（与其余四档一致），读数/高亮仍是同一条链路
+    val filtered = selectedCategory != null
+    val trendLabels = categoryTrend?.map { it.label }.orEmpty()
+    val trendValues = categoryTrend?.map { it.expense.toFloat() }.orEmpty()
     FinanceStatsMainCard(
-        title = title,
+        title = if (filtered) selectedCategory + " 逐桶趋势" else title,
         note = shownNote,
         modifier = modifier,
-        meta = meta,
+        // 第二行左侧：筛选态只留档位口径（合计与峰值在卡底图注里，两处都写会重复）；
+        // 未筛选时本周没有指标分段，口径放右上（保持原样）
+        caption = if (filtered) FinancePeriod.WEEK.label + "口径" else "",
+        meta = if (filtered) "" else meta,
         readout = readout,
+        headerAction = fullscreen?.let { fs ->
+            {
+                S07FullscreenButton(
+                    onClick = fs::open,
+                    contentDescription = title + "全屏",
+                    modifier = s07FullscreenTagOf(FinancePeriod.WEEK),
+                )
+            }
+        },
+        filterChip = if (filtered) {
+            {
+                S07FilterChip(
+                    category = selectedCategory,
+                    onClear = onClearCategory,
+                    modifier = s07FilterTagOf(FinancePeriod.WEEK),
+                )
+            }
+        } else {
+            null
+        },
     ) {
+        if (filtered) {
+            // 与其余四档同一条下钻链路：折线 + 同一套选中桶 / 读数（粒度恒为 DAY，7 桶对齐）
+            S07MainChart(
+                unit = FinancePeriod.WEEK,
+                stats = stats,
+                metric = S07Metric.EXPENSE,
+                values = trendValues,
+                labels = trendLabels,
+                selectedIndex = selectedIndex,
+                onSelectIndex = onSelectIndex,
+                a11yLabel = if (readout != null) a11yBase + "，" + readout else a11yBase,
+                filterActive = true,
+                categoryTrend = categoryTrend,
+                categoryTrendLoading = categoryTrendLoading,
+            )
+        } else {
         StatsChartBox(
             label = a11y,
             modifier = Modifier
@@ -211,6 +270,7 @@ internal fun FinanceStatsWeekCard(
                     )
                 }
             }
+        }
         }
     }
 }

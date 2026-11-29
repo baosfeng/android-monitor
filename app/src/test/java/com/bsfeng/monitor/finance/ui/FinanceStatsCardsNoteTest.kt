@@ -13,8 +13,8 @@ class FinanceStatsCardsNoteTest {
     fun `图例上限取原型六行`() {
         // 原型 s07 的分类构成图例是 6 行（餐饮/交通/购物/娱乐/居住/医疗）
         assertEquals(6, CATEGORY_LIMIT)
-        // s04 分类占比环与 s07 同口径，图例行数（4）必须小于等于上限，否则会出现「环里没有的行」
-        assertTrue(FINANCE_RING_LEGEND_ROWS <= CATEGORY_LIMIT)
+        // s04 的「分类占比」跨维度卡已删除（口径由 s07 承担），这里只剩 s07 自己的上限断言
+        assertTrue(CATEGORY_LIMIT >= 1)
     }
 
     @Test

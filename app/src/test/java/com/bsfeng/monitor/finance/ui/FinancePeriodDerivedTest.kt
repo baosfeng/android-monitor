@@ -51,15 +51,16 @@ class FinancePeriodDerivedTest {
     }
 
     @Test
-    fun `年度趋势卡十二桶按原型跳奇数`() {
-        // 这张卡与五档年档同一口径；不传步长会退回等距抽稀
-        assertEquals(periodXTickStep(FinancePeriod.YEAR), S04_YEAR12_X_TICK_STEP)
+    fun `十二桶跳奇数与年档同源`() {
+        // s04 的「年度趋势」跨维度卡已删除，这条口径现在只由 s07 本年档承担；
+        // 仍钉住「12 桶必须跳奇数」，避免将来有人把 periodXTickStep 改回等距抽稀
         val labels = (1..12).map { it.toString() }
+        val step = periodXTickStep(FinancePeriod.YEAR)
         assertEquals(
             listOf("1", "3", "5", "7", "9", "11"),
-            chartXTicksByStep(labels, S04_YEAR12_X_TICK_STEP, keepLast = false).map { it.second },
+            chartXTicksByStep(labels, step ?: 1, keepLast = false).map { it.second },
         )
-        // 钉住「为什么必须传」：旧等距抽稀给 1/3/5/7/8/10/12（7 与 8 相邻，模拟器实测）
+        // 钉住「为什么必须传」：等距抽稀给 1/3/5/7/8/10/12（7 与 8 相邻，模拟器实测）
         assertEquals(listOf("1", "3", "5", "7", "8", "10", "12"), chartXLabelsOf(labels).map { it.second })
     }
 
@@ -82,8 +83,8 @@ class FinancePeriodDerivedTest {
     fun `五态门控只藏 KPI 多周期与双入口三块`() {
         // 原型 s04:227 / 242 / 259 带 data-state-hide="loading empty error edge"
         assertEquals(setOf("statskpis", "multiperiod", "entries"), FINANCE_STATS_PANE_STATE_GATED)
-        // 查询卡（s04:177）与三图卡（s04:274-288）任何态都显示
-        listOf("periodcard", "charts").forEach { section ->
+        // 查询卡（s04:177）任何态都显示：空态下它给的是「本档全是 0」的真实信息
+        listOf("periodcard").forEach { section ->
             FiveState.entries.forEach { state ->
                 assertTrue("$section 在 $state 下都应渲染", financeStatsSectionVisible(section, state))
             }
