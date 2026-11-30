@@ -189,7 +189,7 @@ class S07StatsParityTest {
                                     categoryCount = breakdown.size,
                                     onPrevious = {},
                                     onNext = {},
-                                    previousModifier = Modifier.testTag("s07-prev"),
+                                    modifier = Modifier.testTag("s07-prev"),
                                     nextModifier = Modifier.testTag("s07-next"),
                                 )
                             } else {

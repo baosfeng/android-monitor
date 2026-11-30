@@ -36,7 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +72,10 @@ internal fun BoxScope.MergeSheet(
     val t = LocalDesignTokens.current
     var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val pool = remember(candidates, self) { candidates.filter { it.id != self?.id } }
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * MERGE_LIST_MAX_SCREEN_RATIO).dp
+    // 用窗口容器高度而不是 Configuration.screenHeightDp：后者的 insets 语义随 targetSdk 变、
+    // 还会四舍五入到整 dp，浮层按它算高度的表现和真实可用窗口对不上。
+    val windowHeightDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val maxHeight = windowHeightDp * MERGE_LIST_MAX_SCREEN_RATIO
 
     SheetShell(title = "合并到同一订单", onDismiss = onDismiss) {
         Box(Modifier.fillMaxWidth().testTag("s14a-group-sheet")) {

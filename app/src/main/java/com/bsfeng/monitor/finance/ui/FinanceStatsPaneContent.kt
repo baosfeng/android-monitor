@@ -300,7 +300,7 @@ internal fun PaneContent(
     FinanceStatsOverviewCard(
         title = s07StatsTitle(unit),
         rows = s07StatsRows(unit, stats, today, yearMonth, transactions),
-        modifier = s07StatsTagOf(unit),
+        modifier = Modifier.s07StatsTagOf(unit),
     )
 }
 
@@ -320,10 +320,10 @@ private fun BucketDetailHost(detail: S07BucketDetail?, content: @Composable () -
  *
  * 用 when + 字面量而不是运行时拼接：锚点对账只认字面量或可追踪常量（同 s04 的 periodKpiTag）。
  */
-private fun s07StatsTagOf(unit: FinancePeriod): Modifier = when (unit) {
-    FinancePeriod.DAY -> Modifier.testTag("s07-stats-day")
-    FinancePeriod.WEEK -> Modifier.testTag("s07-stats-week")
-    FinancePeriod.MONTH -> Modifier.testTag("s07-stats-month")
-    FinancePeriod.YEAR -> Modifier.testTag("s07-stats-year")
-    FinancePeriod.ALL -> Modifier.testTag("s07-stats-all")
+private fun Modifier.s07StatsTagOf(unit: FinancePeriod): Modifier = when (unit) {
+    FinancePeriod.DAY -> testTag("s07-stats-day")
+    FinancePeriod.WEEK -> testTag("s07-stats-week")
+    FinancePeriod.MONTH -> testTag("s07-stats-month")
+    FinancePeriod.YEAR -> testTag("s07-stats-year")
+    FinancePeriod.ALL -> testTag("s07-stats-all")
 }

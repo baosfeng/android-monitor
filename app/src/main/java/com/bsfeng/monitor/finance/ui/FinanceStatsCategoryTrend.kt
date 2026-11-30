@@ -46,10 +46,10 @@ private const val S07_TREND_MONTH_TICK_STEP = 2
 private const val S07_TREND_YEAR_LABEL_MAX = 10
 
 /** 趋势小图锚点：本年 / 全部各一个字面量（账本由 leader 统一登记，本文件不写账本）。 */
-internal fun s07TrendAnchorOf(unit: FinancePeriod): Modifier = when (unit) {
-    FinancePeriod.YEAR -> Modifier.testTag("s07-trend-year")
-    FinancePeriod.ALL -> Modifier.testTag("s07-trend-all")
-    else -> Modifier
+internal fun Modifier.s07TrendAnchorOf(unit: FinancePeriod): Modifier = when (unit) {
+    FinancePeriod.YEAR -> testTag("s07-trend-year")
+    FinancePeriod.ALL -> testTag("s07-trend-all")
+    else -> this
 }
 
 /**
@@ -94,8 +94,8 @@ private sealed interface S07TrendState {
 internal fun FinanceStatsCategoryTrend(
     category: String,
     unit: FinancePeriod,
-    source: S07TrendSource? = null,
     modifier: Modifier = Modifier,
+    source: S07TrendSource? = null,
 ) {
     val t = LocalDesignTokens.current
     val owner = LocalContext.current as? ViewModelStoreOwner

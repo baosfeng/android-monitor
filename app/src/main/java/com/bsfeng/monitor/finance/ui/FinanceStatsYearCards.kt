@@ -84,7 +84,7 @@ internal fun FinanceStatsYearTrendCard(
                 S07FullscreenButton(
                     onClick = fs::open,
                     contentDescription = s07MainTitle(FinancePeriod.YEAR, metric) + "全屏",
-                    modifier = s07FullscreenTagOf(FinancePeriod.YEAR),
+                    modifier = Modifier.s07FullscreenTagOf(FinancePeriod.YEAR),
                 )
             }
         },
@@ -162,8 +162,8 @@ internal fun FinanceStatsTopCategoriesCard(
     /** 与环图例 / 排行共享的选中分类。 */
     selectedCategory: String?,
     onSelectCategory: (String?) -> Unit,
-    trendSource: S07TrendSource? = null,
     modifier: Modifier = Modifier,
+    trendSource: S07TrendSource? = null,
     legendModifier: Modifier = Modifier,
 ) {
     val t = LocalDesignTokens.current
@@ -197,7 +197,7 @@ internal fun FinanceStatsTopCategoriesCard(
                                     category = item.name,
                                     unit = unit,
                                     source = source,
-                                    modifier = s07TrendAnchorOf(unit),
+                                    modifier = Modifier.s07TrendAnchorOf(unit),
                                 )
                             }
                         }

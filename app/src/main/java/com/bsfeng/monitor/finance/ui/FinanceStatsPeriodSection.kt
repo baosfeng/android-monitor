@@ -77,7 +77,7 @@ internal fun FinanceStatsMonthBlock(
     categoryCount: Int,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
-    previousModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
     nextModifier: Modifier = Modifier,
     showToday: Boolean = false,
     onToday: () -> Unit = {},
@@ -109,7 +109,7 @@ internal fun FinanceStatsMonthBlock(
                             else -> false
                         }
                     },
-                previousModifier = previousModifier,
+                previousModifier = modifier,
                 nextModifier = nextModifier,
             )
             if (showToday) {
@@ -180,13 +180,13 @@ internal fun FinanceStatsPeriodPane(
     today: LocalDate,
     yearMonth: String,
     transactions: List<Transaction>,
+    modifier: Modifier = Modifier,
     selectedCategory: String? = null,
     onSelectCategory: (String?) -> Unit = {},
     selectedBucket: Int = -1,
     onSelectBucket: (Int) -> Unit = {},
     metric: S07Metric = S07Metric.EXPENSE,
     onMetricChange: (S07Metric) -> Unit = {},
-    modifier: Modifier = Modifier,
     /** 全屏浮窗状态（页面级，五档共用）。 */
     fullscreen: ChartFullscreenState? = null,
     /** 分类下钻的趋势桶（null = 未筛选）。 */

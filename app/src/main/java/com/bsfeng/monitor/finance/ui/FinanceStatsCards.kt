@@ -172,7 +172,7 @@ internal fun FinanceStatsWeekCard(
                 S07FullscreenButton(
                     onClick = fs::open,
                     contentDescription = title + "全屏",
-                    modifier = s07FullscreenTagOf(FinancePeriod.WEEK),
+                    modifier = Modifier.s07FullscreenTagOf(FinancePeriod.WEEK),
                 )
             }
         },
@@ -181,7 +181,7 @@ internal fun FinanceStatsWeekCard(
                 S07FilterChip(
                     category = selectedCategory,
                     onClear = onClearCategory,
-                    modifier = s07FilterTagOf(FinancePeriod.WEEK),
+                    modifier = Modifier.s07FilterTagOf(FinancePeriod.WEEK),
                 )
             }
         } else {

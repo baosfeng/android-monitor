@@ -61,7 +61,7 @@ class FinanceStatsHeaderLayoutTest {
                             S07FullscreenButton(
                                 onClick = {},
                                 contentDescription = current.title + "全屏",
-                                modifier = s07FullscreenTagOf(current.unit),
+                                modifier = Modifier.s07FullscreenTagOf(current.unit),
                             )
                         },
                         headerSecondary = if (current.withMetricBar) {

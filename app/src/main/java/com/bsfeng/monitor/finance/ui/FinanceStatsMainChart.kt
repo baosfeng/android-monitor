@@ -53,12 +53,12 @@ import com.bsfeng.monitor.ui.theme.fgFade
 internal const val S07_COMPONENT_FULLSCREEN_TAG: String = "chart.fullscreen"
 
 /** 筛选 chip 的锚点（每档一个字面量，运行时拼接的对账脚本认不出）。 */
-internal fun s07FilterTagOf(unit: FinancePeriod): Modifier = when (unit) {
-    FinancePeriod.DAY -> Modifier.testTag("s07-filter-day")
-    FinancePeriod.WEEK -> Modifier.testTag("s07-filter-week")
-    FinancePeriod.MONTH -> Modifier.testTag("s07-filter-month")
-    FinancePeriod.YEAR -> Modifier.testTag("s07-filter-year")
-    FinancePeriod.ALL -> Modifier.testTag("s07-filter-all")
+internal fun Modifier.s07FilterTagOf(unit: FinancePeriod): Modifier = when (unit) {
+    FinancePeriod.DAY -> testTag("s07-filter-day")
+    FinancePeriod.WEEK -> testTag("s07-filter-week")
+    FinancePeriod.MONTH -> testTag("s07-filter-month")
+    FinancePeriod.YEAR -> testTag("s07-filter-year")
+    FinancePeriod.ALL -> testTag("s07-filter-all")
 }
 
 /**
@@ -66,16 +66,16 @@ internal fun s07FilterTagOf(unit: FinancePeriod): Modifier = when (unit) {
  *
  * 写成条件分支而不是运行时拼串：对账脚本只认字面量 / 可追踪常量。
  */
-internal fun s07CompareTagOf(active: Boolean): Modifier =
-    if (active) Modifier.testTag("s07-compare-month") else Modifier
+internal fun Modifier.s07CompareTagOf(active: Boolean): Modifier =
+    if (active) testTag("s07-compare-month") else this
 
 /** 全屏按钮锚点（每档一个字面量）。 */
-internal fun s07FullscreenTagOf(unit: FinancePeriod): Modifier = when (unit) {
-    FinancePeriod.DAY -> Modifier.testTag("s07-fullscreen-day")
-    FinancePeriod.WEEK -> Modifier.testTag("s07-fullscreen-week")
-    FinancePeriod.MONTH -> Modifier.testTag("s07-fullscreen-month")
-    FinancePeriod.YEAR -> Modifier.testTag("s07-fullscreen-year")
-    FinancePeriod.ALL -> Modifier.testTag("s07-fullscreen-all")
+internal fun Modifier.s07FullscreenTagOf(unit: FinancePeriod): Modifier = when (unit) {
+    FinancePeriod.DAY -> testTag("s07-fullscreen-day")
+    FinancePeriod.WEEK -> testTag("s07-fullscreen-week")
+    FinancePeriod.MONTH -> testTag("s07-fullscreen-month")
+    FinancePeriod.YEAR -> testTag("s07-fullscreen-year")
+    FinancePeriod.ALL -> testTag("s07-fullscreen-all")
 }
 
 /**

@@ -294,7 +294,7 @@ internal fun FinanceStatsMetricBarChartCard(
                 S07FullscreenButton(
                     onClick = fs::open,
                     contentDescription = s07MainTitle(unit, metric) + "全屏",
-                    modifier = s07FullscreenTagOf(unit),
+                    modifier = Modifier.s07FullscreenTagOf(unit),
                 )
             }
         },
@@ -311,7 +311,7 @@ internal fun FinanceStatsMetricBarChartCard(
                 S07FilterChip(
                     category = selectedCategory,
                     onClear = onClearCategory,
-                    modifier = s07FilterTagOf(unit),
+                    modifier = Modifier.s07FilterTagOf(unit),
                 )
             }
         } else {
@@ -329,7 +329,7 @@ internal fun FinanceStatsMetricBarChartCard(
             onSelectIndex = onSelectIndex,
             a11yLabel = a11y,
             // 锚点 s07-compare-month 落在绘图区盒上（只在本月档确有对比数据时出现）
-            modifier = s07CompareTagOf(previousSeries != null),
+            modifier = Modifier.s07CompareTagOf(previousSeries != null),
             xTickStep = xTickStep,
             xLabelMax = xLabelMax,
             categoryTrend = categoryTrend,

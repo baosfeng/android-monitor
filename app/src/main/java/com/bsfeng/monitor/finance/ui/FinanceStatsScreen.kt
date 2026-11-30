@@ -326,7 +326,7 @@ fun FinanceStatsScreen(
                                         categoryCount = monthBreakdown.size,
                                         onPrevious = onPreviousMonth,
                                         onNext = onNextMonth,
-                                        previousModifier = Modifier.testTag("s07-prev").focusRequester(monthPrevFocus),
+                                        modifier = Modifier.testTag("s07-prev").focusRequester(monthPrevFocus),
                                         nextModifier = Modifier.testTag("s07-next"),
                                         // 浏览月 ≠ 当前月才出现；点击回当月并重取当月数据（loadMonth）
                                         showToday = currentMonth != FinanceViewModel.currentMonthStr(),
