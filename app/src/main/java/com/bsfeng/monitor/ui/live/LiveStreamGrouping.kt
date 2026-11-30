@@ -51,7 +51,7 @@ fun groupStreamDesc(
     now: Long = System.currentTimeMillis(),
     zone: ZoneId = ZoneId.systemDefault(),
 ): List<HourGroup> {
-    if (period.streamGranularity == StreamGranularity.HOUR) return groupByHourDesc(events)
+    if (period.streamGranularity == StreamGranularity.HOUR) return groupByHourDesc(events, zone)
     val windowStart = windowOf(period, now, zone).startAt(0)
     return events
         .groupBy { dayBucketOf(it.timestamp, windowStart, zone) }

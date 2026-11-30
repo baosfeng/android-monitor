@@ -63,8 +63,14 @@ fun hourOfTimestamp(timestamp: Long): Int = zonedOf(timestamp).hour
 
 fun hourLabel(hour: Int): String = String.format(Locale.US, "%02d:00", hour)
 
-fun groupByHourDesc(events: List<Record>): List<HourGroup> =
-    events.groupBy { hourOfTimestamp(it.timestamp) }
+/**
+ * 小时分组：组按小时（[zone] 口径）倒序，组内按时间倒序。
+ *
+ * [zone] 必须与调用方算档位窗口时用的时区一致：日粒度按调用方传的 zone 分桶，
+ * 小时粒度若另用系统时区，同一份数据在「今日」与「近 7 天」两档会按不同时区归组。
+ */
+fun groupByHourDesc(events: List<Record>, zone: ZoneId = ZoneId.systemDefault()): List<HourGroup> =
+    events.groupBy { Instant.ofEpochMilli(it.timestamp).atZone(zone).hour }
         .entries
         .sortedByDescending { it.key }
         .map { entry ->
