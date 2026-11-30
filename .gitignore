@@ -122,6 +122,15 @@ tools/
 .open-design/shots/s21-*
 # 轨迹卡精度表达三版原型（结论已提炼进 31-variants.md，逐版截图按取证产物处理）
 .open-design/shots/t31-*
+# 概览/实时/广告/统计四屏「按档位重画」的过程截图（s01/s02/s03/s07 的 r2~r5 轮次，
+# 含原型渲染与实现截图对照）：结论已提炼进 08-prototype.html 与原型实现对齐台账，
+# 逐轮截图按取证产物处理。不带轮次号的 s04-* 等原图仍入库，故只忽略 r-轮次前缀。
+.open-design/shots/s01-*
+.open-design/shots/s02-*
+.open-design/shots/s03-*
+.open-design/shots/s04-r5-*
+.open-design/shots/s07-*
+.open-design/shots/p2/
 
 ## ==============================
 ## 交互契约的评审过程记录
