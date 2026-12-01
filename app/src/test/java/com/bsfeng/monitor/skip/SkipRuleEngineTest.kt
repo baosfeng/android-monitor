@@ -190,6 +190,42 @@ class SkipRuleEngineTest {
         )
     }
 
+    // ==================== 根节点包名校验（真实事故回归） ====================
+
+    @Test
+    fun `节点树包名与窗口事件不一致时不点击 也不记录`() {
+        // 复现 2026-12-01 22:29:55：窗口事件声明的包名在扫广告，
+        // 拿到的却是另一个 App 的树（里面恰好有「跳过广告」文案）。
+        // 旧实现会命中并真的点掉它 —— 真机记成「跳过 权限控制器 广告」。
+        //
+        // 这里用一个**能真正命中**的场景构造（自家规则 + 外来树）：只靠
+        // GLOBAL_EXCLUDED_PACKAGES 挡不住所有组合，包名校验才是唯一的通用闸。
+        val foreign = tree(listOf(node(text = "跳过广告"))).apply {
+            packageName = "com.other.app"
+        }
+        addRule(matches = listOf("[text=\"跳过广告\"]"))
+        rootProvider = { foreign }
+
+        engine.onWindowChanged(testPackage, "com.test.app.MainActivity")
+        advance(500)
+
+        assertTrue("包名不一致时绝不能点：" + results, results.isEmpty())
+        assertTrue("也不能记成未确认成功", unconfirmedResults.isEmpty())
+    }
+
+    @Test
+    fun `根节点包名缺失时同样拒绝点击`() {
+        // 取不到包名的 ROM：无法证明这棵树属于目标 App，宁可少跳一次
+        val anonymous = tree(listOf(node(text = "跳过广告"))).apply { packageName = null }
+        addRule(matches = listOf("[text=\"跳过广告\"]"))
+        rootProvider = { anonymous }
+
+        engine.onWindowChanged(testPackage, "com.test.app.MainActivity")
+        advance(500)
+
+        assertTrue(results.isEmpty())
+    }
+
     // ==================== 基本命中 ====================
 
     @Test
