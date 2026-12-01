@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BatteryFull
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Visibility
@@ -116,9 +117,19 @@ internal fun SettingsMonitorSection(rt: SettingsScreenRuntime) {
     // ③ 电池优化：冻结提示（有缺口才出现）+ 忽略电池优化跳转
     SettingsBatteryCard(rt)
 
-    // ④ 运行时权限：逐项展示 + 就地申请。放在通知卡之前 —— 通知也是这张表里的一项，
-    // 两处都能进系统通知页，但「缺哪一项、缺了会怎样」只有这张卡说得清。
-    SettingsPermissionCard(rt)
+    // ④ 权限入口：完整清单（运行时 / 特殊 / 安装时授予）在独立一页，这里只给一行入口。
+    // 不在设置页内联整张表：光运行时权限就有 6 项、每项三行说明，会把本页撑爆；
+    // 而合规要看的是「一次讲全」，那需要一页的空间。
+    AppCard(Modifier.padding(horizontal = t.space4), padding = 0.dp) {
+        TokenRow(
+            title = "权限说明",
+            // 单行（maxLines = 1）：太长会被截成「数...」，短到一眼读完即可
+            subtitle = "用途 · 拒绝后果 · 数据去向",
+            icon = Icons.Outlined.Security,
+            onClick = { rt.onOpenPermissionPanel() },
+            trailing = { TailChevron() },
+        )
+    }
 
     // ⑤ 系统通知：跳系统通知页（本 App 不发营销推送，只有事件提醒与传送通知）
     AppCard(Modifier.padding(horizontal = t.space4), padding = 0.dp) {

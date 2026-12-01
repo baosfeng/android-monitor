@@ -111,6 +111,7 @@ fun SettingsScreen(
         onNavigateToQuotaSettings = onNavigateToQuotaSettings,
         onNavigateToTotp = onNavigateToTotp ?: {},
         onNavigateToBudget = onNavigateToBudget,
+        onOpenSubPage = onOpenSubPage,
     )
     val t = rt.t
     val context = rt.context

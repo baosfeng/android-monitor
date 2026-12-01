@@ -62,7 +62,10 @@ enum class SettingsSubPage(
     TRANSPORT_RECEIVING_DETAIL("传送 · 接收", "本机名称 · 后台接收 · 自动关闭 · 接收目录", indexEntry = false),
     TRANSPORT_ALERTS_DETAIL("传送 · 提醒与配对", "提示音 · 免配对窗口 · 体积阈值", indexEntry = false),
     TOTP_DETAIL("验证器", "TOTP 二次验证码 · 账户管理 · 备份与导入", indexEntry = false),
-    WIDGET_DETAIL("桌面小组件", "隐藏金额 · 六个组件添加到桌面", indexEntry = false);
+    WIDGET_DETAIL("桌面小组件", "隐藏金额 · 六个组件添加到桌面", indexEntry = false),
+    // 权限说明独立成页：合规要求「一次讲全」，而三类权限（无障碍 / 运行时 / 安装时授予）
+    // 光运行时就有 6 项、每项三行说明，内联进设置页会把那一页撑爆。
+    PERMISSION_DETAIL("权限说明", "申请了什么 · 用来做什么 · 不给会怎样 · 数据去向", indexEntry = false);
 
     companion object {
         /**
@@ -156,6 +159,9 @@ internal fun settingsParentOf(page: SettingsSubPage): SettingsSubPage? = when (p
     SettingsSubPage.WIDGET_DETAIL,
     -> SettingsSubPage.FEATURE
 
+    // 权限说明从「监控与采集」进：它讲的是这台设备上被监控的内容都用到了什么权限
+    SettingsSubPage.PERMISSION_DETAIL -> SettingsSubPage.GENERAL
+
     SettingsSubPage.TRANSPORT_RECEIVING_DETAIL,
     SettingsSubPage.TRANSPORT_ALERTS_DETAIL,
     -> SettingsSubPage.TRANSPORT_DETAIL
@@ -184,6 +190,7 @@ internal fun settingsPageIcon(page: SettingsSubPage): ImageVector = when (page) 
     SettingsSubPage.TRANSPORT_RECEIVING_DETAIL -> Icons.Outlined.Settings
     SettingsSubPage.TRANSPORT_ALERTS_DETAIL -> Icons.Outlined.Settings
     SettingsSubPage.QUOTA_DETAIL -> Icons.Outlined.AccountBalanceWallet
+    SettingsSubPage.PERMISSION_DETAIL -> Icons.Outlined.Security
     SettingsSubPage.LOCATION_DETAIL -> Icons.Outlined.LocationOn
     SettingsSubPage.TOTP_DETAIL -> Icons.Outlined.Security
     SettingsSubPage.WIDGET_DETAIL -> Icons.Outlined.Widgets

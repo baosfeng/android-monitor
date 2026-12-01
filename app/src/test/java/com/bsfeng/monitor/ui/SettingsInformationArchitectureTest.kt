@@ -68,6 +68,8 @@ class SettingsInformationArchitectureTest {
             SettingsSubPage.WIDGET_DETAIL,
             SettingsSubPage.TRANSPORT_RECEIVING_DETAIL,
             SettingsSubPage.TRANSPORT_ALERTS_DETAIL,
+            // 权限说明从「监控与采集」页的入口卡进（rt.onOpenPermissionPanel）
+            SettingsSubPage.PERMISSION_DETAIL,
         )).toSet()
         SettingsSubPage.entries.forEach { page ->
             assertTrue(

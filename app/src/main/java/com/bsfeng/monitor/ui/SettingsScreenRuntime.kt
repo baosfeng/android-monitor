@@ -80,6 +80,8 @@ internal fun rememberSettingsScreenRuntime(
     onNavigateToQuotaSettings: () -> Unit,
     onNavigateToTotp: (Boolean) -> Unit,
     onNavigateToBudget: (() -> Unit)?,
+    /** 打开二级页：权限面板这类「从设置页内钻进去」的入口要用。 */
+    onOpenSubPage: (SettingsSubPage) -> Unit = {},
 ): SettingsScreenRuntime {
     val t = LocalDesignTokens.current
     val context = LocalContext.current
@@ -176,6 +178,25 @@ internal fun rememberSettingsScreenRuntime(
     }
 
     /**
+     * 跳「应用信息 → 权限」页（权限面板里特殊权限那一行用）。
+     *
+     * 无障碍无法从应用内直接打开：系统只认用户在「设置 → 无障碍 → 已下载的应用」里手动勾选，
+     * 应用侧能做的只有把用户送到应用详情页，并在面板文案里写清具体层级。
+     */
+    fun openPermissionAppSettings() {
+        val opened = runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", context.packageName, null),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            true
+        }.getOrDefault(false)
+        if (!opened) toast.show("请在系统设置 → 应用 → 权限里手动开启")
+    }
+
+    /**
      * 跳「应用信息 → 权限」页。
      *
      * 只在「前台已授权、缺始终允许」这一态使用：Android 11+ 的后台定位不允许在弹窗里授予，
@@ -267,6 +288,8 @@ internal fun rememberSettingsScreenRuntime(
         reloadCounters = reloadCounters,
         setFeature = ::setFeature,
         openLocationAppSettings = ::openLocationAppSettings,
+        openPermissionAppSettings = ::openPermissionAppSettings,
+        onOpenPermissionPanel = { onOpenSubPage(SettingsSubPage.PERMISSION_DETAIL) },
         deviceId = viewModel.getDeviceId().take(8),
         onTogglePause = viewModel::togglePause,
         onSetWatchWindowMs = viewModel::setWatchWindowMs,

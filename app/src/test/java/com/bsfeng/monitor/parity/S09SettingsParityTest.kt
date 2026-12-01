@@ -260,6 +260,9 @@ private fun rememberFakeRuntime(
             reloadCounters = {},
             setFeature = setFeature,
             openLocationAppSettings = {},
+            // 权限面板的两个入口：本用例只做布局对齐，不点权限（对齐口径不看系统权限状态）
+            openPermissionAppSettings = {},
+            onOpenPermissionPanel = {},
             deviceId = "示例设备",
             onTogglePause = {},
             onSetWatchWindowMs = {},

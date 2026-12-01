@@ -85,6 +85,10 @@ internal class SettingsScreenRuntime(
     val reloadCounters: () -> Unit,
     val setFeature: (Feature, Boolean) -> Unit,
     val openLocationAppSettings: () -> Unit,
+    /** 跳应用详情的权限页（权限面板里无障碍那一行用）。 */
+    val openPermissionAppSettings: () -> Unit,
+    /** 打开「权限说明」子页（设置页那张入口卡用）。 */
+    val onOpenPermissionPanel: () -> Unit,
     /** 设备标识（页头副标题用，已截前 8 位）。 */
     val deviceId: String,
     // 三个由 MainViewModel 承担的动作以回调形式持有：分区组件因此不依赖 ViewModel，

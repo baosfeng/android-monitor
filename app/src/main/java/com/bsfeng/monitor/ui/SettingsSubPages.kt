@@ -39,5 +39,6 @@ internal fun SettingsSubPageBody(
         SettingsSubPage.LOCATION_DETAIL -> SettingsLocationDetail(rt)
         SettingsSubPage.TOTP_DETAIL -> SettingsTotpFeatureCard(rt)
         SettingsSubPage.WIDGET_DETAIL -> SettingsWidgetDetail(rt)
+        SettingsSubPage.PERMISSION_DETAIL -> SettingsPermissionPanel(rt)
     }
 }
