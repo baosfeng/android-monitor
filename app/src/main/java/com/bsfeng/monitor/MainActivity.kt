@@ -49,6 +49,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bsfeng.monitor.util.PermissionCatalog
 import com.bsfeng.monitor.feature.AppTab
 import com.bsfeng.monitor.feature.Feature
 import com.bsfeng.monitor.feature.FeatureCatalog
@@ -180,11 +181,11 @@ class MainActivity : ComponentActivity() {
             DesignTokenCatalog.dumpAll(active).forEach { android.util.Log.i("TokenDump", it) }
         }
 
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        // POST_NOTIFICATIONS 是 API 33+ 的运行时权限：29–32 没有该权限，直接申请会被拒
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !nm.areNotificationsEnabled()) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
-        }
+        // ===== 运行时权限：一次补齐，清单与口径见 PermissionCatalog =====
+        // 旧实现只在这里申请通知权限，其余（运动 / 电话状态）从来没弹过窗 —— 而 Android 上
+        // **从未 requestPermissions 过的权限不会出现在应用信息列表**，用户想开都找不到入口。
+        // 首次进入申请全部缺失项；已经拒绝过的系统不会再弹，这一步是空转，交给设置页逐项引导。
+        if (savedInstanceState == null) requestMissingPermissionsOnFirstRun()
 
         setContent {
             MainContent(
@@ -196,7 +197,35 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * 首次进入申请全部缺失的运行时权限。
+     *
+     * 只在冷启动（savedInstanceState == null）跑一次：旋转 / 进程内重建再弹窗会打断用户。
+     * 已被拒绝（含「不再询问」）的权限系统不会再弹，这里也照常提交 —— 提交本身没有副作用，
+     * 而「从未申请过」的权限一旦提交过，就会出现在应用信息列表里，用户才能自己去开。
+     */
+    private fun requestMissingPermissionsOnFirstRun() {
+        val missing = runCatching {
+            PermissionCatalog.missingPermissions(
+                this,
+                Build.VERSION.SDK_INT,
+                // 通知在 API 33 以下不存在；位置与后台定位由设置页那条引导链单独管（要分两步）
+                onlyTargets = listOf(
+                    PermissionCatalog.NOTIFICATIONS,
+                    PermissionCatalog.ACTIVITY_RECOGNITION,
+                    PermissionCatalog.PHONE_STATE,
+                ),
+            )
+        }.getOrDefault(emptyList())
+        if (missing.isEmpty()) return
+        runCatching { requestPermissions(missing.toTypedArray(), REQUEST_CODE_PERMISSIONS) }
+            .onFailure { android.util.Log.w("MainActivity", "权限申请失败", it) }
+    }
+
     companion object {
+        /** 启动时批量申请运行时权限的 requestCode（与通知点击等其它入口分开）。 */
+        private const val REQUEST_CODE_PERMISSIONS = 1002
+
         /** 启动/通知点击时指定目标 Tab 的 Intent extra。 */
         const val EXTRA_START_TAB = "com.bsfeng.monitor.EXTRA_START_TAB"
 

@@ -56,6 +56,9 @@ class AutoBookEngine(internal val service: AccessibilityService) {
      */
     private val pageChangeDetector = AutoBookPageChangeDetector()
 
+    /** 上一次真正读节点树的时刻：内容变化事件的最小收集间隔闸（见 onAccessibilityEvent）。 */
+    private var lastCollectAtMs = 0L
+
     /** 正在弹窗/已弹窗的这笔：防同一笔的连续事件重复建浮窗（detail 分支也要挡） */
     @Volatile internal var pendingOverlaySourceId: String? = null
 
@@ -161,6 +164,16 @@ class AutoBookEngine(internal val service: AccessibilityService) {
         val now = System.currentTimeMillis()
         val eventAt = now
         val isWindowStateChange = eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+
+        // **先按时间闸粗筛，再读节点树**（顺序是 ANR 修复的关键，别换回去）。
+        // CONTENT_CHANGED 每 100ms 就有一批，而 collectPageLines 要逐个子节点做跨进程
+        // getChild（每个最长阻塞数秒）。旧顺序是「先整树读、再算指纹去重」，于是同一个页面上
+        // 每秒要读十几次全树 —— 真机 ANR（2026-12-01 20:26，主线程停在
+        // NodeTextCollector.getChild）就是这条链路把主线程钉死，连带 WorkManager 的
+        // onStartJob 也等不到主线程而超时。
+        // 页面切换事件永远放行（低频且关键），内容变化限定最小间隔。
+        if (!isWindowStateChange && now - lastCollectAtMs < COLLECT_MIN_INTERVAL_MS) return
+        lastCollectAtMs = now
 
         val lines = collectPageLines(packageName)
         val linesAt = System.currentTimeMillis()
@@ -299,6 +312,15 @@ class AutoBookEngine(internal val service: AccessibilityService) {
 
     internal companion object {
         const val TAG = "AutoBook"
+
+        /**
+         * 内容变化事件的最小收集间隔：200ms。
+         *
+         * 系统对 CONTENT_CHANGED 是「每 100ms 一批」地投递，逐条读全树等于每秒十几次跨进程遍历；
+         * 而支付页渲染完成到可读的间隔实测约 940ms —— 200ms 的闸既不会错过渲染完成那一刻，
+         * 又把读树次数压到最多 5 次/秒。页面切换（WINDOW_STATE_CHANGED）不设闸。
+         */
+        const val COLLECT_MIN_INTERVAL_MS = 200L
 
         /** 落库来源前缀，最终 source 形如 auto_alipay / auto_wechat */
         const val SOURCE_PREFIX = "auto_"

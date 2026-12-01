@@ -116,7 +116,11 @@ internal fun SettingsMonitorSection(rt: SettingsScreenRuntime) {
     // ③ 电池优化：冻结提示（有缺口才出现）+ 忽略电池优化跳转
     SettingsBatteryCard(rt)
 
-    // ④ 系统通知：跳系统通知页（本 App 不发营销推送，只有事件提醒与传送通知）
+    // ④ 运行时权限：逐项展示 + 就地申请。放在通知卡之前 —— 通知也是这张表里的一项，
+    // 两处都能进系统通知页，但「缺哪一项、缺了会怎样」只有这张卡说得清。
+    SettingsPermissionCard(rt)
+
+    // ⑤ 系统通知：跳系统通知页（本 App 不发营销推送，只有事件提醒与传送通知）
     AppCard(Modifier.padding(horizontal = t.space4), padding = 0.dp) {
         TokenRow(
             title = "系统通知",

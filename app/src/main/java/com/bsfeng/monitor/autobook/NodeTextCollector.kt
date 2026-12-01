@@ -1,6 +1,7 @@
 package com.bsfeng.monitor.autobook
 
 import android.graphics.Rect
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
@@ -13,8 +14,21 @@ import android.view.accessibility.AccessibilityNodeInfo
  */
 object NodeTextCollector {
 
+    private const val TAG = "AutoBook"
+
     /** 单次最多遍历的节点数：支付详情页通常 100~300 个节点，600 足够且不会拖慢主线程 */
     const val MAX_NODES = 600
+
+    /**
+     * 单次收集的耗时上限：主线程上最多花这么久。
+     *
+     * **这是 ANR 防线，不是性能优化**。真机 ANR（2026-12-01 20:26）的主线程栈就停在这里：
+     * node.getChild(index) 每次都是一次跨进程调用（AccessibilityInteractionClient 里
+     * 等锁最长 5 秒），600 个节点的树因此能把主线程钉住十几秒 —— 而主线程同时还要分发
+     * 系统广播与触摸事件，超时 8 秒即 ANR。到点就带着已有的文本返回：少几个节点只影响
+     * 字段识别率，卡死整机更糟。
+     */
+    const val BUDGET_MS = 800L
 
     /**
      * 收集一屏的文本节点（去重 + 限制节点数）。
@@ -27,9 +41,14 @@ object NodeTextCollector {
      *   详见 docs/记账/微信支付页识别调研.md 的「待真机验证的实验清单」。
      *   忽略坐标后所有节点坐标为 (0,0)，**不能**用于分行解析，只能用来排查。
      */
-    fun collect(root: AccessibilityNodeInfo?, ignoreBounds: Boolean = false): List<NodeText> {
+    fun collect(
+        root: AccessibilityNodeInfo?,
+        ignoreBounds: Boolean = false,
+        budgetMs: Long = BUDGET_MS,
+    ): List<NodeText> {
         if (root == null) return emptyList()
 
+        val deadline = System.currentTimeMillis() + budgetMs
         val result = ArrayList<NodeText>(64)
         val seen = HashSet<String>(64)
         val pending = ArrayDeque<AccessibilityNodeInfo>()
@@ -39,7 +58,13 @@ object NodeTextCollector {
         pending.addLast(root)
         var visited = 0
 
+        var truncated = false
         while (pending.isNotEmpty() && visited < MAX_NODES) {
+            // 时间到就收工：每个 getChild 都可能阻塞到 5 秒，节点数上限挡不住跨进程的慢
+            if (System.currentTimeMillis() > deadline) {
+                truncated = true
+                break
+            }
             val node = pending.removeLast()
             visited++
 
@@ -55,11 +80,21 @@ object NodeTextCollector {
                 }
             }
 
-            for (index in 0 until node.childCount) {
+            val childCount = node.childCount
+            for (index in 0 until childCount) {
+                // 预算在子节点循环里也要检查：一屏 300 个子节点的单次 getChild 累积同样能超
+                if (System.currentTimeMillis() > deadline) {
+                    truncated = true
+                    break
+                }
                 val child = node.getChild(index) ?: continue
                 borrowed.add(child)
                 pending.addLast(child)
             }
+            if (truncated) break
+        }
+        if (truncated) {
+            Log.d(TAG, "节点收集超预算（${budgetMs}ms）：已读 $visited 个节点，按已有文本返回")
         }
 
         // getChild 返回的是新实例，必须显式回收，否则每屏泄漏数百个节点
