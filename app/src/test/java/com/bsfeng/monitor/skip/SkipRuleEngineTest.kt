@@ -131,9 +131,17 @@ class SkipRuleEngineTest {
         bounds?.let { setBoundsInScreen(it) }
     }
 
-    /** root(FrameLayout) + 子节点 */
+    /**
+     * root(FrameLayout) + 子节点。
+     *
+     * **根节点必须带上 `testPackage`**：引擎在匹配前会校验「节点树自己的包名」与
+     * 「窗口事件声明的包名」一致（见 RootPackageGuard）。真机上这两者不一致时
+     * 曾经把权限弹窗误当成广告页、并真的点了我们自己界面上的「跳过广告」文案。
+     * 空包名在真机上会被拒绝，测试也不该放行。
+     */
     private fun tree(children: List<AccessibilityNodeInfo>): AccessibilityNodeInfo {
         val root = node(className = "android.widget.FrameLayout", clickable = false, bounds = Rect(0, 0, 1200, 2670))
+        root.packageName = testPackage
         children.forEach { shadowOf(root).addChild(it) }
         return root
     }

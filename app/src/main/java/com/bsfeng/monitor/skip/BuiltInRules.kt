@@ -34,6 +34,9 @@ object BuiltInRules {
     /** 全局规则默认不生效的包名（系统 UI / 桌面 / 自身 / 浏览器 / 输入法：这些界面里的"跳过"多为正常功能） */
     val GLOBAL_EXCLUDED_PACKAGES: Set<String> = setOf(
         "com.android.systemui",
+        // 系统权限弹窗：上面会弹「允许…获取身体运动的信息」这类框，全屏且盖住底层 App ——
+        // 真机事故（2026-12-01 22:29:55）里它被记成「跳过 权限控制器 开屏广告」并被真点了
+        "com.android.permissioncontroller",
         "com.android.settings",
         "com.android.providers.settings",
         "com.miui.home",

@@ -120,10 +120,12 @@ class SkipRecordOutcomeTest {
         setBoundsInScreen(Rect(900, 100, 1100, 200))
     }
 
+    /** 根节点必须带 `testPackage`：引擎匹配前会校验节点树与窗口事件的包名一致（见 RootPackageGuard）。 */
     private fun tree(children: List<AccessibilityNodeInfo>): AccessibilityNodeInfo {
         val root = AccessibilityNodeInfo.obtain().apply {
             className = "android.widget.FrameLayout"
             setBoundsInScreen(Rect(0, 0, 1200, 2670))
+            packageName = testPackage
         }
         children.forEach { shadowOf(root).addChild(it) }
         return root

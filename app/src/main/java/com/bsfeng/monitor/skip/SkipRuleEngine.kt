@@ -250,6 +250,17 @@ class SkipRuleEngine(private val ruleManager: SkipRuleManager) {
             schedule(BACKUP_SCAN_INTERVAL_MS)
             return
         }
+        // 点之前先证明这棵树确实是 pkg 的（真机事故：权限弹窗的窗口事件 + 我们自己的节点树
+        // → 命中概览页 KPI 卡的「跳过广告」并真的点了它）。校验不通过就整棵放弃，不点不记。
+        when (val verdict = RootPackageGuard.check(pkg, root)) {
+            is RootPackageGuard.Verdict.Reject -> {
+                DebugConfig.log("SkipEngine: 放弃本轮扫描 — " + verdict.reason)
+                root.recycle()
+                stopWatching()
+                return
+            }
+            RootPackageGuard.Verdict.Pass -> Unit
+        }
         val hit = try {
             matcher.match(
                 pkg, root, now, currentClassName,
