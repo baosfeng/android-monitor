@@ -31,7 +31,7 @@ object PermissionCatalog {
         /** 运行时权限：应用内弹窗申请。 */
         RUNTIME,
 
-        /** 特殊权限：只能跳系统设置手动开（无障碍、电池优化这类不在权限表里的另算）。 */
+            /** 特殊权限：只能跳系统设置手动开（无障碍、电池优化、安装未知应用、使用情况访问）。 */
         SPECIAL,
 
         /** 安装时自动授予，只需说明用途。 */
@@ -61,6 +61,15 @@ object PermissionCatalog {
     ) {
         val primary: String get() = permissions.first()
     }
+
+    /**
+     * 不在权限表里的两项系统授权（电池优化策略 / 使用情况访问 appop）。
+     *
+     * 它们没有 Manifest 权限名，但敏感度与运行时权限同级 —— 借这两个常量让面板能用
+     * **同一套数据结构**描述它们，判定与跳转见 [SpecialAccessState]。
+     */
+    const val OP_BATTERY_OPTIMIZATION = "op.settings.battery_optimization"
+    const val OP_USAGE_ACCESS = "op.settings.usage_access"
 
     // ── 运行时权限 ──
 
@@ -140,6 +149,42 @@ object PermissionCatalog {
         featureTitle = "前台监控",
     )
 
+    /**
+     * 电池优化白名单：**不在权限表里**，但它是「后台能否持续运行」的实际开关，
+     * 敏感度与运行时权限同级 —— 用户有权知道我们在申请它、以及不申请的后果。
+     */
+    val BATTERY_OPTIMIZATION = PermissionEntry(
+        permissions = listOf(OP_BATTERY_OPTIMIZATION),
+        kind = Kind.SPECIAL,
+        title = "忽略电池优化",
+        purpose = "让系统不在后台冻结本应用，保证心跳、定位与广告跳过持续工作",
+        deniedConsequence = "息屏一段时间后进程可能被冻结，监控与自动记账静默失效（真机实测断档 3 分钟以上）",
+        dataNote = "这是一项系统省电策略开关，不涉及任何数据",
+        featureTitle = "前台监控",
+    )
+
+    /** 安装未知应用：应用内更新下载完 APK 后拉起系统安装器的前提。 */
+    val INSTALL_PACKAGES = PermissionEntry(
+        permissions = listOf(Manifest.permission.REQUEST_INSTALL_PACKAGES),
+        kind = Kind.SPECIAL,
+        title = "安装未知应用",
+        purpose = "应用内更新：下载完成后拉起系统安装器",
+        deniedConsequence = "只能手动到文件管理器安装更新包",
+        dataNote = "安装包来自你配置的更新源，不经第三方",
+        featureTitle = "应用更新",
+    )
+
+    /** 使用情况访问：白名单页按应用统计使用时长。 */
+    val USAGE_ACCESS = PermissionEntry(
+        permissions = listOf(OP_USAGE_ACCESS),
+        kind = Kind.SPECIAL,
+        title = "使用情况访问",
+        purpose = "读取各应用的使用时长，用于白名单页与时长统计",
+        deniedConsequence = "白名单页无法按使用时长排序，只能手动勾选",
+        dataNote = "只读系统统计的应用使用时长，不上传",
+        featureTitle = "前台监控",
+    )
+
     // ── 安装时授予 ──
 
     val INTERNET = PermissionEntry(
@@ -176,12 +221,15 @@ object PermissionCatalog {
     /** 全部条目，顺序 = 面板展示顺序 = 申请顺序。 */
     val all: List<PermissionEntry> = listOf(
         ACCESSIBILITY,
+        BATTERY_OPTIMIZATION,
+        USAGE_ACCESS,
         LOCATION,
         BACKGROUND_LOCATION,
         ACTIVITY_RECOGNITION,
         NOTIFICATIONS,
         PHONE_STATE,
         CAMERA,
+        INSTALL_PACKAGES,
         INTERNET,
         NOTE,
         WIFI_STATE,
@@ -192,17 +240,25 @@ object PermissionCatalog {
         "前台监控",
         "位置采集",
         "验证器",
+        "应用更新",
         null,
     )
 
     /** 该系统版本上真正可申请的条目（过滤掉高版本才存在的权限）。 */
     fun applicable(sdkInt: Int): List<PermissionEntry> = all.filter { sdkInt >= it.minSdk }
 
-    /** 单项是否已授予。 */
-    fun isGranted(context: Context, entry: PermissionEntry): Boolean =
-        entry.permissions.all { permission ->
+    /**
+     * 单项是否已授予。
+     *
+     * 特殊授权走 [SpecialAccessState]：它们没有权限表条目，checkSelfPermission 对它们
+     * 一律返回「已授予」，直接判会让面板把没开的项全显示成绿色。
+     */
+    fun isGranted(context: Context, entry: PermissionEntry): Boolean = when (entry.kind) {
+        Kind.SPECIAL -> entry.permissions.all { SpecialAccessState.isGranted(context, it) }
+        else -> entry.permissions.all { permission ->
             context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         }
+    }
 
     /** 全部条目的授权状态，供面板逐条展示。 */
     fun statusOf(context: Context, sdkInt: Int): Map<PermissionEntry, Boolean> =
@@ -224,6 +280,14 @@ object PermissionCatalog {
             .filterNot { isGranted(context, it) }
             .flatMap { it.permissions }
     }
+
+    /**
+     * 特殊授权该跳到哪个系统页。
+     *
+     * 返回 null 表示「没有对应的系统页」（不应发生）：调用方据此不给按钮，而不是给一个点了没反应的。
+     */
+    fun settingsActionOf(entry: PermissionEntry): String? =
+        if (entry.kind == Kind.SPECIAL) SpecialAccessState.settingsActionOf(entry.primary) else null
 
     /** 是否还有缺失的运行时可申请项（面板据此显示「补齐」入口）。 */
     fun hasMissing(context: Context, sdkInt: Int): Boolean = missingPermissions(context, sdkInt).isNotEmpty()

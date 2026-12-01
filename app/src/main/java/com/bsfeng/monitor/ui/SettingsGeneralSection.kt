@@ -131,7 +131,9 @@ internal fun SettingsMonitorSection(rt: SettingsScreenRuntime) {
         )
     }
 
-    // ⑤ 系统通知：跳系统通知页（本 App 不发营销推送，只有事件提醒与传送通知）
+    // ⑤ 系统通知：保留为**状态只读行**，点击进权限面板而不是再开第二个入口。
+    // 通知的授权说明与系统页跳转都在权限面板里；这里留着是因为它同时兼任
+    // 「通知有没有被系统拦截」的状态位（面板里那一项只有已授权/未授权，看不出被拦截的原因）。
     AppCard(Modifier.padding(horizontal = t.space4), padding = 0.dp) {
         TokenRow(
             title = "系统通知",
@@ -141,18 +143,8 @@ internal fun SettingsMonitorSection(rt: SettingsScreenRuntime) {
                 "已关闭：通知被系统拦截"
             },
             icon = Icons.Outlined.NotificationsActive,
-            trailing = {
-                AppButton(
-                    text = "设置",
-                    onClick = {
-                        rt.context.startActivity(
-                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, rt.context.packageName)
-                        )
-                    },
-                    variant = AppButtonVariant.Ghost,
-                )
-            },
+            onClick = { rt.onOpenPermissionPanel() },
+            trailing = { TailChevron() },
         )
     }
 }
@@ -202,25 +194,7 @@ private fun SettingsBatteryCard(rt: SettingsScreenRuntime) {
             )
         }
     }
-    AppCard(Modifier.padding(horizontal = t.space4), padding = 0.dp) {
-        TokenRow(
-            title = "忽略电池优化",
-            subtitle = if (rt.batteryIgnored.value) {
-                "已在系统白名单，后台不会被冻结"
-            } else {
-                "未加入白名单，息屏后可能被冻结"
-            },
-            icon = Icons.Outlined.BatteryFull,
-            trailing = {
-                AppButton(
-                    text = "设置",
-                    onClick = {
-                        rt.context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                    },
-                    modifier = Modifier.testTag("s09-battery"),
-                    variant = AppButtonVariant.Ghost,
-                )
-            },
-        )
-    }
+    // 「忽略电池优化」这一行已并入权限说明面板（锚点 s09-battery 随行迁过去）：
+    // 两处都能开同一项授权时，用户会怀疑哪一处才是真的。上面那张冻结提示卡保留 ——
+    // 它是**故障告警**（检测到心跳中断才出现），不是授权入口。
 }

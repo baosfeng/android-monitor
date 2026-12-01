@@ -1,6 +1,7 @@
 package com.bsfeng.monitor.ui
 
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.ui.components.AppCard
 import com.bsfeng.monitor.ui.components.Badge
@@ -64,6 +66,9 @@ internal fun SettingsPermissionPanel(rt: SettingsScreenRuntime) {
                 PermissionRow(
                     entry = entry,
                     granted = statuses.value[entry] == true,
+                    // 锚点 s09-battery 随「忽略电池优化」一起迁到本面板：入口合并后
+                    // 设置页不再有那一行，锚点若留在原处就成了指向空气的标签。
+                    testTag = if (entry == PermissionCatalog.BATTERY_OPTIMIZATION) "s09-battery" else null,
                     onRuntimeRequest = {
                         val missing = PermissionCatalog.missingPermissions(
                             rt.context, sdk, onlyTargets = listOf(entry),
@@ -74,7 +79,13 @@ internal fun SettingsPermissionPanel(rt: SettingsScreenRuntime) {
                             launcher.launch(missing.toTypedArray())
                         }
                     },
-                    onOpenSystem = { rt.openPermissionAppSettings() },
+                    onOpenSystem = {
+                        // 每项特殊授权跳**它自己的**系统页：无障碍/使用情况访问/安装未知应用
+                        // 各有专属页面，统一跳应用详情页会让用户多走三四步才能找到开关。
+                        val action = PermissionCatalog.settingsActionOf(entry)
+                            ?: Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                        rt.openSystemSettings(action, entry.primary)
+                    },
                 )
             }
         }
@@ -107,9 +118,12 @@ private fun PermissionRow(
     granted: Boolean,
     onRuntimeRequest: () -> Unit,
     onOpenSystem: () -> Unit,
+    testTag: String? = null,
 ) {
     TokenRow(
         title = entry.title,
+        // 锚点账本里的 s09-battery 挂在这一行上（入口从设置页合并过来）
+        modifier = if (testTag != null) Modifier.testTag(testTag) else Modifier,
         // **不要**在这里再放 purpose：TokenRow 的 subtitle 是单行（maxLines = 1），
         // 长句会被截成「读取当前前台应用与界面文本，用于…」，而下面三行里的
         // 「用来做什么」已经把它写全了 —— 真机截图里两处重复且上面那份是残句。

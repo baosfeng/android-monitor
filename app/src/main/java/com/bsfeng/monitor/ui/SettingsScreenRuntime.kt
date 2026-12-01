@@ -183,6 +183,24 @@ internal fun rememberSettingsScreenRuntime(
      * 无障碍无法从应用内直接打开：系统只认用户在「设置 → 无障碍 → 已下载的应用」里手动勾选，
      * 应用侧能做的只有把用户送到应用详情页，并在面板文案里写清具体层级。
      */
+    /**
+     * 打开某项授权对应的系统页（权限面板的特殊授权行用）。
+     *
+     * @param action 目标系统页 action，见 [PermissionCatalog.settingsActionOf]
+     * @param permission 该项的权限名；安装未知应用与电池优化需要带上包名 Uri 才落到本应用
+     */
+    fun openSystemSettings(action: String, permission: String) {
+        val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // 只有这两个页面支持「按包名直达」；无障碍页是全局列表，带 data 会被系统忽略
+        if (permission == android.Manifest.permission.REQUEST_INSTALL_PACKAGES ||
+            permission == com.bsfeng.monitor.util.PermissionCatalog.OP_BATTERY_OPTIMIZATION
+        ) {
+            intent.data = Uri.fromParts("package", context.packageName, null)
+        }
+        val opened = runCatching { context.startActivity(intent) }.isSuccess
+        if (!opened) toast.show("请在系统设置里手动开启该项授权")
+    }
+
     fun openPermissionAppSettings() {
         val opened = runCatching {
             context.startActivity(
@@ -289,6 +307,7 @@ internal fun rememberSettingsScreenRuntime(
         setFeature = ::setFeature,
         openLocationAppSettings = ::openLocationAppSettings,
         openPermissionAppSettings = ::openPermissionAppSettings,
+        openSystemSettings = ::openSystemSettings,
         onOpenPermissionPanel = { onOpenSubPage(SettingsSubPage.PERMISSION_DETAIL) },
         deviceId = viewModel.getDeviceId().take(8),
         onTogglePause = viewModel::togglePause,
