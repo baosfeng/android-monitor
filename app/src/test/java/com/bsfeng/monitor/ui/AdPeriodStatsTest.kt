@@ -82,4 +82,18 @@ class AdPeriodStatsTest {
         assertEquals(emptyList<Any>(), stats.month.composition)
         assertEquals(OverviewPeriod.MONTH, stats.month.period)
     }
+
+    @Test
+    fun `adRecordsIn 只留当前档窗口内的记录且按时间倒序`() {
+        val today = record("#a", 2, 9)
+        val week = record("#b", 25, 10, month = 2)
+        val monthOnly = record("#c", 5, 8, month = 2)
+        val tooOld = record("#d", 20, 8, month = 1)
+        val all = listOf(today, week, monthOnly, tooOld)
+
+        assertEquals(listOf(today), adRecordsIn(all, OverviewPeriod.TODAY, now))
+        assertEquals(listOf(today, week), adRecordsIn(all, OverviewPeriod.WEEK, now))
+        // 近 30 天档：2/20、2/25、3/2 都在窗口内，1/20 不在
+        assertEquals(listOf(today, week, monthOnly), adRecordsIn(all, OverviewPeriod.MONTH, now))
+    }
 }

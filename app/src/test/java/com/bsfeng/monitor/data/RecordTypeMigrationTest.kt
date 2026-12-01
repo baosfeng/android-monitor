@@ -93,7 +93,7 @@ class RecordTypeMigrationTest {
         val helper = DatabaseHelper(context)
         val db = helper.writableDatabase
         assertEquals(DatabaseHelper.DATABASE_VERSION, db.version)
-        assertEquals(7, db.version)
+        assertEquals(8, db.version)
 
         // zz9/WHAT 推不出来 → 保留原值；其余混淆名全部改名
         assertEquals(listOf("APP_USAGE", "BATTERY", "CHARGING", "SCREEN", "WIFI", "zz9"), distinctTypes(db))
@@ -125,7 +125,7 @@ class RecordTypeMigrationTest {
 
         val helper = DatabaseHelper(context)
         val db = helper.writableDatabase
-        assertEquals(7, db.version)
+        assertEquals(8, db.version)
         val total = db.rawQuery("SELECT COUNT(*) FROM records", null).use { if (it.moveToFirst()) it.getInt(0) else -1 }
         assertEquals("重跑不能丢数据", seedRows.size, total)
         assertEquals(listOf("APP_USAGE", "BATTERY", "CHARGING", "SCREEN", "WIFI", "zz9"), distinctTypes(db))
@@ -177,7 +177,7 @@ class RecordTypeMigrationTest {
 
         val helper = DatabaseHelper(context)
         val db = helper.writableDatabase
-        assertEquals(7, db.version)
+        assertEquals(8, db.version)
         assertEquals(
             "PAGE 行必须清零",
             0,
@@ -200,9 +200,25 @@ class RecordTypeMigrationTest {
 
         val helper = DatabaseHelper(context)
         val db = helper.writableDatabase
-        assertEquals(7, db.version)
+        assertEquals(8, db.version)
         val total = db.rawQuery("SELECT COUNT(*) FROM records", null).use { if (it.moveToFirst()) it.getInt(0) else -1 }
         assertEquals("重跑 v6 不能丢非 PAGE 数据", seedRows.size, total)
+        helper.close()
+    }
+
+    @Test
+    fun `v8 迁移给老库补建读路径复合索引`() {
+        createLegacyDatabase()
+        val helper = DatabaseHelper(context)
+        val db = helper.writableDatabase
+        assertEquals(8, db.version)
+
+        // 只有两个单列索引时，广告页查询按 type 定位后要回表 1.7 万行再排序；
+        // 复合索引把它压回命中行数（真机实测 54ms → 13ms）。
+        val names = db.rawQuery("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='records'", null)
+            .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+        assertTrue("\$names", "idx_records_type_action_ts" in names)
+        assertTrue("\$names", "idx_records_type_ts" in names)
         helper.close()
     }
 

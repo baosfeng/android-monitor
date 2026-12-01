@@ -18,7 +18,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
     companion object {
         private const val DATABASE_NAME = "monitor.db"
         /** 公开给测试做「版本无关」断言（与 FinanceDatabaseHelper.DATABASE_VERSION 同口径）。 */
-        const val DATABASE_VERSION = 7
+        const val DATABASE_VERSION = 8
         private const val TABLE_RECORDS = "records"
 
         /** 局域网互传任务历史表（v4 新增）。 */
@@ -84,9 +84,36 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
                 uploaded    INTEGER NOT NULL DEFAULT 0
             )
         """)
+        createIndexes(db)
+        createTransferTaskTable(db)
+    }
+
+    /**
+     * 读路径索引（幂等创建，onCreate / onUpgrade 共用）。
+     *
+     * 只有 [idx_records_ts] / [idx_records_type] 时，读「某类型 + 某 action + 时间窗」的查询
+     * 只能按 type 定位：SCREEN 这类高频类型在真机库里 1.7 万行（占全表 37%），
+     * 每条都要回表反序列化 detail 再排序，实测同条件从 13ms 涨到 54ms 且随行数线性增长。
+     * 两个复合索引把这两类高频查询的扫描范围从「整类行数」压回「命中行数」：
+     * - [idx_records_type_action_ts]：广告跳过记录（s03）与其三档统计、规则页累计命中；
+     * - [idx_records_type_ts]：概览 / 实时 / 广告的逐桶聚合（只回索引，不回表）。
+     */
+    private fun createIndexes(db: SQLiteDatabase) {
+        // 极简库 / 外来库可能只有 records(id)：缺列时跳过建索引，不能把启动拖崩
+        // （v8 迁移对 v3 老库也会走到这里，而测试里那种只有 id 列的表真实存在）。
+        if (!hasColumn(db, TABLE_RECORDS, "timestamp")) {
+            Log.w("DatabaseHelper", "records 缺 timestamp 列，跳过读路径索引")
+            return
+        }
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_records_ts ON $TABLE_RECORDS(timestamp)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_records_type ON $TABLE_RECORDS(type)")
-        createTransferTaskTable(db)
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_records_type_action_ts " +
+                "ON $TABLE_RECORDS(type, action, timestamp)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_records_type_ts ON $TABLE_RECORDS(type, timestamp)",
+        )
     }
 
     /** 互传任务历史表（幂等创建，onCreate / onUpgrade 共用）。 */
@@ -138,6 +165,10 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
         if (oldVersion < 7) {
             // v7：给 records 增加 uploaded 标记，供 EventReporter 批量上报去重/断点续传
             addUploadedColumn(db)
+        }
+        if (oldVersion < 8) {
+            // v8：补读路径复合索引（幂等；老库升级到这里会补建，不必等下次 onCreate）
+            createIndexes(db)
         }
     }
 

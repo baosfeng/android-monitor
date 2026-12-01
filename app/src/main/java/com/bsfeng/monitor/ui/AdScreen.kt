@@ -186,7 +186,9 @@ fun AdScreen(
     var lastRowRequester by remember { mutableStateOf<FocusRequester?>(null) }
     val refreshRotation = remember { Animatable(0f) }
 
-    LaunchedEffect(Unit) { adViewModel.loadData() }
+    // 进屏不额外调 loadData()：VM 的订阅轮询在首个订阅者（下面的 collectAsState）到来时
+    // 立刻先跑一轮。两处都调会让进屏瞬间并发两次同样的查询（真机日志里是两条 query1），
+    // 白付一次 30 天取数 + JSON 反序列化。
     // 骨架窗口：重试按钮已被骨架替换，窗口内不可连点；窗口结束按真实 loadError / 数据回落。
     LaunchedEffect(retrying) {
         if (retrying) {

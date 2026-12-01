@@ -53,6 +53,24 @@ fun classifySkipMethod(selector: String): SkipMethod {
 }
 
 /**
+ * 近 30 天那批记录 → 当前档的列表（时间倒序）。
+ *
+ * 查询只有一次（最长窗口），档位切换靠这层内存过滤，不再查库：
+ * 「今日 / 近 7 天」都是「近 30 天」的子集，多查一次只会多付一次取数 + 反序列化。
+ * 纯函数、无 Android 依赖，由 [HomeWindowRefreshTest] 一类用例钉住跨零点窗口。
+ */
+internal fun adRecordsIn(
+    monthRecords: List<SkipRecord>,
+    period: OverviewPeriod,
+    now: Long,
+): List<SkipRecord> {
+    val start = windowOf(period, now).startAt(0)
+    return monthRecords
+        .filter { it.timestampMs >= start }
+        .sortedByDescending { it.timestampMs }
+}
+
+/**
  * 跳过广告记录。
  */
 data class SkipRecord(
@@ -174,15 +192,17 @@ class AdViewModel : ViewModel() {
             try {
                 val now = System.currentTimeMillis()
                 val todayStart = startOfDay(now)
-                val rangeStart = rangeStartOf(_period.value, now)
-                // SQL 层直接过滤 AD_SKIPPED,避免全量 SCREEN 记录拉取+JSON 反序列化
+                val period = _period.value
+                val rangeStart = rangeStartOf(period, now)
+                // 只查一次最长窗口（近 30 天）：三档窗口都包含在它里面，当前档的列表在内存里按
+                // rangeStart 过滤得到。原先查两次（当前档一次 + 三档统计再一次近 30 天），
+                // 而 30 天窗口是真机上最贵的那一次（行数最多、每行还要反序列化 detail）。
                 val skipEvents = store.queryByTypeAndAction(
-                    RecordType.SCREEN, ACTION_AD_SKIPPED, rangeStart, now,
+                    RecordType.SCREEN, ACTION_AD_SKIPPED,
+                    rangeStartOf(OverviewPeriod.MONTH, now), now,
                 )
-
-                val records = skipEvents
-                    .map(::toSkipRecord)
-                    .sortedByDescending { it.timestampMs }
+                val allRecords = skipEvents.map(::toSkipRecord)
+                val records = adRecordsIn(allRecords, period, now)
 
                 // 逐个判等后再赋值：records 每轮都是新 List，直接赋值会让 StateFlow 每 3s 必发射，
                 // AdScreen 里 4 个 remember(records) 派生缓存随之全部失效、整屏重组。
@@ -199,9 +219,11 @@ class AdViewModel : ViewModel() {
                 if (_dailyCounts7.value != dailyCounts) _dailyCounts7.value = dailyCounts
                 val weekStart = adWindowStart(now)
                 if (_windowStart.value != weekStart) _windowStart.value = weekStart
-                refreshPeriodStats(now)
+                // 列表先落地再算三档图：三档只影响下半屏的图卡，不该把首屏骨架拖到它算完。
+                // 顺序反了的一个后果是——列表早已可读，用户却对着 LOADING 骨架等这一屏。
                 if (_isLoading.value) _isLoading.value = false
                 if (_loadError.value) _loadError.value = false
+                refreshPeriodStats(now, allRecords)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -221,19 +243,13 @@ class AdViewModel : ViewModel() {
      * 所以这里只是换一组内存分桶 —— 切档不会再产生查询。
      * TTL 与「失败保留旧值」都在 [periodHolder] 里：三档要遍历 30 天记录，不该跟着 3s 轮询重算。
      */
-    private fun refreshPeriodStats(now: Long) {
+    private fun refreshPeriodStats(now: Long, monthRecords: List<SkipRecord>) {
         val next = periodHolder.refresh(
             now = now,
             onError = { e -> Log.w(TAG, "三档跳过统计失败，保留上一轮结果", e) },
-        ) { AdPeriodStats.of(skipEventsOf(now), now) }
+        ) { AdPeriodStats.of(monthRecords, now) }
         if (_periodStats.value != next) _periodStats.value = next
     }
-
-    /** 近 30 天窗口的全部跳过记录（三档的共同原料；窗口固定到最长档，切档不再查库）。 */
-    private fun skipEventsOf(now: Long): List<SkipRecord> =
-        store.queryByTypeAndAction(
-            RecordType.SCREEN, ACTION_AD_SKIPPED, rangeStartOf(OverviewPeriod.MONTH, now), now,
-        ).map(::toSkipRecord)
 
     /**
      * 切换档位：只换窗口与派生的三档统计，**不查库**。
