@@ -28,8 +28,19 @@ object WidgetRefresher {
 
     private const val TAG = "WidgetRefresher"
 
-    /** 心跳 60 秒一跳，节流 30 秒：心跳重叠（系统补发）时不会连着刷两遍。 */
-    private const val ALL_THROTTLE_MS = 30_000L
+    /**
+     * 心跳兜底刷新的节流：5 分钟。
+     *
+     * 原来是 30 秒（= 跟着 60 秒心跳每跳都刷）。真机 batterystats 实测这条链代价很高：
+     * Glance 的 `updateAll` 走 WorkManager，一次刷新 = 一次 SystemJobService 启动 +
+     * 读库 + 重画 RemoteViews，7.5 小时累计 349 次 job、partial wakelock 1h17m，
+     * 是本 App 单项最大耗电源（还引发过一次「No response to onStartJob」ANR）。
+     *
+     * 而这些数据本来就不需要分钟级新鲜：额度快照按 1/3/6 小时拉、记账写入有
+     * [refreshFinance] 信号、服务状态变化有设置页信号。心跳只是「万一信号丢了」的兜底，
+     * 5 分钟足够；用户主动改设置走 [refreshAllNow]，不受这条节流约束。
+     */
+    private const val ALL_THROTTLE_MS = 5 * 60_000L
 
     /** 记账信号按笔触发，10 秒内的第二笔等下一次信号/心跳，避免高频写库。 */
     private const val FINANCE_THROTTLE_MS = 10_000L
@@ -37,10 +48,22 @@ object WidgetRefresher {
     private val lastAllAt = AtomicLong(0L)
     private val lastFinanceAt = AtomicLong(0L)
 
-    /** 刷新全部 6 个组件（未添加的自动跳过）。 */
+    /** 刷新全部 6 个组件（未添加的自动跳过）；走 [ALL_THROTTLE_MS] 节流，心跳与一般信号用它。 */
     fun refreshAll(context: Context) {
         val now = SystemClock.elapsedRealtime()
         if (!claim(lastAllAt, now, ALL_THROTTLE_MS)) return
+        dispatch(context, TARGETS)
+    }
+
+    /**
+     * 立刻刷新全部组件，不吃 [ALL_THROTTLE_MS]。
+     *
+     * 只给「用户刚改完设置」这类**人等着看结果**的时机用：隐藏金额开关、添加组件后的首刷。
+     * 心跳兜底必须继续走 [refreshAll]，否则节流形同虚设。
+     */
+    fun refreshAllNow(context: Context) {
+        // 记下时刻只是让紧随其后的心跳别再白刷一遍；本次刷新本身无条件执行
+        lastAllAt.set(SystemClock.elapsedRealtime())
         dispatch(context, TARGETS)
     }
 

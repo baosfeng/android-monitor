@@ -22,6 +22,7 @@ import com.bsfeng.monitor.record.LocationProbePolicy
 import com.bsfeng.monitor.record.LocationSample
 import com.bsfeng.monitor.record.ServiceHealth
 import com.bsfeng.monitor.util.AccessibilityStatus
+import com.bsfeng.monitor.util.AppUtils
 import com.bsfeng.monitor.widget.WidgetRefresher
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -34,7 +35,17 @@ class AlarmReceiver : BroadcastReceiver() {
         const val TAG = "AlarmReceiver"
 
         private const val UPLOAD_RETRY_BASE_MS = 1_000L
-        private const val UPLOAD_RETRY_MAX_MS = 5 * 60 * 1_000L
+
+        /**
+         * 退避封顶：30 分钟。
+         *
+         * 原来是 5 分钟。服务端在 Token 失效时固定回 code=1001，在用户重新登录之前
+         * **每一种**失败都是同一个答案 —— 5 分钟一次的重试换不来任何新结果，只是每 5 分钟
+         * 醒一次、建一次连接、读一遍未上传记录。真机日志显示这条链一整天在
+         * 「失败 → 退避 → 再失败」里空转。封顶 30 分钟 + 空转闸（见 uploadShouldIdle）之后，
+         * 全天重试次数从数百次降到几十次。
+         */
+        private const val UPLOAD_RETRY_MAX_MS = 30 * 60 * 1_000L
         @Volatile
         private var uploadRetryUntilMs: Long = 0L
         @Volatile
@@ -81,7 +92,19 @@ class AlarmReceiver : BroadcastReceiver() {
             val pendingResult = goAsync()
             uploadScope.launch {
                 try {
-                    val result = EventReporter(context).uploadBatch()
+                    // 三条空转闸在 IO 协程里判（要读一次 COUNT）：没 Token / 没有待传记录 /
+                    // 退避未到期都直接收工，不建连接、不发请求（见 UploadIdleGate）
+                    val reporter = EventReporter(context)
+                    if (UploadIdleGate.shouldIdle(
+                            nowMs = System.currentTimeMillis(),
+                            retryUntilMs = uploadRetryUntilMs,
+                            hasToken = !AppUtils.getToken().isNullOrBlank(),
+                            pendingCount = reporter.pendingCount(),
+                        )
+                    ) {
+                        return@launch
+                    }
+                    val result = reporter.uploadBatch()
                     result.onSuccess {
                         uploadRetryDelayMs = UPLOAD_RETRY_BASE_MS
                         uploadRetryUntilMs = 0L

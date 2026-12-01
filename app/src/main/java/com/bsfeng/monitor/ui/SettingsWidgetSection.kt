@@ -132,8 +132,9 @@ internal fun SettingsWidgetSection(
                 AppSwitch(hideAmounts, { hidden ->
                     hideAmounts = hidden
                     WidgetSettings.setAmountHidden(context, hidden)
-                    // 桌面可能正显示旧金额：立刻推一轮重画，不等下一次 60 秒心跳
-                    WidgetRefresher.refreshAll(context)
+                    // 桌面可能正显示旧金额：立刻推一轮重画。这里必须用 refreshAllNow ——
+                    // 心跳兜底的 refreshAll 现在有 5 分钟节流，用户在设置页改完看不到变化会以为没生效。
+                    WidgetRefresher.refreshAllNow(context)
                     toast.show(if (hidden) "小组件已隐藏金额" else "小组件已恢复显示金额")
                 }, contentDescription = "隐藏金额")
             },

@@ -44,6 +44,7 @@ import com.bsfeng.monitor.record.LocationTickerPolicy
 import com.bsfeng.monitor.record.LocationTickerScheduler
 import com.bsfeng.monitor.record.MotionDetector
 import com.bsfeng.monitor.record.MotionGate
+import com.bsfeng.monitor.record.ObservationWindow
 import com.bsfeng.monitor.record.NetworkFingerprint
 import com.bsfeng.monitor.record.NetworkStillnessTracker
 import com.bsfeng.monitor.record.NetworkTransport
@@ -202,10 +203,19 @@ class LocationForegroundService : Service() {
             refreshNetworkFingerprint(caps)
     }
 
-    /** 观察窗到期时刻（wall clock）；0 = 没开窗。 */
-    private var observingUntilMs = 0L
+    /**
+     * 提示型唤醒的观察窗（窗口 / 冷却 / 仅步态续期，见 [ObservationWindow]）。
+     *
+     * 原来这里是裸的 observingUntilMs + 每次提示都续到 now+90s：人在动的时候提示每 30 秒
+     * 来一次，窗口就永远关不上，16Hz 加速度计变成常开。真机 sensorservice 实测连续 7 分多钟
+     * 开着，是本次耗电投诉的主要来源之一。
+     */
+    private val observationWindow = ObservationWindow()
 
-    /** 已经处理过的提示型唤醒时刻（显著运动 / 抖动）：同一次提示不重复延长观察窗。 */
+    /** 窗口到期时刻（wall clock）；0 = 没开窗。读写都走 [observationWindow]，这里只是别名。 */
+    private val observingUntilMs: Long get() = observationWindow.untilMs
+
+    /** 已经处理过的提示型唤醒时刻（显著运动 / 抖动）：同一次提示不重复评估。 */
     private var appliedHintAtMs = 0L
 
     /**
@@ -285,8 +295,13 @@ class LocationForegroundService : Service() {
             val now = System.currentTimeMillis()
             // 30 秒节流：传感器的误触发会让门禁在 PROBING/SLEEPING 之间来回切，
             // 每次切换都要重排 ticker、重配传感器。真状态变化不会 30 秒内来回两次。
+            //
+            // **节流期内不能立刻重注册**：motion_detect 的触发条件是「设备不再静止」，
+            // 只要人还在动，重注册后系统下一轮扫描就再触发一次 —— 真机 sensorservice
+            // 实测就是这么 5 秒一轮（20:29–20:33 共 20 次 / 2 分钟），每轮都要唤醒 CPU。
+            // 正确做法是等节流窗结束再补注册，把「在动期间」的重注册压到 30 秒一次。
             if (now - lastMotionEventAtMs < MOTION_EVENT_MIN_GAP_MS) {
-                syncTriggerSensors()
+                scheduleTriggerResync(MOTION_EVENT_MIN_GAP_MS - (now - lastMotionEventAtMs))
                 return
             }
             lastMotionEventAtMs = now
@@ -309,7 +324,7 @@ class LocationForegroundService : Service() {
             stationaryDetectRegistered = false
             val now = System.currentTimeMillis()
             if (now - lastMotionEventAtMs < MOTION_EVENT_MIN_GAP_MS) {
-                syncTriggerSensors()
+                scheduleTriggerResync(MOTION_EVENT_MIN_GAP_MS - (now - lastMotionEventAtMs))
                 return
             }
             lastMotionEventAtMs = now
@@ -463,15 +478,11 @@ class LocationForegroundService : Service() {
     private fun syncSensors(nowMs: Long) {
         val moving = appliedGateState == MotionGate.State.MOVING
         val probing = appliedGateState == MotionGate.State.PROBING
-        if (moving || probing) {
-            // PROBING 也必须保持 16Hz 观察窗：步态判定要求 ≥16Hz（5Hz 判不出步态，
-            // 软件步数永远为 0，升级只能靠位移）。功耗论证：16Hz 加速度计约 1–3mW，
-            // 比 GPS 小两个数量级；PROBING 本身不建订阅，省电大头已经省掉。
-            // MOVING 续窗是为了让「5 分钟无活动 → 降级」始终有证据可判。
-            observingUntilMs = nowMs + OBSERVE_WINDOW_MS
-        }
+        // PROBING / MOVING 期间加速度计常开（不是「窗」）：这两个态的降级判据本身就要
+        // 加速度证据（静止满 5 分钟 / 步态），关掉就永远判不出来。它们已经是确认在跟行程的状态，
+        // 常开的代价是必要的；真正要治的是「SLEEPING 下被拿起手机骗出 90 秒窗」那条路径。
         val windowActive = moving || probing || observingUntilMs > nowMs
-        if (!windowActive) observingUntilMs = 0L
+        if (!windowActive) observationWindow.onExpired(nowMs)
 
         val significantReady = if (!windowActive) ensureSignificantMotion() else false
         val desiredAccel = when {
@@ -506,6 +517,21 @@ class LocationForegroundService : Service() {
             requestMotionDetect()
         }
     }
+
+    /**
+     * 节流窗内的重复触发：**延后**补注册，而不是立刻补。
+     *
+     * 一次性 trigger 传感器触发后系统自动摘除，不补注册就永远不再触发；但立刻补，
+     * 只要触发条件（这里 = 「设备不再静止」）还成立，下一轮扫描马上又触发 ——
+     * 真机 sensorservice 记录是 5 秒一轮，一小时几百次 CPU 唤醒，全部白烧。
+     * 推迟到节流窗末尾，等价于「在动的那个人最多 30 秒才被确认一次」，代价可忽略。
+     */
+    private fun scheduleTriggerResync(delayMs: Long) {
+        handler.removeCallbacks(triggerResync)
+        handler.postDelayed(triggerResync, delayMs.coerceAtLeast(1_000L))
+    }
+
+    private val triggerResync = Runnable { syncTriggerSensors() }
 
     private fun cancelMotionDetect() {
         if (!motionDetectRegistered) return
@@ -695,6 +721,7 @@ class LocationForegroundService : Service() {
     }
 
     private fun releaseSensors() {
+        handler.removeCallbacks(triggerResync)
         val manager = sensorManager
         runCatching { manager?.unregisterListener(accelerometerListener) }
         runCatching { manager?.unregisterListener(stepCounterListener) }
@@ -719,7 +746,7 @@ class LocationForegroundService : Service() {
         significantRegistered = false
         motionDetectRegistered = false
         stationaryDetectRegistered = false
-        observingUntilMs = 0L
+        observationWindow.clear(System.currentTimeMillis())
     }
 
     private fun onAccelerometerSample(event: SensorEvent) {
@@ -748,12 +775,16 @@ class LocationForegroundService : Service() {
         }
         // 运动判定只当门禁的证据：手持抖动不刷新活动时间，玩手机 5 分钟无步数无位移就回 SLEEPING
         gate.onMotionState(motionState, wall)
+        // 窗口内只有「真的在走」才续期：拿着手机刷视频的随机抖动同样会让提示反复到来，
+        // 如果按提示续期，窗口等于常开（真机连续 7 分钟 16Hz 加速度计就是这么来的）。
+        if (motionState == MotionDetector.State.GAIT) observationWindow.extendOnGait(wall)
         val state = gate.onAccelerometer(x, y, z, wall)
         applyGateState(state)
         // 观察窗到期立刻关（不等 ticker 的慢拍子）：SLEEPING 不该留着 16Hz 加速度计
         if (accelMode == AccelMode.WINDOW && observingUntilMs in 1 until wall &&
             appliedGateState == MotionGate.State.SLEEPING
         ) {
+            observationWindow.onExpired(wall)
             syncSensors(wall)
         }
     }
@@ -768,7 +799,8 @@ class LocationForegroundService : Service() {
         val hint = gate.observationHintAtMs
         if (hint <= appliedHintAtMs) return
         appliedHintAtMs = hint
-        observingUntilMs = maxOf(observingUntilMs, nowMs + OBSERVE_WINDOW_MS)
+        // 开窗策略（冷却 / 不续期）在 [ObservationWindow] 里，单测钉住
+        observationWindow.onHint(nowMs)
     }
 
     // ===== 充电状态（充电时不省电）=====
@@ -910,7 +942,7 @@ class LocationForegroundService : Service() {
         when (state) {
             MotionGate.State.SLEEPING -> {
                 // 离开 PROBING/MOVING 立刻关观察窗：SLEEPING 不该再留着 16Hz 加速度计
-                observingUntilMs = 0L
+                observationWindow.clear(System.currentTimeMillis())
                 collector.setProbeIntervalOverride(null)
                 collector.setCaptureIntervalOverride(LocationPace.STILL_INTERVAL_MS)
                 runCatching { collector.stopSubscription() }
