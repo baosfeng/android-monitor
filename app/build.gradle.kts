@@ -191,6 +191,13 @@ tasks.withType<Test> {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
+
+    // 出图/导出类用例（WidgetPreviewImageTest 会覆盖仓库里的预览 PNG）默认跳过，
+    // 只在需要重生成时显式打开：-PpreviewShots=true。系统属性由用例侧读，
+    // 这样同一份 Test 配置对 domain 模块不生效、也不影响其它用例。
+    if (project.hasProperty("previewShots")) {
+        systemProperty("previewShots", project.property("previewShots").toString())
+    }
 }
 
 // =============================================

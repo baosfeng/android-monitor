@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.parity.RegisterComponentActivityRule
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -52,6 +54,19 @@ class WidgetPreviewImageTest {
 
     @get:Rule
     val chain: TestRule = RuleChain.outerRule(RegisterComponentActivityRule()).around(compose)
+
+    /**
+     * 这是出图任务，不是断言任务：每次跑都会覆盖仓库里的 6 张 PNG。
+     * 只有改过组件视觉、要重生成预览图时才跑（-PpreviewShots=true），
+     * 否则普通 test 会把 res 改脏、还把一条仓库写操作算进全量测试耗时。
+     */
+    @Before
+    fun requireOptIn() {
+        assumeTrue(
+            "预览图出图默认跳过；改完组件视觉后跑 ./gradlew :app:testDebugUnitTest --tests '*WidgetPreviewImageTest*' -PpreviewShots=true",
+            System.getProperty("previewShots") == "true",
+        )
+    }
 
     @Test
     fun `记账 4×2 预览图`() {
