@@ -1,13 +1,11 @@
 package com.bsfeng.monitor.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -52,8 +50,8 @@ import com.bsfeng.monitor.ui.components.FiveState
 import com.bsfeng.monitor.ui.components.StateSkeleton
 import com.bsfeng.monitor.ui.components.rememberToastHostState
 import com.bsfeng.monitor.ui.foundation.HapticTone
+import com.bsfeng.monitor.ui.foundation.OverlayPage
 import com.bsfeng.monitor.ui.foundation.rememberHaptic
-import com.bsfeng.monitor.ui.foundation.pageBackdrop
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -202,11 +200,8 @@ fun SkipRuleScreen(
         }
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .pageBackdrop()
-            .testTag("screen-s10")
+    OverlayPage(
+        modifier = Modifier
             // Esc：先收起全部已展开明细，再按一次才交给页面返回（锚点 s10-rules 键盘行边界）。
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyUp && event.key == Key.Escape && expandedRuleIds.isNotEmpty()) {
@@ -216,228 +211,227 @@ fun SkipRuleScreen(
                     false
                 }
             },
-    ) {
-        Column(Modifier.fillMaxSize()) {
+        screenTag = "screen-s10",
+        head = {
             ScreenHead(
                 title = "订阅源与规则",
                 meta = "从镜像源拉取规则包，本地合并后按顺序匹配",
                 onBack = onBack,
                 modifier = Modifier.testTag("s10-head"),
-                consumeTopInset = true,
             )
-            Column(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding()) {
-                // 五态切换器（演示用）留在 content **之外**：状态分支不渲染 content，
-                // 放进去就再没有切回有数据态的入口（release 构建 rememberDemoVisible() 为 false，不渲染）。
-                StateSwitchRow(
-                    state = demoState,
-                    onSelect = { demoState = it },
-                    modifier = Modifier.padding(bottom = t.space4),
+        },
+        overlay = {
+            AppToast(
+                message = toast.message,
+                onDismiss = { toast.clear() },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = t.space12),
+            )
+
+            // 更新确认：统一走 ConfirmDialog（窗口级浮层基元 WindowOverlay），不再自绘遮罩 + 卡片。
+            // 锚点 s10-confirm 落在浮层根（原型 .scrim 上同位置）。
+            ConfirmDialog(
+                visible = showConfirm,
+                title = "更新订阅源？",
+                message = "将从 " + hostOf(urlInput) + " 拉取最新规则包，与本地 " + state.rules.size +
+                    " 条规则合并；同 id 规则以订阅源为准。",
+                confirmLabel = "确认更新",
+                dismissLabel = "取消",
+                modifier = Modifier.testTag("s10-confirm"),
+                onConfirm = {
+                    showConfirm = false
+                    // 浮层关闭后焦点回「更新订阅」；确认更新会让按钮转禁用，等更新结束再落点
+                    pendingUpdateFocus = true
+                    // 确认类操作给 SUCCESS 触感（锚点 s10-confirm「确认更新」行）；取消不给触感。
+                    haptic(HapticTone.SUCCESS)
+                    viewModel.updateSubscription(urlInput)
+                },
+                onDismiss = {
+                    showConfirm = false
+                    pendingUpdateFocus = true
+                },
+            )
+
+            // 清除页面快照：破坏性 + 不可恢复，走同一个 ConfirmDialog（destructive 语义），
+            // 清完 toast 反馈删除份数并刷新份数（ViewModel 侧 refresh 会重算 snapshotCount）。
+            ConfirmDialog(
+                visible = showClearSnapshots,
+                title = "清除全部页面快照？",
+                message = "将删除已保存的 " + state.snapshotCount +
+                    " 份屏幕原文（聊天 / 支付页 / 通知文案），清除后无法恢复。",
+                confirmLabel = "确认清除",
+                dismissLabel = "取消",
+                destructive = true,
+                onConfirm = {
+                    showClearSnapshots = false
+                    haptic(HapticTone.SUCCESS)
+                    viewModel.clearSnapshots()
+                },
+                onDismiss = { showClearSnapshots = false },
+            )
+        },
+    ) {
+        // 五态切换器（演示用）留在 content **之外**：状态分支不渲染 content，
+        // 放进去就再没有切回有数据态的入口（release 构建 rememberDemoVisible() 为 false，不渲染）。
+        StateSwitchRow(
+            state = demoState,
+            onSelect = { demoState = it },
+            modifier = Modifier.padding(bottom = t.space4),
+        )
+
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when (effective) {
+                FiveState.LOADING -> SkipRuleStateSkeleton(Modifier.testTag("s10-st-loading"))
+
+                FiveState.ERROR -> ErrorState(
+                    text = state.errorMessage
+                        ?: ("镜像源返回 502，已保留本地 " + state.rules.size + " 条规则，未做覆盖。"),
+                    title = "订阅源更新失败",
+                    onRetry = {
+                        pendingErrorRetryFocus = true
+                        viewModel.clearError()
+                        toast.show("正在重新拉取订阅源…")
+                        viewModel.updateSubscription(urlInput)
+                    },
+                    // 重试后仍在错态 → 焦点回这颗「重试」按钮（锚点 s10-st-error · 移除后）
+                    actionModifier = Modifier.focusRequester(errorRetryFocus),
+                    modifier = Modifier.testTag("s10-st-error"),
                 )
 
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    when (effective) {
-                        FiveState.LOADING -> SkipRuleStateSkeleton(Modifier.testTag("s10-st-loading"))
+                FiveState.EDGE -> EdgeState(
+                    text = "边界态：超长选择器 / 规则缺字段",
+                    modifier = Modifier.testTag("s10-st-edge"),
+                ) {
+                    SkipRuleEdgeContent()
+                }
 
-                        FiveState.ERROR -> ErrorState(
-                            text = state.errorMessage
-                                ?: ("镜像源返回 502，已保留本地 " + state.rules.size + " 条规则，未做覆盖。"),
-                            title = "订阅源更新失败",
-                            onRetry = {
-                                pendingErrorRetryFocus = true
-                                viewModel.clearError()
-                                toast.show("正在重新拉取订阅源…")
-                                viewModel.updateSubscription(urlInput)
-                            },
-                            // 重试后仍在错态 → 焦点回这颗「重试」按钮（锚点 s10-st-error · 移除后）
-                            actionModifier = Modifier.focusRequester(errorRetryFocus),
-                            modifier = Modifier.testTag("s10-st-error"),
-                        )
-
-                        FiveState.EDGE -> EdgeState(
-                            text = "边界态：超长选择器 / 规则缺字段",
-                            modifier = Modifier.testTag("s10-st-edge"),
-                        ) {
-                            SkipRuleEdgeContent()
+                // 空态与有数据态共用同一张订阅源卡：锚点 s10-st-empty 要求 CTA 把
+                // 「焦点与视口带到订阅源 URL 输入框」，URL 输入框必须真实存在；字段由本卡的
+                // urlFocusRequester 接入。空态卡接在订阅源卡下方，空态本身不关闭。
+                FiveState.POPULATED, FiveState.EMPTY -> {
+                    val empty = effective == FiveState.EMPTY
+                    LazyColumn(
+                        state = if (empty) emptyListState else bodyListState,
+                        // s10-body 是有数据态的内容列锚点：空态不渲染（锚点 s10-body 边界）。
+                        // 原型 .content.pad 是「8 上部内边距 + 左右 16」的列，锚点量的是这一列
+                        // （x=16 / w=361）而不是滚动视口 —— 内边距必须落在锚点外侧，故写在 testTag 之前。
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = t.space4, end = t.space4, top = t.space2)
+                            .then(if (empty) Modifier else Modifier.testTag("s10-body")),
+                        contentPadding = PaddingValues(bottom = t.space6),
+                    ) {
+                        // ── 订阅源卡 ──
+                        item(key = "source") {
+                            SkipRuleSourceCard(
+                                urlInput = urlInput,
+                                onUrlChange = { urlInput = it.take(URL_MAX_CHARS) },
+                                updating = updating,
+                                updatingUrl = updatingUrl,
+                                subscriptionCount = state.subscriptions.size,
+                                lastSyncAt = state.lastSyncAt,
+                                snapshotPath = state.snapshotPath,
+                                snapshotCount = state.snapshotCount,
+                                onRequestUpdate = { showConfirm = true },
+                                // 新增订阅走本地语义（判重 + 清单 +1），不发起网络拉取；
+                                // 需要拉规则时用户再点「更新订阅」（锚点 s10-source · 新增订阅行）
+                                onAddSubscription = { viewModel.addSubscriptionLocally(urlInput) },
+                                onRequestSnapshot = { viewModel.requestSnapshot() },
+                                onRequestClearSnapshots = { showClearSnapshots = true },
+                                urlFocusRequester = urlFocus,
+                                updateFocusRequester = updateFocus,
+                            )
                         }
 
-                        // 空态与有数据态共用同一张订阅源卡：锚点 s10-st-empty 要求 CTA 把
-                        // 「焦点与视口带到订阅源 URL 输入框」，URL 输入框必须真实存在；字段由本卡的
-                        // urlFocusRequester 接入。空态卡接在订阅源卡下方，空态本身不关闭。
-                        FiveState.POPULATED, FiveState.EMPTY -> {
-                            val empty = effective == FiveState.EMPTY
-                            LazyColumn(
-                                state = if (empty) emptyListState else bodyListState,
-                                // s10-body 是有数据态的内容列锚点：空态不渲染（锚点 s10-body 边界）。
-                                // 原型 .content.pad 是「8 上部内边距 + 左右 16」的列，锚点量的是这一列
-                                // （x=16 / w=361）而不是滚动视口 —— 内边距必须落在锚点外侧，故写在 testTag 之前。
+                        // 原型 .stack 的块间距是 12（space-3）：订阅源卡与 KPI 两格之间也有一份
+                        item(key = "gap-source-kpi") { Spacer(Modifier.height(t.space3)) }
+
+                        item(key = "kpi") {
+                            // 原型 .stack 的块间距是 12（space-3）：原先 16 会把后面的
+                            // 规则列表与图例整体推下 4dp（锚点 s10-rules / s10-legend 的 y 判据）。
+                            SkipRuleKpiRow(
+                                ruleCount = state.rules.size,
+                                hits = hits,
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(start = t.space4, end = t.space4, top = t.space2)
-                                    .then(if (empty) Modifier else Modifier.testTag("s10-body")),
-                                contentPadding = PaddingValues(bottom = t.space6),
-                            ) {
-                                // ── 订阅源卡 ──
-                                item(key = "source") {
-                                    SkipRuleSourceCard(
-                                        urlInput = urlInput,
-                                        onUrlChange = { urlInput = it.take(URL_MAX_CHARS) },
-                                        updating = updating,
-                                        updatingUrl = updatingUrl,
-                                        subscriptionCount = state.subscriptions.size,
-                                        lastSyncAt = state.lastSyncAt,
-                                        snapshotPath = state.snapshotPath,
-                                        snapshotCount = state.snapshotCount,
-                                        onRequestUpdate = { showConfirm = true },
-                                        // 新增订阅走本地语义（判重 + 清单 +1），不发起网络拉取；
-                                        // 需要拉规则时用户再点「更新订阅」（锚点 s10-source · 新增订阅行）
-                                        onAddSubscription = { viewModel.addSubscriptionLocally(urlInput) },
-                                        onRequestSnapshot = { viewModel.requestSnapshot() },
-                                        onRequestClearSnapshots = { showClearSnapshots = true },
-                                        urlFocusRequester = urlFocus,
-                                        updateFocusRequester = updateFocus,
+                                    .padding(bottom = t.space3)
+                                    .testTag("s10-summary"),
+                            )
+                        }
+
+                        if (empty) {
+                            // 规则总数为 0（含「有订阅源但规则为 0」）：同一文案，计数卡仍显示 0
+                            item(key = "empty") {
+                                EmptyState(
+                                    text = "添加订阅源后点击「更新订阅」，规则会自动合并到本地规则库。",
+                                    title = "还没有任何规则",
+                                    actionLabel = "去添加订阅源",
+                                    // 锚点 s10-st-empty：只把焦点与视口带到 URL 输入框，不建规则、不关空态
+                                    onAction = {
+                                        toast.show("请在订阅源卡片填写 URL")
+                                        pendingUrlFocus = true
+                                        scope.launch { emptyListState.animateScrollToItem(0) }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = t.space3)
+                                        .testTag("s10-st-empty"),
+                                )
+                            }
+                        } else {
+                            if (updating) {
+                                item(key = "rules-loading") {
+                                    SkipRuleUpdatingCard(
+                                        modifier = Modifier.padding(
+                                            start = t.space4,
+                                            end = t.space4,
+                                            bottom = t.space4,
+                                        ),
                                     )
                                 }
+                            }
 
-                                // 原型 .stack 的块间距是 12（space-3）：订阅源卡与 KPI 两格之间也有一份
-                                item(key = "gap-source-kpi") { Spacer(Modifier.height(t.space3)) }
+                            // ── 规则列表 ──
+                            // 容器锚点落在小节头：列表本体是 LazyColumn 的 items，没有可包住
+                            // item 子集的容器节点（与 s03-records 同一处置）。
+                            item(key = "rules-head") {
+                                SecHead(
+                                    "规则列表",
+                                    Modifier.testTag("s10-rules").padding(bottom = t.space2),
+                                    right = "点击行展开选择器明细",
+                                )
+                            }
 
-                                item(key = "kpi") {
-                                    // 原型 .stack 的块间距是 12（space-3）：原先 16 会把后面的
-                                    // 规则列表与图例整体推下 4dp（锚点 s10-rules / s10-legend 的 y 判据）。
-                                    SkipRuleKpiRow(
-                                        ruleCount = state.rules.size,
-                                        hits = hits,
-                                        modifier = Modifier
-                                            .padding(bottom = t.space3)
-                                            .testTag("s10-summary"),
-                                    )
-                                }
+                            // 规则行 = 一卡一行（不是一卡一规则卡）：StackRow 首行圆上角 / 末行圆下角、
+                            // 行间 0 间距，视觉上仍是改动前那一张连续卡片。
+                            skipRuleItems(
+                                rules = state.rules,
+                                expandedRuleIds = expandedRuleIds,
+                                onToggleExpand = { rule ->
+                                    expandedRuleIds[rule.id] = expandedRuleIds[rule.id] != true
+                                },
+                                onToggleEnabled = { rule ->
+                                    viewModel.toggleRule(rule.id)
+                                    toast.show((if (rule.enabled) "已停用 " else "已启用 ") + rule.name + " 跳过规则")
+                                },
+                                onCopySelector = { selector ->
+                                    clipboard.setText(AnnotatedString(selector))
+                                    toast.show("已复制选择器")
+                                },
+                            )
 
-                                if (empty) {
-                                    // 规则总数为 0（含「有订阅源但规则为 0」）：同一文案，计数卡仍显示 0
-                                    item(key = "empty") {
-                                        EmptyState(
-                                            text = "添加订阅源后点击「更新订阅」，规则会自动合并到本地规则库。",
-                                            title = "还没有任何规则",
-                                            actionLabel = "去添加订阅源",
-                                            // 锚点 s10-st-empty：只把焦点与视口带到 URL 输入框，不建规则、不关空态
-                                            onAction = {
-                                                toast.show("请在订阅源卡片填写 URL")
-                                                pendingUrlFocus = true
-                                                scope.launch { emptyListState.animateScrollToItem(0) }
-                                            },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(top = t.space3)
-                                                .testTag("s10-st-empty"),
-                                        )
-                                    }
-                                } else {
-                                    if (updating) {
-                                        item(key = "rules-loading") {
-                                            SkipRuleUpdatingCard(
-                                                modifier = Modifier.padding(
-                                                    start = t.space4,
-                                                    end = t.space4,
-                                                    bottom = t.space4,
-                                                ),
-                                            )
-                                        }
-                                    }
-
-                                    // ── 规则列表 ──
-                                    // 容器锚点落在小节头：列表本体是 LazyColumn 的 items，没有可包住
-                                    // item 子集的容器节点（与 s03-records 同一处置）。
-                                    item(key = "rules-head") {
-                                        SecHead(
-                                            "规则列表",
-                                            Modifier.testTag("s10-rules").padding(bottom = t.space2),
-                                            right = "点击行展开选择器明细",
-                                        )
-                                    }
-
-                                    // 规则行 = 一卡一行（不是一卡一规则卡）：StackRow 首行圆上角 / 末行圆下角、
-                                    // 行间 0 间距，视觉上仍是改动前那一张连续卡片。
-                                    skipRuleItems(
-                                        rules = state.rules,
-                                        expandedRuleIds = expandedRuleIds,
-                                        onToggleExpand = { rule ->
-                                            expandedRuleIds[rule.id] = expandedRuleIds[rule.id] != true
-                                        },
-                                        onToggleEnabled = { rule ->
-                                            viewModel.toggleRule(rule.id)
-                                            toast.show((if (rule.enabled) "已停用 " else "已启用 ") + rule.name + " 跳过规则")
-                                        },
-                                        onCopySelector = { selector ->
-                                            clipboard.setText(AnnotatedString(selector))
-                                            toast.show("已复制选择器")
-                                        },
-                                    )
-
-                                    // ── 选择器种类图例 ──
-                                    item(key = "legend") {
-                                        SkipRuleLegend(
-                                            rules = state.rules,
-                                            modifier = Modifier
-                                                .padding(top = t.space3)
-                                                .testTag("s10-legend"),
-                                        )
-                                    }
-                                }
+                            // ── 选择器种类图例 ──
+                            item(key = "legend") {
+                                SkipRuleLegend(
+                                    rules = state.rules,
+                                    modifier = Modifier
+                                        .padding(top = t.space3)
+                                        .testTag("s10-legend"),
+                                )
                             }
                         }
                     }
                 }
             }
         }
-
-        AppToast(
-            message = toast.message,
-            onDismiss = { toast.clear() },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = t.space12),
-        )
-
-        // 更新确认：统一走 ConfirmDialog（窗口级浮层基元 WindowOverlay），不再自绘遮罩 + 卡片。
-        // 锚点 s10-confirm 落在浮层根（原型 .scrim 上同位置）。
-        ConfirmDialog(
-            visible = showConfirm,
-            title = "更新订阅源？",
-            message = "将从 " + hostOf(urlInput) + " 拉取最新规则包，与本地 " + state.rules.size +
-                " 条规则合并；同 id 规则以订阅源为准。",
-            confirmLabel = "确认更新",
-            dismissLabel = "取消",
-            modifier = Modifier.testTag("s10-confirm"),
-            onConfirm = {
-                showConfirm = false
-                // 浮层关闭后焦点回「更新订阅」；确认更新会让按钮转禁用，等更新结束再落点
-                pendingUpdateFocus = true
-                // 确认类操作给 SUCCESS 触感（锚点 s10-confirm「确认更新」行）；取消不给触感。
-                haptic(HapticTone.SUCCESS)
-                viewModel.updateSubscription(urlInput)
-            },
-            onDismiss = {
-                showConfirm = false
-                pendingUpdateFocus = true
-            },
-        )
-
-        // 清除页面快照：破坏性 + 不可恢复，走同一个 ConfirmDialog（destructive 语义），
-        // 清完 toast 反馈删除份数并刷新份数（ViewModel 侧 refresh 会重算 snapshotCount）。
-        ConfirmDialog(
-            visible = showClearSnapshots,
-            title = "清除全部页面快照？",
-            message = "将删除已保存的 " + state.snapshotCount +
-                " 份屏幕原文（聊天 / 支付页 / 通知文案），清除后无法恢复。",
-            confirmLabel = "确认清除",
-            dismissLabel = "取消",
-            destructive = true,
-            onConfirm = {
-                showClearSnapshots = false
-                haptic(HapticTone.SUCCESS)
-                viewModel.clearSnapshots()
-            },
-            onDismiss = { showClearSnapshots = false },
-        )
     }
 }
 
