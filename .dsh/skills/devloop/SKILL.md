@@ -67,6 +67,11 @@ scripts/debug-cli.sh db query "select type,count(*) c from records group by type
 
 日志：`~/android-platform-tools/adb logcat -v time | grep -i "monitor\\|bsfeng"`；`-d -s DebugCmd` 看调试回执。
 
+## 没有真机时用模拟器
+
+`bash scripts/emulator.sh install`（起机 + 装包 + 补五道系统授权 + 解锁）→ `bash scripts/emulator.sh smoke`（六页截图 + 无障碍审计）。
+验不了的项与判错陷阱见 [模拟器验证](docs/开发指南/模拟器验证.md)：传感器 / 门禁升级 / HyperOS 冻结只能真机。
+
 ## 红线
 
 - **不用 `adb shell am force-stop`**：MIUI/HyperOS 会摘掉无障碍权限，`ui` 通道随之失效，只能手动机上重开。装新包用 `adb install -r`；唤起用 `adb shell am start -n com.bsfeng.monitor/.MainActivity`。
