@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.BIND_ACCESSIBILITY_SERVICE" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
@@ -8,6 +9,12 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!--
+        设备使用页「分应用流量」：NetworkStatsManager.querySummary 需要 PACKAGE_USAGE_STATS
+        （签名 + appop 权限，用户侧入口是系统设置的「使用情况访问」）。没有它查询直接抛
+        SecurityException，页面只能显示空态；声明本身不会自动授予，授权判定见 SpecialAccessState。
+    -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
