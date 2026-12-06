@@ -273,10 +273,14 @@ class LocationForegroundService : Service() {
             // 显著运动只开观察窗（16Hz 加速度计），**不改门禁态**：拿起手机就会触发，
             // 把它当活动证据会让「无步数无位移 5 分钟降级」永远不到点（见 MotionGate 的 KDoc）
             val state = gate.onSignificantMotion(now)
-            applyObservationHint(now)
+            val windowOpened = applyObservationHint(now)
             applyGateState(state)
             syncSensors(now)
-            Log.i(TAG, "门禁传感器：显著运动触发，开 " + (OBSERVE_WINDOW_MS / 1000) + "s 观察窗")
+            Log.i(
+                TAG,
+                "门禁传感器：显著运动触发，" +
+                    if (windowOpened) "开 " + (OBSERVE_WINDOW_MS / 1000) + "s 观察窗" else "观察窗仍在冷却",
+            )
             // 重新待命：不重注册的话，这个人再走一整天也不会再有下一次唤醒
             requestSignificantMotion()
         }
@@ -308,10 +312,15 @@ class LocationForegroundService : Service() {
             // 只开观察窗、不改门禁态：与显著运动同源（「设备不再静止」），拿起手机就会触发。
             // 判出 GAIT / 拿到步数增量 / 探测出位移才升级，见 MotionGate 的 KDoc。
             val state = gate.onMotionDetect(now)
-            applyObservationHint(now)
+            val windowOpened = applyObservationHint(now)
             applyGateState(state)
             syncSensors(now)
-            Log.i(TAG, "门禁传感器：硬件运动检测，开 " + (OBSERVE_WINDOW_MS / 1000) + "s 观察窗（门禁 " + state + "）")
+            Log.i(
+                TAG,
+                "门禁传感器：硬件运动检测，" +
+                    if (windowOpened) "开 " + (OBSERVE_WINDOW_MS / 1000) + "s 观察窗" else "观察窗仍在冷却" +
+                    "（门禁 " + state + "）",
+            )
             // 不在这里直接重注册：由 syncTriggerSensors 按新态决定「该等哪一个」，
             // 否则静止态下会 5 秒一轮自触发（真机实测过这个循环）。
             syncTriggerSensors()
@@ -771,7 +780,8 @@ class LocationForegroundService : Service() {
         // batching 一次投递一批样本，调用时刻的墙钟不变，用它量「持续 5 秒」会永远不满足。
         if (accelMode == AccelMode.BATCHED) {
             gate.onShake(motion.lastStdDev, event.timestamp / 1_000_000L, wall)
-            applyObservationHint(wall)
+            // 开窗成功必须当场重配传感器：后面的 applyGateState 同态早退，不会再 syncSensors
+            if (applyObservationHint(wall)) syncSensors(wall)
         }
         // 运动判定只当门禁的证据：手持抖动不刷新活动时间，玩手机 5 分钟无步数无位移就回 SLEEPING
         gate.onMotionState(motionState, wall)
@@ -795,12 +805,20 @@ class LocationForegroundService : Service() {
      * 提示只说明「可能有人在动」：16Hz 加速度计（1–3mW）比 GPS（几十 mW）便宜两个数量级，
      * 用它换「判出 GAIT 的机会」是划算的；没判出就如实什么都不做（见 [MotionGate] 的 KDoc）。
      */
-    private fun applyObservationHint(nowMs: Long) {
+    // @CheckResult：返回 true = 新开了观察窗。调用方丢弃返回值时 lint 的 UnusedResult 会报，
+    // 防止再写回「开了窗却不重配传感器」那种只在无显著运动机型上失效的 bug。
+    @androidx.annotation.CheckResult(
+        suggest = "窗口是否真的打开：true 时调用方必须立刻 syncSensors"
+    )
+    private fun applyObservationHint(nowMs: Long): Boolean {
         val hint = gate.observationHintAtMs
-        if (hint <= appliedHintAtMs) return
+        if (hint <= appliedHintAtMs) return false
         appliedHintAtMs = hint
-        // 开窗策略（冷却 / 不续期）在 [ObservationWindow] 里，单测钉住
-        observationWindow.onHint(nowMs)
+        // 开窗策略（冷却 / 不续期）在 [ObservationWindow] 里，单测钉住。
+        // 返回 true = 新开了一个观察窗，调用方必须立刻 syncSensors：BATCHED 分支之后的
+        // applyGateState 在同态时早退（它只同步探测间隔就 return），不会走到 syncSensors，
+        // 16Hz 要等下一拍 ticker（SLEEPING 最长 5 分钟），而 90 秒观察窗那时已经过期。
+        return observationWindow.onHint(nowMs)
     }
 
     // ===== 充电状态（充电时不省电）=====
