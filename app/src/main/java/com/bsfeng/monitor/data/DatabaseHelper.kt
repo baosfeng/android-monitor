@@ -18,7 +18,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
     companion object {
         private const val DATABASE_NAME = "monitor.db"
         /** 公开给测试做「版本无关」断言（与 FinanceDatabaseHelper.DATABASE_VERSION 同口径）。 */
-        const val DATABASE_VERSION = 9
+        const val DATABASE_VERSION = 10
 
         /** PRAGMA auto_vacuum 的取值：0 = NONE（默认，incremental_vacuum 无效）、2 = INCREMENTAL。 */
         private const val AUTO_VACUUM_NONE = 0
@@ -27,6 +27,14 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
 
         /** 局域网互传任务历史表（v4 新增）。 */
         const val TABLE_TRANSFER_TASKS = "transfer_tasks"
+
+        /**
+         * 通知正文表（v10 新增）。
+         *
+         * 与 records 分表的原因：正文含验证码与聊天内容，而 records 是上报链路
+         * （EventReporter）的数据源。正文留在这里、默认不上报，元信息才进 records。
+         */
+        const val TABLE_NOTIFICATIONS = "notifications"
 
         /**
          * application 实例 → helper（弱键 + 弱引用值）。
@@ -90,6 +98,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
         """)
         createIndexes(db)
         createTransferTaskTable(db)
+        createNotificationTable(db)
     }
 
     /**
@@ -187,6 +196,47 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
         )
     }
 
+/**
+     * 通知正文表（v10 新增，幂等创建，onCreate / onUpgrade 共用）。
+     *
+     * 与 records 分表的理由见 [TABLE_NOTIFICATIONS]。列口径：
+     * - `pkg` = 发通知的包名，统计「谁最吵」的主键维度；
+     * - `key` = StatusBarNotification 的 key（同一条通知更新时复用）；
+     * - `title` / `text` 存**脱敏后**的文本，原文不落库（脱敏见 NotificationSanitizer）；
+     * - `ongoing` = 常驻通知（前台服务 / 播放器），这类不计入「打扰」统计；
+     * - `ts` = 系统投递时间，不是落库时间（进程被冻结后补记也不会错位）。
+     */
+    private fun createNotificationTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_NOTIFICATIONS (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                key         TEXT NOT NULL DEFAULT '',
+                pkg         TEXT NOT NULL,
+                app_name    TEXT DEFAULT '',
+                title       TEXT DEFAULT '',
+                text        TEXT DEFAULT '',
+                category    TEXT DEFAULT '',
+                ongoing     INTEGER NOT NULL DEFAULT 0,
+                ts          INTEGER NOT NULL,
+                removed_at  INTEGER
+            )
+            """.trimIndent()
+        )
+        // 列表页：按时间倒序分页
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_notifications_ts ON $TABLE_NOTIFICATIONS(ts)"
+        )
+        // 统计页：某 App 在某时间窗内多少条
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_notifications_pkg_ts ON $TABLE_NOTIFICATIONS(pkg, ts)"
+        )
+        // 同一条通知更新时按 key 命中（软更新 removed_at / 正文）
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_notifications_key ON $TABLE_NOTIFICATIONS(key)"
+        )
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 3) {
             // 丢弃旧架构的 events 表；records 表幂等创建，已存在时不会崩溃
@@ -216,6 +266,10 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
         if (oldVersion < 9) {
             // v9：待传队列索引（心跳每拍 COUNT(uploaded=0)，无索引就是全表扫）
             createIndexes(db)
+        }
+        if (oldVersion < 10) {
+            // v10：通知正文表（幂等；老库升级到这里补建）
+            createNotificationTable(db)
         }
     }
 

@@ -9,7 +9,7 @@ class RecordTypeTest {
 
     @Test
     fun `规范名可完整往返`() {
-        assertEquals(11, RecordType.CANONICAL_NAMES.size)
+        assertEquals(12, RecordType.CANONICAL_NAMES.size)
         for (name in RecordType.CANONICAL_NAMES) {
             val type = RecordType.fromString(name)
             assertEquals(name, RecordType.toString(type!!))

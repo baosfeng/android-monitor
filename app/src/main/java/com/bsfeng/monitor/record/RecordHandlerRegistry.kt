@@ -6,6 +6,7 @@ import com.bsfeng.monitor.domain.model.AudioHandler
 import com.bsfeng.monitor.domain.model.BatteryHandler
 import com.bsfeng.monitor.domain.model.ChargingHandler
 import com.bsfeng.monitor.domain.model.LocationHandler
+import com.bsfeng.monitor.domain.model.NotificationHandler
 import com.bsfeng.monitor.domain.model.PackageHandler
 import com.bsfeng.monitor.domain.model.PhoneStateHandler
 import com.bsfeng.monitor.domain.model.PowerSaveHandler
@@ -42,6 +43,7 @@ class RecordHandlerRegistry {
             register(AirplaneHandler())
             register(PhoneStateHandler())
             register(LocationHandler())
+            register(NotificationHandler())
         }
     }
 }

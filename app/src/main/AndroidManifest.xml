@@ -116,6 +116,25 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <!--
+            通知监听：通知历史与「支付通知转记账草稿」的唯一入口。
+
+            ⚠️ 这是**系统绑定**的服务（BIND_NOTIFICATION_LISTENER_SERVICE 是服务侧权限，
+            对调用方恒返回已授予），所以不能注册成普通的 exported 组件；
+            权限判定走 NotificationManager.getEnabledListenerPackages，见 SpecialAccessState。
+
+            ⚠️ 与无障碍服务同理：**不要改类名**，改名会让用户已授权的通知使用权失效。
+        -->
+        <service
+            android:name=".notification.MonitorNotificationService"
+            android:exported="true"
+            android:label="通知记录"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- 局域网互传：HTTP 端口 53319~53328 + UDP 发现 53318 常驻（协议 §2） -->
         <service
             android:name=".transfer.service.TransferService"

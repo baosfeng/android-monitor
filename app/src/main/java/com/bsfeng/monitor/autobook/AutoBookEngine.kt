@@ -288,6 +288,36 @@ class AutoBookEngine(internal val service: AccessibilityService) {
         }
     }
 
+    /**
+     * 通知链路入口：把「从通知文本解析出的草稿」挂成浮窗。
+     *
+     * 与读屏链路共用 [display]，因此分类推荐、去重、落库口径完全一致 ——
+     * 两条链路看到同一笔时，[AutoBookDraft.sourceId] 相同，只会弹一次、只落一条。
+     *
+     * 与读屏链路的**唯一**差异在去重时机：读屏链路每 100ms 就有一批事件，
+     * 由 [AutoBookPageChangeDetector] 先去抖；通知是一次性投递，重复由
+     * NotificationFilter 的短窗去重挡住，所以这里不需要再等时间窗。
+     *
+     * 必须在主线程挂浮窗（[display] 直接操作 WindowManager）。
+     */
+    fun showFromNotification(draft: AutoBookDraft) {
+        // 已确认 / 已忽略过的笔不再弹：通知可能被系统重投，去重表是唯一判据
+        val nowMs = System.currentTimeMillis()
+        if (!dedup.shouldShow(draft.dedupKeys, nowMs)) {
+            Log.i(TAG, "通知草稿已被处理过，跳过: sourceId=" + draft.sourceId)
+            return
+        }
+        scope.launch {
+            val tree = categoryTree ?: loadCategoryTree().also { categoryTree = it }
+            service.mainExecutor.execute {
+                // 浮窗已开着同一笔：不要重建（会把用户正在填的分类冲掉）
+                val showing = overlay.currentDraft
+                if (showing != null && showing.sourceId == draft.sourceId) return@execute
+                display(draft, tree)
+            }
+        }
+    }
+
     /** 加载分类树；失败返回空树（浮窗照常弹，落库时分类回退「其他」） */
     internal suspend fun loadCategoryTree(): CategoryTree {
         return try {

@@ -168,3 +168,28 @@ class LocationHandler : RecordHandler {
     }
     override fun needsDuration(action: String) = false
 }
+
+/**
+ * 通知事件（NotificationListenerService）。
+ *
+ * label 只拼通知的**元信息**：应用名 + 标题。正文不进 label —— label 会进 records 表、
+ * 也会进实时页与上报链路，正文含验证码与聊天内容，不该出现在那里。
+ */
+class NotificationHandler : RecordHandler {
+    override val type = RecordType.NOTIFICATION
+    override fun validate(action: String, detail: Map<String, String>?): Boolean =
+        action in setOf("POSTED", "REMOVED")
+    override fun createLabel(action: String, detail: Map<String, String>?): String {
+        val appName = detail?.get("app_name")?.takeIf { it.isNotBlank() }
+        val title = detail?.get("title")?.takeIf { it.isNotBlank() }
+        val who = appName ?: title ?: "通知"
+        return when (action) {
+            "POSTED" -> when {
+                appName != null && title != null -> "$appName：$title"
+                else -> "$who 通知"
+            }
+            else -> "$who 通知已清除"
+        }
+    }
+    override fun needsDuration(action: String) = false
+}

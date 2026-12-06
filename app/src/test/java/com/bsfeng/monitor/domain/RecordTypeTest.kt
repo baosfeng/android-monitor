@@ -21,6 +21,7 @@ class RecordTypeTest {
         RecordType.SCREEN, RecordType.CHARGING, RecordType.APP_USAGE, RecordType.WIFI,
         RecordType.AUDIO, RecordType.BATTERY, RecordType.PACKAGE, RecordType.POWER_SAVE,
         RecordType.AIRPLANE, RecordType.PHONE_STATE, RecordType.LOCATION,
+        RecordType.NOTIFICATION,
     )
 
     // ─────────────────────────── 正常路径：全类型往返 ───────────────────────────
@@ -41,6 +42,7 @@ class RecordTypeTest {
             listOf(
                 "SCREEN", "CHARGING", "APP_USAGE", "WIFI", "AUDIO", "BATTERY",
                 "PACKAGE", "POWER_SAVE", "AIRPLANE", "PHONE_STATE", "LOCATION",
+                "NOTIFICATION",
             ),
             RecordType.CANONICAL_NAMES,
         )

@@ -207,6 +207,23 @@ open class MonitorAccessibilityService : AccessibilityService() {
      *
      * @return false = 服务未连接（浮窗挂不上），调用方据此提示用户
      */
+    /**
+     * 通知链路命中支付时，把草稿交给同一条浮窗。
+     *
+     * 与无障碍读屏链路**共用** AutoBookEngine 的去重 / 分类树 / 落库，
+     * 所以同一笔被两条链路都看到也只弹一次（去重靠 sourceId）。
+     *
+     * 与 [debugShowAutoBookSheet] 的区别：这个走正常的分类树与去重，
+     * 只是「草稿来源」不是节点树而是通知文本。
+     *
+     * @return false = 服务未连接
+     */
+    fun showDraftFromNotification(draft: com.bsfeng.monitor.autobook.AutoBookDraft): Boolean {
+        if (!isRunning) return false
+        autoBookEngine.showFromNotification(draft)
+        return true
+    }
+
     fun debugShowAutoBookSheet(): Boolean {
         if (!isRunning) return false
         runCatching { autoBookEngine.showDebugSheet() }

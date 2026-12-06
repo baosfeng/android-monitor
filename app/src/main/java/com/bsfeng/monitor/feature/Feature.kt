@@ -34,6 +34,12 @@ enum class Feature(
      * 默认开启（不涉及新权限与持续功耗，关掉只是把入口收起来）。
      */
     TOTP("验证器", "TOTP 二次验证码（GitHub / 腾讯云 / 阿里云等）", "totp"),
+
+    /**
+     * 通知记录（NotificationListenerService）。**没有底部 Tab**：
+     * 入口是概览页通知卡 + 设置页，默认关闭（需要用户去系统「通知使用权」页手动开启）。
+     */
+    NOTIFICATION("通知记录", "记录通知历史、统计推送频率，并把支付通知转成记账草稿", "notification"),
 }
 
 /**
@@ -63,7 +69,7 @@ enum class AppTab(val title: String, val feature: Feature?) {
 object FeatureCatalog {
 
     /** 默认关闭的功能（涉及新权限或持续功耗，需要用户显式开启）。 */
-    private val DEFAULT_OFF: Set<Feature> = setOf(Feature.TRANSPORT, Feature.LOCATION)
+    private val DEFAULT_OFF: Set<Feature> = setOf(Feature.TRANSPORT, Feature.LOCATION, Feature.NOTIFICATION)
 
     /** 默认值（产品拍板）：传送、位置采集默认关闭，其余功能默认开启。 */
     val DEFAULTS: Map<Feature, Boolean> = Feature.entries.associateWith { it !in DEFAULT_OFF }

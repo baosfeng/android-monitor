@@ -18,6 +18,7 @@ import com.bsfeng.monitor.data.DatabaseHelper
 import com.bsfeng.monitor.data.repository.SkipRuleRepositoryImpl
 import com.bsfeng.monitor.domain.repository.SkipRuleRepository
 import com.bsfeng.monitor.finance.FinanceManager
+import com.bsfeng.monitor.notification.NotificationDao
 import com.bsfeng.monitor.record.RecordCollector
 import com.bsfeng.monitor.record.RecordHandlerRegistry
 import com.bsfeng.monitor.record.RecordStore
@@ -143,6 +144,17 @@ class ServiceContainer(private val app: Application) {
             secrets = TotpSecretStore(app),
         )
     }
+
+    // ========== 通知记录 ==========
+
+    /**
+     * 通知正文数据层（v10 表）。
+     *
+     * 监听服务每次回调都取一次 —— 懒加载后就是一次字段读，不构成开销；
+     * 但**不在这里做任何初始化动作**：服务在系统绑定时机不确定（可能早于 Application.onCreate
+     * 的任何后续步骤），访问器必须是纯取值。
+     */
+    val notificationDao: NotificationDao by lazy { NotificationDao(databaseHelper) }
 
     // ========== Repository ==========
 

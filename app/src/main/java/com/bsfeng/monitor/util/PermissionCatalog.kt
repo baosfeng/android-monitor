@@ -78,6 +78,14 @@ object PermissionCatalog {
     const val OP_BATTERY_OPTIMIZATION = "op.settings.battery_optimization"
     const val OP_USAGE_ACCESS = "op.settings.usage_access"
 
+    /**
+     * 通知使用权（NotificationListenerService）。
+     *
+     * 和上面两项一样**不在权限表里**：它是系统侧的「通知使用权」开关，
+     * checkSelfPermission 对 BIND_NOTIFICATION_LISTENER_SERVICE 恒返回已授予。
+     */
+    const val OP_NOTIFICATION_ACCESS = "op.settings.notification_access"
+
     // ── 运行时权限 ──
 
     val NOTIFICATIONS = PermissionEntry(
@@ -181,6 +189,22 @@ object PermissionCatalog {
         featureTitle = "应用更新",
     )
 
+    /**
+     * 通知使用权：通知历史与「支付通知实时入账」的入口。
+     *
+     * 这是本 App 权限面里最敏感的一项之一（能读到全部应用的通知正文），
+     * 所以面板文案要把「正文默认脱敏、默认不上报」写清楚。
+     */
+    val NOTIFICATION_ACCESS = PermissionEntry(
+        permissions = listOf(OP_NOTIFICATION_ACCESS),
+        kind = Kind.SPECIAL,
+        title = "通知使用权",
+        purpose = "记录通知历史、统计各应用推送频率，并把支付类通知转成待确认的记账草稿",
+        deniedConsequence = "通知历史为空，自动记账只能靠无障碍识别支付结果页",
+        dataNote = "通知正文脱敏后只存本机（验证码/卡号/手机号会被掩码），默认不上报服务器",
+        featureTitle = "通知记录",
+    )
+
     /** 使用情况访问：白名单页按应用统计使用时长。 */
     val USAGE_ACCESS = PermissionEntry(
         permissions = listOf(OP_USAGE_ACCESS),
@@ -230,6 +254,7 @@ object PermissionCatalog {
         ACCESSIBILITY,
         BATTERY_OPTIMIZATION,
         USAGE_ACCESS,
+        NOTIFICATION_ACCESS,
         LOCATION,
         BACKGROUND_LOCATION,
         ACTIVITY_RECOGNITION,
@@ -245,6 +270,7 @@ object PermissionCatalog {
     /** 面板按功能分组时的分组顺序（null = 基础设施）。 */
     val featureGroups: List<String?> = listOf(
         "前台监控",
+        "通知记录",
         "位置采集",
         "验证器",
         "应用更新",

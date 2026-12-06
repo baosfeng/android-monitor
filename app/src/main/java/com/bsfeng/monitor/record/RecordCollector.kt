@@ -108,6 +108,20 @@ class RecordCollector(
         if (action == "OFF") usageTracker.flush(timestamp)
     }
 
+    /**
+     * 通知到达（NotificationListenerService → [com.bsfeng.monitor.notification.NotificationRecordBridge]）。
+     *
+     * 只记元信息：`app_name` + `title`。**正文不进来** —— records 是上报链路的数据源，
+     * 正文（验证码 / 聊天内容）只留本机 notifications 表。
+     */
+    fun onNotificationPosted(appName: String, title: String, timestamp: Long) {
+        val detail = buildMap {
+            put("app_name", appName)
+            if (title.isNotBlank()) put("title", title.take(80))
+        }
+        emit(RecordType.NOTIFICATION, "POSTED", timestamp, detail = detail)
+    }
+
     fun onChargingChanged(action: String, chargeType: String?, timestamp: Long) {
         val detail = mutableMapOf("level" to currentBatteryLevel.toString())
         chargeType?.let { detail["type"] = it }

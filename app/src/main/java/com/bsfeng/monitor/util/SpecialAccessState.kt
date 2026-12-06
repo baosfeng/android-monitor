@@ -75,6 +75,7 @@ internal object SpecialAccessState {
         Manifest.permission.REQUEST_INSTALL_PACKAGES -> canInstallPackages(context)
         PermissionCatalog.OP_BATTERY_OPTIMIZATION -> ignoresBatteryOptimizations(context)
         PermissionCatalog.OP_USAGE_ACCESS -> hasUsageAccess(context)
+        PermissionCatalog.OP_NOTIFICATION_ACCESS -> hasNotificationAccess(context)
         else -> false
     }
 
@@ -85,6 +86,28 @@ internal object SpecialAccessState {
         PermissionCatalog.OP_USAGE_ACCESS -> Settings.ACTION_USAGE_ACCESS_SETTINGS
         // 电池优化没有统一的"按包名跳转"页面，走应用详情页最稳（省电策略也在这页）
         PermissionCatalog.OP_BATTERY_OPTIMIZATION -> Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+        PermissionCatalog.OP_NOTIFICATION_ACCESS -> Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
         else -> null
     }
+
+    /**
+     * 通知使用权是否已授予。
+     *
+     * 判据是 [android.app.NotificationManager.getEnabledListenerPackages] 里有没有本包 ——
+     * 这是系统侧唯一可靠来源。**不能**用 checkSelfPermission：BIND_NOTIFICATION_LISTENER_SERVICE
+     * 是绑定用的服务权限，对发起方恒返回已授予，用它判会让面板永远显示绿色。
+     *
+     * 用包名而不是服务全名做判定：同一 App 只可能有一个通知监听服务，按包名更稳定
+     * （改类名不会让状态变红，与无障碍服务的教训一致）。
+     */
+    fun hasNotificationAccess(context: Context): Boolean = runCatching {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE)
+            as? android.app.NotificationManager ?: return@runCatching false
+        nm.isNotificationListenerAccessGranted(
+            android.content.ComponentName(
+                context,
+                com.bsfeng.monitor.notification.MonitorNotificationService::class.java,
+            )
+        )
+    }.getOrDefault(false)
 }

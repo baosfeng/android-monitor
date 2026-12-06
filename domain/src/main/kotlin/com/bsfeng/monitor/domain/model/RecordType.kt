@@ -13,6 +13,15 @@ sealed interface RecordType {
     data object PHONE_STATE : RecordType
     data object LOCATION : RecordType
 
+    /**
+     * 通知事件（NotificationListenerService）。
+     *
+     * 只记**元信息**（包名 / 标题 / 分类 / 是否为常驻），正文不进 records ——
+     * 正文含验证码与聊天内容，而 records 是上报链路（EventReporter）的数据源。
+     * 正文落在独立表 `notifications`，默认不上报，见 NotificationDao。
+     */
+    data object NOTIFICATION : RecordType
+
     companion object {
 
         /**
@@ -26,7 +35,7 @@ sealed interface RecordType {
          */
         val CANONICAL_NAMES: List<String> = listOf(
             "SCREEN", "CHARGING", "APP_USAGE", "WIFI", "AUDIO", "BATTERY",
-            "PACKAGE", "POWER_SAVE", "AIRPLANE", "PHONE_STATE", "LOCATION",
+            "PACKAGE", "POWER_SAVE", "AIRPLANE", "PHONE_STATE", "LOCATION", "NOTIFICATION",
         )
 
         private val BY_NAME: Map<String, RecordType> = mapOf(
@@ -34,6 +43,7 @@ sealed interface RecordType {
             "WIFI" to WIFI, "AUDIO" to AUDIO, "BATTERY" to BATTERY,
             "PACKAGE" to PACKAGE, "POWER_SAVE" to POWER_SAVE, "AIRPLANE" to AIRPLANE,
             "PHONE_STATE" to PHONE_STATE, "LOCATION" to LOCATION,
+            "NOTIFICATION" to NOTIFICATION,
         )
 
         /**
@@ -89,6 +99,7 @@ sealed interface RecordType {
             AIRPLANE -> "AIRPLANE"
             PHONE_STATE -> "PHONE_STATE"
             LOCATION -> "LOCATION"
+            NOTIFICATION -> "NOTIFICATION"
         }
 
         /**
