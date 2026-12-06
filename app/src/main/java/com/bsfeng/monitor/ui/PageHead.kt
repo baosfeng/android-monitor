@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,8 +41,8 @@ private val HEAD_H2_LINE = 22.dp
 
 /** 屏头：可选返回按钮 + 标题 + 副标题 + 右侧徽标。
  *
- * [consumeTopInset] 默认 false（Scaffold 内容区里由 Scaffold 让开状态栏）；true 时页头自己
- * 加 `statusBarsPadding()`，供 Scaffold 之外的整屏页使用。 */
+ * 状态栏避让不归它管：整屏覆盖页由 `OverlayPage` 的页头槽位负责，Scaffold 内的页面由
+ * Scaffold 内容区的 inset 负责。 */
 @Composable
 internal fun ScreenHead(
     title: String,
@@ -51,7 +50,6 @@ internal fun ScreenHead(
     meta: String? = null,
     onBack: (() -> Unit)? = null,
     badge: (@Composable () -> Unit)? = null,
-    consumeTopInset: Boolean = false,
 ) {
     val t = LocalDesignTokens.current
     // 返回按钮的按压与触感（全站二级页口径：0.96 + 120ms + LIGHT）
@@ -60,7 +58,6 @@ internal fun ScreenHead(
     Column(
         modifier
             .fillMaxWidth()
-            .then(if (consumeTopInset) Modifier.statusBarsPadding() else Modifier)
             .padding(start = t.space4, end = t.space4, top = t.space2, bottom = t.space3),
     ) {
         Row(verticalAlignment = Alignment.Top) {
