@@ -155,6 +155,8 @@ fun OverviewScreen(
     onOpenTotp: (() -> Unit)? = null,
     /** s01-bell 的第二去向：通知记录开着时铃铛进通知历史。null = 未开启，铃铛仍弹今日提醒。 */
     onOpenNotification: (() -> Unit)? = null,
+    /** s01-quick-device：设备使用页（push 屏）。 */
+    onOpenDeviceUsage: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val t = LocalDesignTokens.current
@@ -292,6 +294,7 @@ fun OverviewScreen(
                                     if (onOpenLiveEvent != null) onOpenLiveEvent.invoke(record) else onOpenLive()
                                 },
                                 onHaptic = { haptic(HapticTone.LIGHT) },
+                                onOpenDevice = onOpenDeviceUsage,
                             )
                             OverviewPeriod.WEEK -> weekPaneS01(ctx, state.topSkippedApps)
                             OverviewPeriod.MONTH -> monthPaneS01(ctx)

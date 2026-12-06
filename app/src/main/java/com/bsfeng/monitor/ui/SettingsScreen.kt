@@ -100,6 +100,8 @@ fun SettingsScreen(
     onNavigateToTotp: ((Boolean) -> Unit)? = null,
     /** 记账「预算设置」入口；未接线时该行不带点击（不伪造跳转）。 */
     onNavigateToBudget: (() -> Unit)? = null,
+    /** 设备使用（push 屏 s29）入口；未接线时该分组不出现（不伪造跳转）。 */
+    onNavigateToDeviceUsage: (() -> Unit)? = null,
 ) {
     // 取数与状态全在 SettingsScreenRuntime（ui/SettingsScreenRuntime.kt）；本屏只做渲染
     val rt = rememberSettingsScreenRuntime(
@@ -151,6 +153,7 @@ fun SettingsScreen(
             onOpenSubPage = onOpenSubPage,
             bodyScroll = bodyScroll,
             headFocus = headFocus,
+            onOpenDeviceUsage = onNavigateToDeviceUsage,
         )
 
         // 返回：下钻页（功能开关 → 细则）先回父页，一级页入口才关覆盖层。
@@ -248,6 +251,7 @@ internal fun SettingsIndexPage(
     onOpenSubPage: (SettingsSubPage) -> Unit,
     bodyScroll: ScrollState,
     headFocus: FocusRequester,
+    onOpenDeviceUsage: (() -> Unit)? = null,
 ) {
     val t = rt.t
     Column(Modifier.fillMaxSize()) {
@@ -267,7 +271,7 @@ internal fun SettingsIndexPage(
             // 五态容器 + 快捷区 + 六组入口；anchored 只在一级页落五态锚点，
             // 覆盖层里的二级页不打同键（防同名节点）
             SettingsStateContainer(rt, anchored = true) {
-                SettingsIndexContent(rt, onOpenSubPage)
+                SettingsIndexContent(rt, onOpenSubPage, onOpenDeviceUsage)
             }
             // 底部留白：导航条与悬浮操作避让（锚点 screen-s09「底部留 96dp」）
             Spacer(Modifier.height(96.dp))
@@ -329,13 +333,21 @@ internal fun SettingsIndexHead(rt: SettingsScreenRuntime, headFocus: FocusReques
  * 而不是在测试里再抄一份入口卡 —— 抄一份就再也测不到真实那一份。
  */
 @Composable
-internal fun SettingsIndexContent(rt: SettingsScreenRuntime, onOpenSubPage: (SettingsSubPage) -> Unit) {
+internal fun SettingsIndexContent(
+    rt: SettingsScreenRuntime,
+    onOpenSubPage: (SettingsSubPage) -> Unit,
+    onOpenDeviceUsage: (() -> Unit)? = null,
+) {
     Column(
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(rt.t.space4),
     ) {
         SettingsQuickAccess(rt)
         SettingsGroupIndex(rt, onOpenSubPage)
+        // 设备使用是报表入口（只读），排在六组开关之后：与「点进去配置」的入口不同级
+        if (onOpenDeviceUsage != null) {
+            SettingsDeviceGroup(onOpenDeviceUsage)
+        }
     }
 }
 

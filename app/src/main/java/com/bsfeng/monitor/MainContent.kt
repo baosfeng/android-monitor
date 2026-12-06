@@ -187,6 +187,8 @@ internal fun MainContent(
             var showTotpScreen by rememberSaveable { mutableStateOf(false) }
             // 通知历史（push 屏，无底部 Tab）：概览「通知」卡 + 设置页「通知记录」两个入口
             var showNotificationScreen by rememberSaveable { mutableStateOf(false) }
+            // 设备使用（push 屏，无底部 Tab）：设置页「设备使用」分组 + 概览快捷区两个入口
+            var showDeviceUsage by rememberSaveable { mutableStateOf(false) }
             var totpStartAtBackup by rememberSaveable { mutableStateOf(false) }
             fun openTotp(startAtBackup: Boolean) {
                 totpStartAtBackup = startAtBackup
@@ -208,7 +210,7 @@ internal fun MainContent(
             val view = LocalView.current
             val overlayOpen = showSkipRuleScreen || showWhitelistScreen || showGallery ||
                 showAppearance || showTripScreen || showQuotaSettings || showTotpScreen ||
-                showNotificationScreen ||
+                showNotificationScreen || showDeviceUsage ||
                 (selectedTab == AppTab.SETTINGS && settingsSubPage != null)
             // 原型二级页（记账子页 / 设置子页）无 Tab 栏
             val financeSubPage = selectedTab == AppTab.FINANCE && financeRoute != FinanceRoute.Main
@@ -394,6 +396,7 @@ internal fun MainContent(
                             onCloseSettingsSubPage = { settingsSubPageName = "" },
                             onOpenTotp = ::openTotp,
                             onOpenNotification = { showNotificationScreen = true },
+                            onOpenDeviceUsage = { showDeviceUsage = true },
                         )
                     }
                 }
@@ -407,6 +410,7 @@ internal fun MainContent(
                 showTotpScreen = showTotpScreen,
                 totpStartAtBackup = totpStartAtBackup,
                 showNotificationScreen = showNotificationScreen,
+                showDeviceUsage = showDeviceUsage,
                 showAppearance = showAppearance,
                 showTripScreen = showTripScreen,
                 showSplash = showSplash,
@@ -427,6 +431,7 @@ internal fun MainContent(
                     totpStartAtBackup = false
                 },
                 onCloseNotification = { showNotificationScreen = false },
+                onCloseDeviceUsage = { showDeviceUsage = false },
                 onCloseAppearance = { showAppearance = false },
                 onCloseTrip = { showTripScreen = false },
                 onOpenLocationSettings = {

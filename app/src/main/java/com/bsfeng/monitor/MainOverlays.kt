@@ -10,6 +10,7 @@ import com.bsfeng.monitor.ui.AppearanceScreen
 import com.bsfeng.monitor.ui.SkipRuleScreen
 import com.bsfeng.monitor.ui.SkipRuleViewModel
 import com.bsfeng.monitor.ui.WhitelistScreen
+import com.bsfeng.monitor.ui.device.DeviceUsageScreen
 import com.bsfeng.monitor.ui.notification.NotificationScreen
 import com.bsfeng.monitor.ui.WhitelistViewModel
 import com.bsfeng.monitor.ui.components.BrandSplash
@@ -33,6 +34,8 @@ internal fun MainOverlays(
     showTotpScreen: Boolean = false,
     /** 通知历史（push 屏）：概览「通知」卡 / 设置「通知记录」进入。 */
     showNotificationScreen: Boolean = false,
+    /** 设备使用（push 屏）：设置「设备使用」分组 / 概览快捷区进入。 */
+    showDeviceUsage: Boolean = false,
     /** true = 打开时直接落在备份页（设置卡「备份与导入」那一行）。 */
     totpStartAtBackup: Boolean = false,
     showAppearance: Boolean,
@@ -46,6 +49,7 @@ internal fun MainOverlays(
     onCloseQuotaSettings: () -> Unit,
     onCloseTotp: () -> Unit = {},
     onCloseNotification: () -> Unit = {},
+    onCloseDeviceUsage: () -> Unit = {},
     onCloseAppearance: () -> Unit,
     onCloseTrip: () -> Unit,
     /** s16 空态 CTA / 定位提示行：关掉行程覆盖层并跳到设置页定位项。null 时不渲染那两个锚点。 */
@@ -124,6 +128,14 @@ internal fun MainOverlays(
         onBack = { onCloseNotification() },
     ) {
         NotificationScreen(onBack = { onCloseNotification() })
+    }
+
+    // 设备使用（push 屏）：入口是设置页「设备使用」分组与概览快捷区
+    AnimatedScreenOverlay(
+        visible = showDeviceUsage,
+        onBack = { onCloseDeviceUsage() },
+    ) {
+        DeviceUsageScreen(onBack = { onCloseDeviceUsage() })
     }
 
     // s13 外观 / 主题切换（占位屏，W3 接手）

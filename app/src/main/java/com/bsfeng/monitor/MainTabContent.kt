@@ -79,6 +79,8 @@ internal fun MainTabContent(
     onOpenTotp: (Boolean) -> Unit = {},
     /** 通知历史入口：概览页铃铛（仅当通知记录功能开启时生效）。 */
     onOpenNotification: () -> Unit = {},
+    /** 设备使用入口（push 屏）：概览快捷区与设置页「设备使用」分组共用同一个宿主。 */
+    onOpenDeviceUsage: () -> Unit = {},
 ) {
     // 删除后返回列表的一次性焦点复位请求（锚点 s05-del-confirm · 移除后）。
     // 删除发生在「编辑」分支、消费点在「主页」分支，两者是 when 的不同分支 ——
@@ -107,6 +109,7 @@ internal fun MainTabContent(
             onOpenTotp = { onOpenTotp(false) }.takeIf { featureOn(Feature.TOTP) },
             // 通知记录开着时，铃铛改道通知历史；关着时仍是「今日已记录 N 条」的提示
             onOpenNotification = { onOpenNotification() }.takeIf { featureOn(Feature.NOTIFICATION) },
+            onOpenDeviceUsage = onOpenDeviceUsage,
             modifier = Modifier.fillMaxSize()
         )
         AppTab.LIVE -> MainScreen(
@@ -268,6 +271,8 @@ internal fun MainTabContent(
             onNavigateToGallery = onOpenGallery,
             onNavigateToQuotaSettings = onOpenQuotaSettings,
             onNavigateToTotp = if (featureOn(Feature.TOTP)) onOpenTotp else null,
+            // 设备使用（push 屏）：设置页「设备使用」分组点进 s29
+            onNavigateToDeviceUsage = onOpenDeviceUsage,
             // 记账「预算设置」行 → 切到记账 Tab 并直接进预算页；功能关闭时不给入口（不伪造跳转）。
             onNavigateToBudget = if (featureOn(Feature.FINANCE)) {
                 {
