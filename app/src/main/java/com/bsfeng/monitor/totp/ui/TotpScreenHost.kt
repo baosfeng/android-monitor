@@ -93,6 +93,9 @@ fun TotpScreenHost(
         else -> FiveState.POPULATED
     }
 
+    // 进模块先按持久值对齐三项开关（ViewModel 单例不会自己重读 prefs）
+    LaunchedEffect(Unit) { viewModel.reloadSecuritySettings() }
+
     // 防截屏：进模块加 FLAG_SECURE，离开清掉（只在这里碰窗口 flag）
     DisposableEffect(activity, screenshotOn) {
         if (activity != null) TotpSecureScreen.apply(activity, screenshotOn)

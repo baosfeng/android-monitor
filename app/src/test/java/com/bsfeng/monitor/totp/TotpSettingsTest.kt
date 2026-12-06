@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** [TotpSettings] 单元测试：三项安全开关默认全开、可关闭并持久化、可复位。 */
+/** [TotpSettings] 单元测试：防截屏默认关（其余两项默认开）、可切换并持久化、可复位。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class TotpSettingsTest {
@@ -34,31 +34,32 @@ class TotpSettingsTest {
     }
 
     @Test
-    fun `默认三项全开`() {
-        assertTrue(settings.screenshotProtectionEnabled)
+    fun `默认只开复制即焚与后台遮罩 防截屏默认关`() {
+        assertFalse("常驻功能不该默认整屏不可截", settings.screenshotProtectionEnabled)
         assertTrue(settings.clipboardAutoClearEnabled)
         assertTrue(settings.backgroundMaskEnabled)
     }
 
     @Test
-    fun `关闭后重建实例仍保持关闭`() {
-        settings.screenshotProtectionEnabled = false
+    fun `切换后重建实例仍保持`() {
+        settings.screenshotProtectionEnabled = true
         settings.clipboardAutoClearEnabled = false
         settings.backgroundMaskEnabled = false
 
         val reopened = TotpSettings(context)
-        assertFalse(reopened.screenshotProtectionEnabled)
+        assertTrue(reopened.screenshotProtectionEnabled)
         assertFalse(reopened.clipboardAutoClearEnabled)
         assertFalse(reopened.backgroundMaskEnabled)
     }
 
     @Test
-    fun `复位回默认全开`() {
+    fun `复位回默认`() {
+        settings.screenshotProtectionEnabled = true
         settings.backgroundMaskEnabled = false
         settings.resetToDefaults()
 
+        assertFalse("防截屏默认关", settings.screenshotProtectionEnabled)
         assertTrue(settings.backgroundMaskEnabled)
-        assertTrue(settings.screenshotProtectionEnabled)
         assertTrue(settings.clipboardAutoClearEnabled)
     }
 }

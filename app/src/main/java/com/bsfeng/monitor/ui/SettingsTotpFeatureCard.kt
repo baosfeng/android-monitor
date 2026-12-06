@@ -2,7 +2,7 @@ package com.bsfeng.monitor.ui
 
 // 功能细则页「验证器」：功能开关 + 两个入口（账户管理 / 备份与导入）+ 三项安全开关。
 //
-// 安全三项默认全开且**真接线**：截图保护写 TotpSettings → 验证器宿主加 FLAG_SECURE；
+// 安全三项真接线：截图保护写 TotpSettings → 验证器宿主加 FLAG_SECURE（默认关，其余两项默认开）；
 // 复制即焚 → TotpClipboard 的 30 秒清理；后台遮罩 → 宿主的前后台遮罩层。
 // 本卡只改开关，不做任何「演示」行为。
 

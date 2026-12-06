@@ -177,6 +177,18 @@ class TotpViewModel internal constructor(
     private val _backgroundMask = MutableStateFlow(settings.backgroundMaskEnabled)
     val backgroundMask: StateFlow<Boolean> = _backgroundMask.asStateFlow()
 
+    /**
+     * 进模块时把三项安全开关对齐到持久值。
+     *
+     * ViewModel 是 Activity 级单例：设置卡在模块外改的是 prefs，这里不重读就会一直用
+     * 上一次进模块时的旧值（实测：关掉「禁止截屏」后再进列表页，窗口仍带着 FLAG_SECURE）。
+     */
+    fun reloadSecuritySettings() {
+        _screenshotProtection.value = settings.screenshotProtectionEnabled
+        _clipboardAutoClear.value = settings.clipboardAutoClearEnabled
+        _backgroundMask.value = settings.backgroundMaskEnabled
+    }
+
     fun setScreenshotProtection(enabled: Boolean) {
         settings.screenshotProtectionEnabled = enabled
         _screenshotProtection.value = enabled

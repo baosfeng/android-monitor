@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 
 /**
- * 验证器安全开关 —— 三项默认全开（用户确认的安全默认：只留开关，不放默认）。
+ * 验证器安全开关 —— 复制即焚 / 后台遮罩默认开，禁止截屏默认关（常驻功能要能自己截图核对）。
  *
  * 单独一类是为了让设置页、列表页、组装层读同一份口径，不在界面里写字面量默认值。
  */
@@ -13,9 +13,14 @@ class TotpSettings(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** 防截屏：给窗口加 FLAG_SECURE（验证码页生效）。 */
+    /**
+     * 防截屏：给窗口加 FLAG_SECURE（验证码页生效）。
+     *
+     * 默认关闭：验证器是常驻功能，用户经常要截图核对、贴给同事或留痕；一进页面就整屏不可截，
+     * 连自己的页面都看不到。需要隐私时在「验证器 → 禁止截屏」打开，打开后立即生效。
+     */
     var screenshotProtectionEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SCREENSHOT_PROTECTION, true)
+        get() = prefs.getBoolean(KEY_SCREENSHOT_PROTECTION, false)
         set(value) = prefs.edit { putBoolean(KEY_SCREENSHOT_PROTECTION, value) }
 
     /** 复制即焚：复制验证码后 30 秒自动清空剪贴板。 */
@@ -28,10 +33,10 @@ class TotpSettings(context: Context) {
         get() = prefs.getBoolean(KEY_BACKGROUND_MASK, true)
         set(value) = prefs.edit { putBoolean(KEY_BACKGROUND_MASK, value) }
 
-    /** 三项全开（复位用）。 */
+    /** 三项回到默认（复位用）：防截屏默认关，其余两项默认开。 */
     fun resetToDefaults() {
         prefs.edit {
-            putBoolean(KEY_SCREENSHOT_PROTECTION, true)
+            putBoolean(KEY_SCREENSHOT_PROTECTION, false)
             putBoolean(KEY_CLIPBOARD_AUTO_CLEAR, true)
             putBoolean(KEY_BACKGROUND_MASK, true)
         }
