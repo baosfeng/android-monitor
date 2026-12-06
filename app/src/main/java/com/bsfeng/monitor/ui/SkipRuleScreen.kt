@@ -39,6 +39,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bsfeng.monitor.MonitorApp
 import com.bsfeng.monitor.domain.model.SkipRule
 import com.bsfeng.monitor.finance.ui.restoreFocusAfterFrames
+import com.bsfeng.monitor.record.RecordAggregates
 import com.bsfeng.monitor.record.RecordStore
 import com.bsfeng.monitor.ui.components.AppCard
 import com.bsfeng.monitor.ui.components.AppToast
@@ -91,9 +92,10 @@ fun SkipRuleScreen(
     // s10 摘要「累计命中」：数据源是 records 表的 AD_SKIPPED 事件（与 s03 跳过记录页同源，
     // 由 RecordCollector.onSkipAd 写入）。规则库里只有规则定义、没有命中计数器，故按事件表统计。
     val recordStore = remember { MonitorApp.instance.container.recordStore }
+    val aggregates = remember { RecordAggregates(MonitorApp.instance.container.databaseHelper) }
     var hits by remember { mutableStateOf(SkipHits.EMPTY) }
     LaunchedEffect(Unit) {
-        hits = withContext(Dispatchers.IO) { loadSkipHits(recordStore, System.currentTimeMillis()) }
+        hits = withContext(Dispatchers.IO) { loadSkipHits(recordStore, aggregates, System.currentTimeMillis()) }
     }
     var demoState by remember { mutableStateOf(FiveState.POPULATED) }
     var showConfirm by remember { mutableStateOf(false) }
