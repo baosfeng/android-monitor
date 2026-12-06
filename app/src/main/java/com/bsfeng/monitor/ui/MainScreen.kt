@@ -75,6 +75,7 @@ import com.bsfeng.monitor.ui.components.staggerEnterAt
 import com.bsfeng.monitor.ui.foundation.HapticTone
 import com.bsfeng.monitor.ui.foundation.pressFeedback
 import com.bsfeng.monitor.ui.foundation.rememberHaptic
+import com.bsfeng.monitor.ui.foundation.rememberLoadTimedOut
 import com.bsfeng.monitor.ui.live.FiveStateDemo
 import com.bsfeng.monitor.ui.live.FiveStateDemoBar
 import com.bsfeng.monitor.ui.live.LiveFilter
@@ -189,9 +190,14 @@ fun MainScreen(
     // 分组粒度跟档：今日按小时、7 / 30 天按日（与图的桶同源，见 groupStreamDesc）
     val groups = remember(visibleEvents, period) { groupStreamDesc(visibleEvents, period) }
 
+    // 骨架兜底（与 s01/s06/s07 同一件，见 foundation/LoadTimeout.kt）：事件表被占用 / 损坏时
+    // state.isLoading 可能一直不翻 false，页面就永久停在骨架 —— 没有文案、没有重试入口，
+    // 用户只能杀进程。8 秒后按读取失败处理，至少给得出「重新连接」这个出口。
+    val loadingLike = reconnecting || (state.isLoading && periodEventCount == 0)
+    val timedOut = rememberLoadTimedOut(loadingLike)
     val realState = when {
-        reconnecting -> FiveState.LOADING
-        state.isLoading && periodEventCount == 0 -> FiveState.LOADING
+        timedOut -> FiveState.ERROR
+        loadingLike -> FiveState.LOADING
         state.loadError != null -> FiveState.ERROR
         periodEventCount == 0 -> FiveState.EMPTY
         else -> FiveState.POPULATED

@@ -42,7 +42,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -94,6 +93,7 @@ import com.bsfeng.monitor.ui.foundation.HapticTone
 import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
 import com.bsfeng.monitor.ui.foundation.pressFeedback
 import com.bsfeng.monitor.ui.foundation.rememberHaptic
+import com.bsfeng.monitor.ui.foundation.rememberLoadTimedOut
 import com.bsfeng.monitor.ui.components.Sparkline
 import com.bsfeng.monitor.ui.live.CardHead
 import com.bsfeng.monitor.ui.live.HeatStrip
@@ -133,8 +133,7 @@ private const val EMPTY_DESC_READY = "开启无障碍服务后，屏幕、应用
 private const val EMPTY_DESC_DENIED =
     "无障碍服务未授权（设置 → 无障碍服务 → 去开启）。开启后，屏幕、应用、网络与充电事件会自动汇总到这里。"
 
-/** 加载超时兜底：骨架停 8 秒就转错误态，文案与真实读取失败共用同一句「可以重试」。 */
-private const val LOAD_TIMEOUT_MS = 8_000L
+/** 超时兜底与真实读取失败共用同一句「可以重试」文案（8 秒阈值在 foundation/LoadTimeout.kt）。 */
 private const val LOAD_TIMEOUT_DESC = "统计读取超时。点「重试」再试一次，已采集的事件不会丢失。"
 
 
@@ -185,20 +184,13 @@ fun OverviewScreen(
         overviewHeaderNow(state.lastUpdatedAt, System.currentTimeMillis())
     }
 
-    // 骨架超时兜底（与 s06 预算页同一口径）：事件表被占用/损坏时，加载会一直停在这里 ——
-    // 没有文案、没有重试入口，用户只能杀进程。8 秒后转错误态，至少给得出一个可操作的出口。
-    var loadTimedOut by remember { mutableStateOf(false) }
-    LaunchedEffect(state.isLoading) {
-        loadTimedOut = false
-        if (state.isLoading) {
-            delay(LOAD_TIMEOUT_MS)
-            loadTimedOut = true
-        }
-    }
+    // 骨架超时兜底（与 s06 / s07 / s02 同一口径，见 foundation/LoadTimeout.kt）：事件表被占用/损坏时，
+    // 加载会一直停在这里 —— 没有文案、没有重试入口，用户只能杀进程。
+    val timedOut = rememberLoadTimedOut(state.isLoading)
 
     // 五态按真实数据判定；演示条（devbar）不进产品。
     val uiState = when {
-        state.isLoading && !loadTimedOut -> FiveState.LOADING
+        state.isLoading && !timedOut -> FiveState.LOADING
         state.isLoading -> FiveState.ERROR
         state.loadError != null -> FiveState.ERROR
         state.todayEventCount >= EDGE_DAILY_LIMIT -> FiveState.EDGE

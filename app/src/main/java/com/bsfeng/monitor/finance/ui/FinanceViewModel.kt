@@ -23,7 +23,6 @@ import com.bsfeng.monitor.finance.model.Category
 import com.bsfeng.monitor.finance.model.FinanceStats
 import com.bsfeng.monitor.finance.model.Transaction
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +32,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.atomic.AtomicInteger
+import com.bsfeng.monitor.ui.foundation.LatestJob
 
 /**
  * 记账模块 ViewModel。
@@ -145,9 +144,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     /** 周期聚合入口是否可用（设置页开关的消费点；关闭时不发查询）。 */
     private var periodEnabled: Boolean = true
 
-    /** 周期统计加载序号：只有最新一次有权写状态（同 [loadSequence] 的口径）。 */
-    private val periodSequence = AtomicInteger(0)
-    private var periodJob: Job? = null
+    /** 周期统计加载槽：只有最新一次有权写状态（口径见 foundation/LatestJob.kt）。 */
+    private val periodLoad = LatestJob(viewModelScope)
 
     // ========== 浏览月聚合（s07 本月档：逐日柱 + 环形图） ==========
 
@@ -194,9 +192,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     private val _lastDaysStats = MutableStateFlow<PeriodStats?>(null)
     val lastDaysStats: StateFlow<PeriodStats?> = _lastDaysStats.asStateFlow()
 
-    /** 近 7 天统计加载序号（同 [periodSequence] 的口径：只让最新一次写状态）。 */
-    private val lastDaysSequence = AtomicInteger(0)
-    private var lastDaysJob: Job? = null
+    /** 近 7 天统计加载槽（同 [periodLoad] 的口径：只让最新一次写状态）。 */
+    private val lastDaysLoad = LatestJob(viewModelScope)
 
     /**
      * 重新取「今天往前 7 天」的滚动统计。
@@ -204,12 +201,10 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
      * 失败不清空已有结果（与 [loadPeriods] 同一口径）：一次读库抖动不该把已画出来的柱变空。
      */
     fun loadLastDays() {
-        val token = lastDaysSequence.incrementAndGet()
-        lastDaysJob?.cancel()
-        lastDaysJob = viewModelScope.launch {
+        lastDaysLoad.start { token ->
             try {
                 val stats = manager.getLastDaysStats()
-                if (token == lastDaysSequence.get()) _lastDaysStats.value = stats
+                if (lastDaysLoad.isCurrent(token)) _lastDaysStats.value = stats
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -245,15 +240,13 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
      */
     fun loadPeriods() {
         if (!periodEnabled) return
-        val token = periodSequence.incrementAndGet()
-        periodJob?.cancel()
-        periodJob = viewModelScope.launch {
+        periodLoad.start { token ->
             try {
                 val all = manager.getPeriodStatsAll()
-                if (token != periodSequence.get()) return@launch
+                if (!periodLoad.isCurrent(token)) return@start
                 // 每档的分类构成在同一批里取齐（不含 month，理由见 [breakdownByPeriod]）
                 val breakdowns = breakdownByPeriod(all)
-                if (token != periodSequence.get()) return@launch
+                if (!periodLoad.isCurrent(token)) return@start
                 _allPeriodStats.value = all
                 // 构成取失败时保留上一次的值：图表的分类块继续显示上次算出的结果，
                 // 不因为一次读库抖动把整块变成空白（与三值同一口径）。
@@ -310,7 +303,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun setPeriodEnabled(enabled: Boolean) {
         periodEnabled = enabled
         if (!enabled) {
-            periodJob?.cancel()
+            periodLoad.cancel()
             _allPeriodStats.value = emptyList()
             _periodBreakdown.value = emptyMap()
         } else {
@@ -330,11 +323,11 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun periodStatsOf(all: List<PeriodStats>, period: FinancePeriod): PeriodStats? =
         all.firstOrNull { it.unitKey == period.key }
 
-    /** 当前这次加载的协程（新加载会取消它，避免过期结果覆盖新结果） */
-    private var loadJob: Job? = null
-
-    /** 加载序号：只有最新一次加载有权写状态、清 loading */
-    private val loadSequence = AtomicInteger(0)
+    /**
+     * 当前月加载槽：新加载会取消上一轮，且只有最新一轮有权写状态 / 清 loading
+     * （避免过期结果覆盖新结果，切月时最明显）。
+     */
+    private val monthLoad = LatestJob(viewModelScope)
 
     // ========== 初始化 ==========
 
@@ -379,9 +372,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         _currentMonth.value = yearMonth
         // 同一时刻只保留一次加载：切 Tab / ON_RESUME / 变更通知常在同一批帧里连着触发。
         // token 防止被取消的旧协程把过期结果写回来（跨月切换时尤其明显）。
-        val token = loadSequence.incrementAndGet()
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
+        monthLoad.start { token ->
             _loading.value = true
             try {
                 val transactions = manager.getMonthlyTransactions(yearMonth)
@@ -395,7 +386,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 // 本月档的整月统计与分类构成和上面这批一起取：同一次刷新里几块内容不会一新一旧。
                 // 单独 catch（readMonthAggregates 内），读失败只保留旧值，不把整页推到错态。
                 val aggregates = readMonthAggregates(yearMonth)
-                if (token != loadSequence.get()) return@launch
+                if (!monthLoad.isCurrent(token)) return@start
                 _monthlyTransactions.value = transactions
                 _groupCounts.value = counts
                 _monthlyStats.value = stats
@@ -421,13 +412,13 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             } catch (e: Exception) {
                 // 读库异常此前会直接抛穿协程、屏幕只留下空态；改为落到错态并如实回执。
                 Log.w("FinanceViewModel", "读取 " + yearMonth + " 记账数据失败", e)
-                if (token == loadSequence.get()) {
+                if (monthLoad.isCurrent(token)) {
                     _loadFailed.value = true
                     onResult(Result.failure(e))
                 }
             } finally {
                 // 只有仍在位的那次加载有权清掉 loading，否则会把新加载的指示器提前灭掉
-                if (token == loadSequence.get()) _loading.value = false
+                if (monthLoad.isCurrent(token)) _loading.value = false
             }
         }
     }
@@ -737,11 +728,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     private val _previousMonthLoading = MutableStateFlow(false)
     val previousMonthLoading: StateFlow<Boolean> = _previousMonthLoading.asStateFlow()
 
-    /** 分类趋势 / 上月同期的加载序号（同 [periodSequence] 口径：只让最新一次写状态）。 */
-    private val categoryTrendSequence = AtomicInteger(0)
-    private var categoryTrendJob: Job? = null
-    private val previousMonthSequence = AtomicInteger(0)
-    private var previousMonthJob: Job? = null
+    /** 分类趋势 / 上月同期的加载槽（同 [periodLoad] 口径：只让最新一次写状态）。 */
+    private val categoryTrendLoad = LatestJob(viewModelScope)
+    private val previousMonthLoad = LatestJob(viewModelScope)
 
     /** 分类趋势的缓存键（**唯一**一处拼法：读写两侧都走它，避免一处带空格一处不带）。 */
     fun trendCacheKey(unitKey: String, category: String): String = TrendCache.trendKey(unitKey, category)
@@ -772,10 +761,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         val target = period ?: _selectedPeriod.value
         val range = trendRangeOf(target) ?: return
         val key = trendCacheKey(target.key, category)
-        val token = categoryTrendSequence.incrementAndGet()
-        categoryTrendJob?.cancel()
         _categoryTrendLoading.value = true
-        categoryTrendJob = viewModelScope.launch {
+        categoryTrendLoad.start { token ->
             val buckets = readOrNull("读取分类逐桶趋势失败") {
                 manager.getCategoryTrend(
                     category = category,
@@ -784,7 +771,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                     granularity = TrendGranularity.ofPeriod(target),
                 )
             }
-            if (token != categoryTrendSequence.get()) return@launch
+            if (!categoryTrendLoad.isCurrent(token)) return@start
             _categoryTrend.value = TrendCache.keep(_categoryTrend.value, key, buckets)
             _categoryTrendLoading.value = false
         }
@@ -805,12 +792,10 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
      */
     fun loadPreviousMonth() {
         val month = _currentMonth.value
-        val token = previousMonthSequence.incrementAndGet()
-        previousMonthJob?.cancel()
         _previousMonthLoading.value = true
-        previousMonthJob = viewModelScope.launch {
+        previousMonthLoad.start { token ->
             val stats = readOrNull("读取 $month 上月同期失败") { manager.getPreviousMonthStats(month) }
-            if (token != previousMonthSequence.get()) return@launch
+            if (!previousMonthLoad.isCurrent(token)) return@start
             _previousMonthStats.value = TrendCache.keep(_previousMonthStats.value, month, stats)
             _previousMonthLoading.value = false
         }

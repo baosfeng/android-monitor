@@ -54,6 +54,7 @@ import com.bsfeng.monitor.ui.components.rememberChartFullscreenState
 import com.bsfeng.monitor.ui.components.rememberToastHostState
 import com.bsfeng.monitor.ui.components.staggerEnterAt
 import com.bsfeng.monitor.ui.foundation.pageBackdrop
+import com.bsfeng.monitor.ui.foundation.rememberLoadTimedOut
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -151,7 +152,6 @@ fun FinanceStatsScreen(
 
     val control = rememberFinanceStateControl()
     var retrying by remember { mutableStateOf(false) }
-    var loadTimedOut by remember { mutableStateOf(false) }
     // 锚点 s07-error「焦点落到『重新计算』」/ s07-empty「焦点落到标题」/ s07-retry「成功后回到列表首项」
     val retryFocus = remember { FocusRequester() }
     val emptyTitleFocus = remember { FocusRequester() }
@@ -160,12 +160,14 @@ fun FinanceStatsScreen(
     var refocusListHead by remember { mutableStateOf(false) }
 
     val loadingLike = (loading && transactions.isEmpty() && monthBreakdown.isEmpty()) || retrying
+    // s07-loading：超过 8s 仍无数据 → 错误态（与 s01/s02/s06 同一口径，见 foundation/LoadTimeout.kt）
+    val timedOut = rememberLoadTimedOut(loadingLike)
     // 任意一档有数据 = 库里有账：不能只看当前档（今日为空不等于整库为空）
     val anyPeriodData = allPeriods.any { it.hasData } || monthStats?.hasData == true
     val realEmpty = !loadingLike && !anyPeriodData && transactions.isEmpty() && monthBreakdown.isEmpty()
     val derivedState = when {
-        // 锚点 s07-loading：超过 8s 仍无数据 → 错误态（先于 LOADING 判定）
-        loadTimedOut -> FiveState.ERROR
+        // 先于 LOADING 判定，否则永远停在骨架
+        timedOut -> FiveState.ERROR
         loadingLike -> FiveState.LOADING
         // 真实聚合失败 → 错误态（不再落到空态卡，把「算不出来」说成「没有可统计的支出」）
         loadFailed -> FiveState.ERROR
@@ -190,14 +192,6 @@ fun FinanceStatsScreen(
         val picked = selectedCategory ?: return@LaunchedEffect
         vm?.loadCategoryTrend(picked, unit)
     }
-    // 锚点 s07-loading：加载超过 8s 自动转错误态
-    LaunchedEffect(loadingLike) {
-        loadTimedOut = false
-        if (loadingLike) {
-            delay(8_000)
-            loadTimedOut = true
-        }
-    }
     // 锚点 s07-retry：重试结束仍在错误态 → toast「仍未取到完整数据」；否则淡回图表
     LaunchedEffect(retrying, loading) {
         if (!retrying || loading) return@LaunchedEffect
@@ -205,7 +199,7 @@ fun FinanceStatsScreen(
         if (vm?.loadFailed?.value == true || (transactions.isEmpty() && monthBreakdown.isEmpty())) {
             toast.show("仍未取到完整数据")
         } else {
-            loadTimedOut = false
+            // 超时标记由 rememberLoadTimedOut 随 loadingLike 归零，这里只需清掉演示态覆盖
             control.select(null)
             refocusListHead = true
         }

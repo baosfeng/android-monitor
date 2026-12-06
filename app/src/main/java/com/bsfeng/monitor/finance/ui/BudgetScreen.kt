@@ -68,8 +68,8 @@ import com.bsfeng.monitor.ui.foundation.HapticTone
 import com.bsfeng.monitor.ui.foundation.pageBackdrop
 import com.bsfeng.monitor.ui.foundation.pressFeedback
 import com.bsfeng.monitor.ui.foundation.rememberHaptic
+import com.bsfeng.monitor.ui.foundation.rememberLoadTimedOut
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
-import kotlinx.coroutines.delay
 
 /**
  * s06 预算设置（锚点账本，24 个锚点）。
@@ -104,7 +104,6 @@ fun BudgetScreen(
     var refocusCta by remember { mutableStateOf(false) }
     var refocusTotal by remember { mutableStateOf(false) }
     var retrying by remember { mutableStateOf(false) }
-    var loadTimedOut by remember { mutableStateOf(false) }
     val totalFocus = remember { FocusRequester() }
     val ctaFocus = remember { FocusRequester() }
     // 锚点 s06-empty「焦点落到标题」/ s06-error「焦点落到『重新加载』」的两个入口。
@@ -134,12 +133,14 @@ fun BudgetScreen(
 
     // 首屏加载中才铺骨架（有缓存时直接显示旧值，避免闪屏）；重试期间同样铺骨架
     val loadingLike = (loading && budgets.isEmpty()) || retrying
+    // s06-loading：超过 8s 仍无数据 → 错误态（与 s01/s02/s07 同一口径，见 foundation/LoadTimeout.kt）
+    val timedOut = rememberLoadTimedOut(loadingLike)
     // 空预算不再整页替换为空文案：空态卡自带「设置总预算」CTA（原型 s06-empty-set），
     // 下方的分类行也照常渲染并可直接编辑，保证未设预算的库也能完成一次设置。
     val realEmpty = !loadingLike && budgets.isEmpty() && categorySum <= 0.0
     val derivedState = when {
-        // 锚点 s06-loading：超过 8s 仍无数据 → 错误态（先于 LOADING 判定，否则永远停在骨架）
-        loadTimedOut -> FiveState.ERROR
+        // 先于 LOADING 判定，否则永远停在骨架
+        timedOut -> FiveState.ERROR
         loadingLike -> FiveState.LOADING
         // 真实读取失败（与 s04 同一口径）：加载结束后仍失败 → 错误态，
         // 不再把「读不出来」渲染成「本月还没有设置预算」的空态。
@@ -167,14 +168,6 @@ fun BudgetScreen(
         editingTarget = target
     }
 
-    // 锚点 s06-loading：加载超过 8s 自动转错误态
-    LaunchedEffect(loadingLike) {
-        loadTimedOut = false
-        if (loadingLike) {
-            delay(8_000)
-            loadTimedOut = true
-        }
-    }
     // 锚点 s06-retry：按**真实读取结果**分流 —— 失败保持错误态并 toast「仍未读取到预算数据」，
     // 成功才淡回列表；不再用「预算是否为空」猜成败（读库失败时预算同样为空，会被误判成成功）。
     LaunchedEffect(retrying, loading) {
@@ -183,7 +176,7 @@ fun BudgetScreen(
         if (viewModel.loadFailed.value || (budgets.isEmpty() && categorySum <= 0.0)) {
             toast.show("仍未读取到预算数据")
         } else {
-            loadTimedOut = false
+            // 超时标记由 rememberLoadTimedOut 随 loadingLike 归零，这里只需清掉演示态覆盖
             control.select(null)
             // 锚点 s06-retry · 移除后：错误态消失后焦点回原「重新加载」位置（列表首项 = 总预算卡）
             refocusTotal = true

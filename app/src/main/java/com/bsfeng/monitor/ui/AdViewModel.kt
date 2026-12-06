@@ -16,9 +16,12 @@ import com.bsfeng.monitor.ui.overview.period.windowOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -112,24 +115,39 @@ class AdViewModel : ViewModel() {
 
     private val store = MonitorApp.instance.container.recordStore
 
-    private val _skipRecords = MutableStateFlow<List<SkipRecord>>(emptyList())
-    val skipRecords: StateFlow<List<SkipRecord>> = _skipRecords.asStateFlow()
+    /**
+     * 一次 [loadData] 产出的一整批字段。
+     *
+     * 为什么收成一个：这 7 个字段（列表 / 3 个计数 / 最近一次时间 / 近 7 天序列 / 窗口起点）
+     * 永远同批写入，原先逐字段 `if (_x.value != y)` 是 7 道重复护栏；合成快照后只有一次赋值，
+     * StateFlow 自身按 equals 去重，页面也不会读到「列表已是新的、计数还是旧的」的中间帧。
+     */
+    data class AdSnapshot(
+        val records: List<SkipRecord> = emptyList(),
+        val totalCount: Int = 0,
+        val confirmedCount: Int = 0,
+        val todayCount: Int = 0,
+        val lastSkipAt: Long = 0L,
+        val dailyCounts7: List<Float> = List(AD_WINDOW_DAYS) { 0f },
+        val windowStart: Long = 0L,
+    )
 
-    private val _totalCount = MutableStateFlow(0)
-    val totalCount: StateFlow<Int> = _totalCount.asStateFlow()
+    private val _snapshot = MutableStateFlow(
+        AdSnapshot(windowStart = adWindowStart(System.currentTimeMillis())),
+    )
 
+    /** 本屏数据的唯一来源：一次 load 写一次。 */
+    val snapshot: StateFlow<AdSnapshot> = _snapshot.asStateFlow()
+
+    // 兼容视图：s03 页面仍逐个订阅这 7 个字段（AdScreen 不在本轮改动范围）。
+    // 每个视图只是快照的投影，StateFlow 按 equals 去重，不再需要逐字段判等护栏。
+    val skipRecords: StateFlow<List<SkipRecord>> = snapshotView { it.records }
+    val totalCount: StateFlow<Int> = snapshotView { it.totalCount }
     /** 其中"点击后确认广告消失"的条数（成功率才可信） */
-    private val _confirmedCount = MutableStateFlow(0)
-    val confirmedCount: StateFlow<Int> = _confirmedCount.asStateFlow()
-
-    private val _todayCount = MutableStateFlow(0)
-    val todayCount: StateFlow<Int> = _todayCount.asStateFlow()
-
-    private val _lastSkipAt = MutableStateFlow(0L)
-    val lastSkipAt: StateFlow<Long> = _lastSkipAt.asStateFlow()
-
-    private val _dailyCounts7 = MutableStateFlow(List(7) { 0f })
-    val dailyCounts7: StateFlow<List<Float>> = _dailyCounts7.asStateFlow()
+    val confirmedCount: StateFlow<Int> = snapshotView { it.confirmedCount }
+    val todayCount: StateFlow<Int> = snapshotView { it.todayCount }
+    val lastSkipAt: StateFlow<Long> = snapshotView { it.lastSkipAt }
+    val dailyCounts7: StateFlow<List<Float>> = snapshotView { it.dailyCounts7 }
 
     /**
      * 当前档位（今日 / 近 7 天 / 近 30 天）。
@@ -168,15 +186,16 @@ class AdViewModel : ViewModel() {
      * 它**不随档位变**：趋势卡始终是 7 天（三档改看 [periodStats] 的序列），只在跨零点时变一次，
      * 页面以它做 key 重算横轴既不会冻在进屏那一刻，也不会每 3s 发射导致整屏重组。
      */
-    private val _windowStart = MutableStateFlow(adWindowStart(System.currentTimeMillis()))
-    val windowStart: StateFlow<Long> = _windowStart.asStateFlow()
+    val windowStart: StateFlow<Long> = snapshotView { it.windowStart }
 
     init {
         viewModelScope.launch {
             // 轮询只在 UI 订阅期间运行：切走 Tab 或退到后台时订阅数归零，循环挂起。
             // 与 MainViewModel / OverviewViewModel 同一口径 —— 广告页此前是唯一「切走也每 3s 查 7 天」
             // 的屏，而它的窗口是全站最长的。
-            _skipRecords.subscriptionCount.collectLatest { subscribers ->
+            // 订阅数看快照本身：页面读的 7 个字段都是它的 WhileSubscribed 投影，
+            // 页面在订阅 → 快照有人订阅；切走 / 后台 → 投影退订 → 快照也归零。
+            _snapshot.subscriptionCount.collectLatest { subscribers ->
                 if (subscribers <= 0) return@collectLatest
                 // 先出数据再进入周期休眠：否则切回本 Tab 要先空等一个 REFRESH_MS
                 while (true) {
@@ -204,25 +223,22 @@ class AdViewModel : ViewModel() {
                 val allRecords = skipEvents.map(::toSkipRecord)
                 val records = adRecordsIn(allRecords, period, now)
 
-                // 逐个判等后再赋值：records 每轮都是新 List，直接赋值会让 StateFlow 每 3s 必发射，
-                // AdScreen 里 4 个 remember(records) 派生缓存随之全部失效、整屏重组。
-                val todayCount = records.count { it.timestampMs >= todayStart }
-                val confirmedCount = records.count { it.confirmed == true }
-                val lastSkipAt = records.firstOrNull()?.timestampMs ?: 0L
-                // 近 7 天趋势固定按 7 天窗口切桶（records 可能只含更长的窗口，越界的桶自动丢弃）
-                val dailyCounts = dailyBuckets(records, adWindowStart(now))
-                if (_skipRecords.value != records) _skipRecords.value = records
-                if (_totalCount.value != records.size) _totalCount.value = records.size
-                if (_confirmedCount.value != confirmedCount) _confirmedCount.value = confirmedCount
-                if (_todayCount.value != todayCount) _todayCount.value = todayCount
-                if (_lastSkipAt.value != lastSkipAt) _lastSkipAt.value = lastSkipAt
-                if (_dailyCounts7.value != dailyCounts) _dailyCounts7.value = dailyCounts
-                val weekStart = adWindowStart(now)
-                if (_windowStart.value != weekStart) _windowStart.value = weekStart
+                // 一批字段一次写入：整批相等时 StateFlow 不发射，AdScreen 里 4 个 remember(records)
+                // 派生缓存不会每 3s 全部失效、整屏重组。
+                _snapshot.value = AdSnapshot(
+                    records = records,
+                    totalCount = records.size,
+                    confirmedCount = records.count { it.confirmed == true },
+                    todayCount = records.count { it.timestampMs >= todayStart },
+                    lastSkipAt = records.firstOrNull()?.timestampMs ?: 0L,
+                    // 近 7 天趋势固定按 7 天窗口切桶（records 可能只含更长的窗口，越界的桶自动丢弃）
+                    dailyCounts7 = dailyBuckets(records, adWindowStart(now)),
+                    windowStart = adWindowStart(now),
+                )
                 // 列表先落地再算三档图：三档只影响下半屏的图卡，不该把首屏骨架拖到它算完。
                 // 顺序反了的一个后果是——列表早已可读，用户却对着 LOADING 骨架等这一屏。
-                if (_isLoading.value) _isLoading.value = false
-                if (_loadError.value) _loadError.value = false
+                _isLoading.value = false
+                _loadError.value = false
                 refreshPeriodStats(now, allRecords)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -268,6 +284,15 @@ class AdViewModel : ViewModel() {
 
     private fun dailyBuckets(records: List<SkipRecord>, weekStart: Long): List<Float> =
         bucketizeDaily(records.map { it.timestampMs }, weekStart, AD_WINDOW_DAYS)
+
+    /**
+     * 快照的单字段投影（页面兼容视图用）。
+     *
+     * WhileSubscribed：页面在订阅才收集快照，切走 / 后台时退订，轮询随之挂起（见 init）。
+     * 7 个投影都只是 StateFlow 的 map，按 equals 去重 —— 这正是原先手写判等护栏要做的事。
+     */
+    private fun <T> snapshotView(select: (AdSnapshot) -> T): StateFlow<T> =
+        snapshot.map(select).stateIn(viewModelScope, SharingStarted.WhileSubscribed(), select(_snapshot.value))
 
     private companion object {
         const val REFRESH_MS = 3_000L
