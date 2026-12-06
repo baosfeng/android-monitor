@@ -118,6 +118,14 @@ class AutoBookEngine(internal val service: AccessibilityService) {
     /** 交易详情页补全同一时间只跑一个（详情页会连续抛多个事件） */
     internal val detailEnriching = AtomicBoolean(false)
 
+    /**
+     * 「这笔已记录」提示的节流：详情页会连续抛多个事件，同一笔 10 秒内只提示一次。
+     *
+     * 没有这条时，用户重复进入同一订单详情页会连续弹好几条一模一样的 Toast。
+     */
+    @Volatile internal var detailToastAtMs = 0L
+    @Volatile internal var detailToastId = -1L
+
     /** 本次浮窗是否已经提示过「点遮罩不会关闭」（每笔只一次，避免连点刷屏） */
     internal var scrimHintShown = false
 
@@ -327,5 +335,8 @@ class AutoBookEngine(internal val service: AccessibilityService) {
 
         /** 收入分类的兜底一级（支出侧的兜底是 [CategoryCatalog.FALLBACK]「其他」） */
         const val INCOME_FALLBACK = "其他收入"
+
+        /** 同一笔详情页重复进入时，「这笔已记录」提示的最短间隔（详情页连续抛事件） */
+        const val DETAIL_TOAST_INTERVAL_MS = 10_000L
     }
 }

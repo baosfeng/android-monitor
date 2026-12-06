@@ -20,6 +20,23 @@ import com.bsfeng.monitor.finance.model.Transaction
  * 详情页会连续抛多个事件，用 [detailEnriching] 保证同一时间只跑一个；补全后重复事件
  * 不会再有字段变化，因此不会重复 Toast。
  */
+/**
+ * 「这笔已经记过账了」提示（用户重复点进同一笔的详情页时）。
+ *
+ * 详情页会连续抛多个事件，同一笔 10 秒内只提示一次（[AutoBookEngine.DETAIL_TOAST_INTERVAL_MS]），
+ * 否则用户会连收好几条一样的 Toast。
+ */
+private fun AutoBookEngine.notifyDetailAlreadyBooked(id: Long) {
+    val now = System.currentTimeMillis()
+    val sameRecord = id == detailToastId
+    if (sameRecord && now - detailToastAtMs < AutoBookEngine.DETAIL_TOAST_INTERVAL_MS) return
+    detailToastId = id
+    detailToastAtMs = now
+    service.mainExecutor.execute {
+        Toast.makeText(service, "这笔已记录", Toast.LENGTH_SHORT).show()
+    }
+}
+
 internal fun AutoBookEngine.handleDetailPage(draft: AutoBookDraft) {
     if (!detailEnriching.compareAndSet(false, true)) return
     scope.launch {
@@ -44,7 +61,9 @@ internal fun AutoBookEngine.handleDetailPage(draft: AutoBookDraft) {
                 match, draft, System.currentTimeMillis()
             )
             if (!result.changed) {
-                Log.d(AutoBookEngine.TAG, "详情页没有新增信息，不提示: id=${match.id}")
+                Log.d(AutoBookEngine.TAG, "详情页没有新增信息: id=${match.id}")
+                // 用户重复进入同一笔的详情页：给一句明确反馈，否则「什么都发生不了」看起来像没认出来
+                notifyDetailAlreadyBooked(match.id)
                 return@launch
             }
             financeManager.dao.updateTransaction(result.transaction)
