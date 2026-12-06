@@ -165,6 +165,11 @@ class MainActivity : ComponentActivity() {
         MonitorEdgeToEdge.apply(this)
 
         startTab = intent?.getIntExtra(EXTRA_START_TAB, 0) ?: 0
+        // 深链落点只在**首次创建**时登记：旋转 / 进程内重建时系统会把同一个 Intent 原样回传，
+        // 若照旧下发，MainContent 的深链 effect 每次重建都会重跑一遍，把用户正开着的
+        // 设置二级页（如「功能开关」）清回一级页、把当前 Tab 拽回通知指定的那一页。
+        // 实测 12-06 模拟器：设置 → 功能开关 → 转屏 → 掉回设置一级页。
+        if (savedInstanceState == null && startTab != 0) startTabRequest = 1
         // 小组件「快捷记一笔」冷启动直达：只在**首次**创建时消费，旋转重建沿用旧 Intent 不该再弹一次
         if (savedInstanceState == null && consumeOpenAddTransaction(intent)) {
             openAddTransactionRequest = 1

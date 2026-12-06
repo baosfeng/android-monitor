@@ -293,9 +293,9 @@ internal fun MainContent(
 
             // 通知点击「直达传送页」：目标功能已关闭时回退概览（不崩溃、不留空 Tab）
             LaunchedEffect(startTabRequest) {
-                // 首次冷启动没有深链（下标 0）时不覆盖 rememberSaveable 恢复的 Tab；
-                // 从通知再次进入时一律按深链落点走（同一 Tab 连点也生效，靠序号而非下标比较）
-                if (startTabRequest > 0 || startTab != 0) {
+                // 只认「真的有一次深链请求」（序号 > 0）：旋转 / 重建时 Activity 会原样回传旧 Intent，
+                // 用 startTab 兜底会每次都把页面结构重置一遍（实测：设置二级页转屏回一级页）。
+                if (startTabRequest > 0) {
                     settingsSubPageName = ""
                     selectedTab = FeatureCatalog.resolveTab(
                         FeatureCatalog.tabOfIndex(startTab),
