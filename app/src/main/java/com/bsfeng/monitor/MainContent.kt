@@ -175,15 +175,17 @@ internal fun MainContent(
                 }
                 addReturnsToStats = false
             }
-            var showSkipRuleScreen by remember { mutableStateOf(false) }
-            var showWhitelistScreen by remember { mutableStateOf(false) }
-            var showGallery by remember { mutableStateOf(false) }
-            var showAppearance by remember { mutableStateOf(false) }
+            // 覆盖层开关全部走 rememberSaveable：Activity 没锁方向，旋转会把整屏重组，
+            // 普通 remember 会让「正开着的规则管理 / 验证器 / 行程」直接关回 Tab。
+            var showSkipRuleScreen by rememberSaveable { mutableStateOf(false) }
+            var showWhitelistScreen by rememberSaveable { mutableStateOf(false) }
+            var showGallery by rememberSaveable { mutableStateOf(false) }
+            var showAppearance by rememberSaveable { mutableStateOf(false) }
             // 额度设置（从额度页齿轮 / 设置页分组 push）
-            var showQuotaSettings by remember { mutableStateOf(false) }
+            var showQuotaSettings by rememberSaveable { mutableStateOf(false) }
             // 验证器（push 屏，无底部 Tab）：入口只有概览右上角图标与设置卡两个跳点，落点是同一个宿主
-            var showTotpScreen by remember { mutableStateOf(false) }
-            var totpStartAtBackup by remember { mutableStateOf(false) }
+            var showTotpScreen by rememberSaveable { mutableStateOf(false) }
+            var totpStartAtBackup by rememberSaveable { mutableStateOf(false) }
             fun openTotp(startAtBackup: Boolean) {
                 totpStartAtBackup = startAtBackup
                 showTotpScreen = true
@@ -193,7 +195,7 @@ internal fun MainContent(
             var settingsSubPageName by rememberSaveable { mutableStateOf("") }
             val settingsSubPage = SettingsSubPage.entries.firstOrNull { it.name == settingsSubPageName }
             // s16 每日行程（从概览「今日行程」卡 push）
-            var showTripScreen by remember { mutableStateOf(false) }
+            var showTripScreen by rememberSaveable { mutableStateOf(false) }
             var showSplash by remember { mutableStateOf(true) }
             // 跳过引擎关闭时仍允许「只读查看」规则与白名单（锚点 s09:37「组内两行常驻」）：
             // VM 的 init 只读本地库、不起服务，但也不该在关闭态无谓创建——首次打开覆盖层时才建。

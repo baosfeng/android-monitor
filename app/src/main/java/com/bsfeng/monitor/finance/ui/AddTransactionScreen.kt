@@ -26,6 +26,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -87,25 +89,31 @@ fun AddTransactionScreen(
     val isRefundEntry = editing?.isRefundEntry == true
     val isTransfer = txTypeOfValue(editing) == RecordForm.TYPE_TRANSFER
 
-    var txType by remember(editingId) { mutableStateOf(editing?.type ?: RecordForm.TYPE_EXPENSE) }
-    var amountText by remember(editingId) {
+    // 表单字段全部走 rememberSaveable：Manifest 里 Activity 没锁方向、没声明 configChanges，
+    // 旋转 / 进程重建会重组合整屏 —— 普通 remember 会让「输入到一半的一笔账」整笔丢失。
+    // editingId 作为 key 保证「切换编辑目标」时仍然重新初始化，不会被上一笔的草稿串味。
+    var txType by rememberSaveable(editingId) { mutableStateOf(editing?.type ?: RecordForm.TYPE_EXPENSE) }
+    var amountText by rememberSaveable(editingId) {
         mutableStateOf(
             editing?.let { String.format(Locale.CHINA, "%.2f", kotlin.math.abs(it.amount)) } ?: ""
         )
     }
-    var selectedCategory by remember(editingId) { mutableStateOf(editing?.categoryName ?: "") }
-    var accountName by remember(editingId) { mutableStateOf(editing?.accountName ?: "") }
-    var toAccountName by remember(editingId) { mutableStateOf(editing?.toAccountName ?: "") }
-    var remark by remember(editingId) { mutableStateOf(editing?.remark ?: "") }
-    val tag = remember(editingId) { editing?.tag ?: "" }
-    var parts by remember(editingId) { mutableStateOf(initialTimeParts(editing, fromMonth)) }
+    var selectedCategory by rememberSaveable(editingId) { mutableStateOf(editing?.categoryName ?: "") }
+    var accountName by rememberSaveable(editingId) { mutableStateOf(editing?.accountName ?: "") }
+    var toAccountName by rememberSaveable(editingId) { mutableStateOf(editing?.toAccountName ?: "") }
+    var remark by rememberSaveable(editingId) { mutableStateOf(editing?.remark ?: "") }
+    val tag = rememberSaveable(editingId) { editing?.tag ?: "" }
+    var parts by rememberSaveable(editingId, stateSaver = TimePartsSaver) {
+        mutableStateOf(initialTimeParts(editing, fromMonth))
+    }
 
-    var openSheet by remember { mutableStateOf(RecordSheet.NONE) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    // 抽屉 / 确认框是「本屏的一次性浮层」，旋转后按原样恢复（RecordSheet 是 enum，Bundle 可存）
+    var openSheet by rememberSaveable { mutableStateOf(RecordSheet.NONE) }
+    var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     // 订单组键：表单里可能就地合并 / 取消合并，所以不能只读 editing.groupKey（旧快照），
     // 否则保存时会把本页刚建立的组清掉
-    var groupKey by remember(editingId) { mutableStateOf(editing?.groupKey ?: "") }
-    var showMergeSheet by remember { mutableStateOf(false) }
+    var groupKey by rememberSaveable(editingId) { mutableStateOf(editing?.groupKey ?: "") }
+    var showMergeSheet by rememberSaveable { mutableStateOf(false) }
     // 提交态：保存 / 删除后到路由返回之间（MainTabContent 的 FINANCE_BACK_DELAY_MS = 260ms）
     // 表单仍在组合、按钮仍可点 —— 没有这个闸门，双击就写两笔（锚点 s14a-save「连续点只写一次」）。
     // rememberSaveable 让旋转期间也不放行第二笔。
@@ -586,6 +594,12 @@ private fun LoadingBlock(modifier: Modifier = Modifier) {
         rows = 4,
     )
 }
+
+/** [RecordForm.TimeParts] 是普通 data class，Bundle 存不了；旋转恢复时按四元组还原。 */
+private val TimePartsSaver: Saver<RecordForm.TimeParts, Any> = listSaver(
+    save = { listOf(it.date, it.hour, it.minute, it.second) },
+    restore = { RecordForm.TimeParts(it[0] as String, it[1] as Int, it[2] as Int, it[3] as Int) },
+)
 
 /** 错态卡（锚点 s05-error / s05-retry）：标题、说明逐字照抄原型；唯一出口「重新加载」。 */
 @Composable
