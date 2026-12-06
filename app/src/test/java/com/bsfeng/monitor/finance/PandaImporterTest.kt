@@ -1,10 +1,8 @@
 package com.bsfeng.monitor.finance
 
 import android.content.ContentValues
-import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,9 +10,11 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
+import org.junit.After
 
 /**
  * [PandaImporter] 单元测试（Robolectric，自建熊猫记账格式 sqlite 夹具）。
@@ -28,27 +28,23 @@ import java.io.File
 @Config(sdk = [34], application = android.app.Application::class)
 class PandaImporterTest {
 
-    private lateinit var context: Context
-    private lateinit var manager: FinanceManager
-    private lateinit var importer: PandaImporter
+    @get:Rule
+    val financeDb = FinanceDbRule()
+
+    private val context get() = financeDb.context
+    private val manager get() = financeDb.manager
+    private val importer by lazy { PandaImporter(manager) }
     private lateinit var dbFile: File
 
     @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-        manager = FinanceManager(context)
-        importer = PandaImporter(manager)
+    fun preparePandaFile() {
         dbFile = File(context.cacheDir, "panda-test.db")
         dbFile.delete()
     }
 
     @After
-    fun tearDown() {
+    fun cleanPandaFile() {
         dbFile.delete()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
     }
 
     /** 一条熊猫账单（t_bill 的一行） */

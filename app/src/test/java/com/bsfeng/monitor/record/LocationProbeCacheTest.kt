@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.bsfeng.monitor.record.fixtures.FakeEnv
 
 /**
  * 探测缓存优先：门禁探测（PROBING 低频探测 / SLEEPING 30 分钟兜底）允许用 ≤90 秒的系统缓存点
@@ -23,29 +24,6 @@ class LocationProbeCacheTest {
         meters: Double = 0.0,
     ) = LocationSample(provider, 31.2304 + meters / 111_000.0, 121.4737, accuracy, now - ageMs)
 
-    private class FakeEnv(
-        var cached: List<LocationSample> = emptyList(),
-        var onActive: (Long, FixBudget, (LocationSample?) -> Unit) -> Unit = { _, _, cb -> cb(null) },
-    ) : LocationCollector.Env {
-        var activeRequests = 0
-        val budgets = mutableListOf<FixBudget>()
-        val logs = mutableListOf<String>()
-
-        override fun isFineGranted(): Boolean = true
-        override fun isBackgroundGranted(): Boolean = true
-        override fun readCached(): List<LocationSample> = cached
-        override fun requestActiveFix(nowMs: Long, onResult: (LocationSample?) -> Unit) {
-            activeRequests++
-            budgets += FixBudget.FULL
-            onActive(nowMs, FixBudget.FULL, onResult)
-        }
-        override fun requestActiveFix(nowMs: Long, budget: FixBudget, onResult: (LocationSample?) -> Unit) {
-            activeRequests++
-            budgets += budget
-            onActive(nowMs, budget, onResult)
-        }
-        override fun log(message: String, warn: Boolean) { logs += message }
-    }
 
     @Test
     fun `探测命中 89 秒缓存 不发起主动定位且点位进门禁证据链`() {

@@ -1,18 +1,18 @@
 package com.bsfeng.monitor.finance
 
-import android.content.Context
 import com.bsfeng.monitor.finance.model.Category
 import com.bsfeng.monitor.finance.model.Transaction
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
+import com.bsfeng.monitor.testing.tx
 
 /**
  * s07 第四轮数据层 API：区间明细 + 分类逐月 / 逐年趋势（Robolectric，真实 SQLite）。
@@ -25,24 +25,16 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = android.app.Application::class)
 class FinanceRangeApiTest {
 
-    private lateinit var context: Context
-    private lateinit var dao: FinanceDao
-    private lateinit var manager: FinanceManager
+    @get:Rule
+    val financeDb = FinanceDbRule()
+
+    private val context get() = financeDb.context
+    private val dao get() = financeDb.dao
+    private val manager get() = financeDb.manager
 
     @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-        manager = FinanceManager(context)
-        dao = manager.dao
+    fun seed() {
         seedCategoryTree()
-    }
-
-    @After
-    fun tearDown() {
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
     }
 
     /** 最小分类树：餐饮 > 外卖、购物 > 电商（二级归一级的断言都靠这三个名字）。 */
@@ -62,20 +54,6 @@ class FinanceRangeApiTest {
         )
     }
 
-    private fun tx(
-        type: Int = 0,
-        category: String = "餐饮",
-        amount: Double = 10.0,
-        date: String = "2026-01-15",
-        hour: String = "12",
-    ) = Transaction(
-        type = type,
-        categoryName = category,
-        amount = amount,
-        accountName = "支付宝",
-        date = date,
-        dateTime = "$date $hour:00:00",
-    )
 
     // ==================== 区间明细 ====================
 

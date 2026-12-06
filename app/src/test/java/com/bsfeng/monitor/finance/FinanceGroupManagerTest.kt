@@ -2,47 +2,32 @@ package com.bsfeng.monitor.finance
 
 // Robolectric（真库）：订单组合并 / 取消合并 / 解散时机 —— 合并只写组键，不碰金额、账户与余额。
 
-import android.content.Context
 import com.bsfeng.monitor.finance.model.Transaction
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
+import com.bsfeng.monitor.testing.expense
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class FinanceGroupManagerTest {
 
-    private lateinit var context: Context
-    private lateinit var manager: FinanceManager
+    @get:Rule
+    val financeDb = FinanceDbRule()
 
-    @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-        manager = FinanceManager(context)
-    }
+    private val context get() = financeDb.context
+    private val manager get() = financeDb.manager
 
-    @After
-    fun tearDown() {
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-    }
 
-    private fun expense(amount: Double, date: String) = Transaction(
-        type = 0, categoryName = "餐饮", amount = amount,
-        accountName = "支付宝", date = date, dateTime = "$date 12:00:00",
-    )
 
     @Test
     fun `合并两笔只改组键且账户余额不变`() = runBlocking {

@@ -17,6 +17,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import com.bsfeng.monitor.testing.NodeFactory
 
 /**
  * SnapshotExporter 单元测试（Robolectric）。
@@ -35,19 +36,8 @@ class SnapshotExporterTest {
         File(RuntimeEnvironment.getApplication().filesDir, "snapshots").deleteRecursively()
     }
 
-    private fun node(
-        className: String = "android.widget.TextView",
-        text: String? = null,
-        id: String? = null,
-        desc: String? = null,
-        clickable: Boolean = false
-    ): AccessibilityNodeInfo = AccessibilityNodeInfo.obtain().apply {
-        this.className = className
-        this.text = text
-        this.viewIdResourceName = id
-        this.contentDescription = desc
-        this.isClickable = clickable
-    }
+
+    private val node = NodeFactory()
 
     /** SDK 36 移除了 addChild(AccessibilityNodeInfo),通过 Shadow 建立父子关系 */
     private fun AccessibilityNodeInfo.addChildNode(child: AccessibilityNodeInfo) {

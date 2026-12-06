@@ -6,6 +6,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.bsfeng.monitor.record.fixtures.FakeEnv
+import com.bsfeng.monitor.record.fixtures.FakeSubscriptionSource as FakeSource
 
 /**
  * 采集器编排层的三个修复：A1 预算（日志口径）、A2 INITIAL 退避、A3 并发让路，
@@ -25,60 +27,7 @@ class LocationCollectorFixTest {
         meters: Double = 0.0,
     ) = LocationSample(provider, 31.2304 + meters / 111_000.0, 121.4737, accuracy, timeMs - ageMs)
 
-    private class FakeSource : LocationSubscriptionSource {
-        var providers: List<String> = emptyList()
-        var starts = 0
-        var stops = 0
-        var intervalMs = 0L
-        var lastConsumer: ((LocationSample) -> Unit)? = null
-        private var active = false
 
-        override fun start(
-            providers: List<String>,
-            intervalMs: Long,
-            minDistanceMeters: Float,
-            onSample: (LocationSample) -> Unit,
-        ): Boolean {
-            starts++
-            this.providers = providers
-            this.intervalMs = intervalMs
-            lastConsumer = onSample
-            active = true
-            return true
-        }
-
-        override fun stop() {
-            stops++
-            active = false
-            lastConsumer = null
-        }
-
-        override fun isActive(): Boolean = active
-    }
-
-    private class FakeEnv(
-        var fine: Boolean = true,
-        var cached: List<LocationSample> = emptyList(),
-        var providers: List<String> = listOf("gps", "network"),
-        var powerSave: Boolean = false,
-        val source: FakeSource? = FakeSource(),
-        var onActive: (Long, (LocationSample?) -> Unit) -> Unit = { _, cb -> cb(null) },
-    ) : LocationCollector.Env {
-        var activeRequests = 0
-        val logs = mutableListOf<String>()
-
-        override fun isFineGranted(): Boolean = fine
-        override fun isBackgroundGranted(): Boolean = fine
-        override fun readCached(): List<LocationSample> = cached
-        override fun requestActiveFix(nowMs: Long, onResult: (LocationSample?) -> Unit) {
-            activeRequests++
-            onActive(nowMs, onResult)
-        }
-        override fun log(message: String, warn: Boolean) { logs += message }
-        override fun subscriptionSource(): LocationSubscriptionSource? = source
-        override fun availableProviders(): List<String> = providers
-        override fun isPowerSaveMode(): Boolean = powerSave
-    }
 
     // ===== task-6：订阅零投递兜底 =====
 
@@ -100,7 +49,7 @@ class LocationCollectorFixTest {
         val env = FakeEnv(
             source = source,
             cached = emptyList(),
-            onActive = { _, cb -> cb(fixed) },
+            onActive = { _, _, cb -> cb(fixed) },
         )
         val collector = LocationCollector(env, clock = { now })
         collector.startSubscription(now) { }
@@ -133,7 +82,7 @@ class LocationCollectorFixTest {
     fun `首点兜底不占用节流窗口 但受30秒退避约束`() {
         // 零投递会持续成立（deliveryCount 恒为 0），没有退避的话每个 tick 都会发起一次
         val source = FakeSource()
-        val env = FakeEnv(source = source, cached = emptyList(), onActive = { _, cb -> cb(null) })
+        val env = FakeEnv(source = source, cached = emptyList(), onActive = { _, _, cb -> cb(null) })
         // 移动模式：首点兜底的 30 秒退避在这里可见（静止模式由 180 秒主导）
         val collector = LocationCollector(
             env,
@@ -154,7 +103,7 @@ class LocationCollectorFixTest {
     fun `首点兜底主动定位失败 回落缓存`() {
         val source = FakeSource()
         val cached = sample(provider = "network", accuracy = 300f)
-        val env = FakeEnv(source = source, cached = listOf(cached), onActive = { _, cb -> cb(null) })
+        val env = FakeEnv(source = source, cached = listOf(cached), onActive = { _, _, cb -> cb(null) })
         val collector = LocationCollector(env, clock = { now })
         collector.startSubscription(now) { }
 
@@ -189,7 +138,7 @@ class LocationCollectorFixTest {
     fun `单小时一分钟心跳正好 20 次主动定位 改前约 40 次`() {
         // 真机实测改前约 40 次/小时（断档自愈每分钟强制一次满预算，11 小时只落 8 个点）。
         // 改后：所有发起都受最小间隔约束（静止 180 秒）→ 一小时最多 20 次。
-        val env = FakeEnv(cached = listOf(sample()), onActive = { _, cb -> cb(null) })
+        val env = FakeEnv(cached = listOf(sample()), onActive = { _, _, cb -> cb(null) })
         val collector = LocationCollector(env, clock = { now }, subscriptionAllowed = { true })
         // 先成功一次，建立「上次成功时间」
         collector.collectThrottledAsync(now) { }
@@ -206,7 +155,7 @@ class LocationCollectorFixTest {
 
     @Test
     fun `静止模式下断档补采失败后不会每分钟重试`() {
-        val env = FakeEnv(cached = emptyList(), onActive = { _, cb -> cb(null) })
+        val env = FakeEnv(cached = emptyList(), onActive = { _, _, cb -> cb(null) })
         val collector = LocationCollector(env, clock = { now })
         collector.collectThrottledAsync(now) { }
         collector.collectThrottledAsync(now + 60_000L) { }
@@ -221,7 +170,7 @@ class LocationCollectorFixTest {
     @Test
     fun `第一次主动定位在飞时 第二次直接让路不发起`() {
         // 主动定位永远不回调，模拟「还卡在 GPS 冷启动里」
-        val env = FakeEnv(cached = emptyList(), onActive = { _, _ -> })
+        val env = FakeEnv(cached = emptyList(), onActive = { _, _, _ -> })
         val collector = LocationCollector(env)
 
         var first: LocationSample? = null
@@ -238,7 +187,7 @@ class LocationCollectorFixTest {
     @Test
     fun `前一次主动定位结束后 要等满最小间隔才能再次发起`() {
         var pending: ((LocationSample?) -> Unit)? = null
-        val env = FakeEnv(cached = emptyList(), onActive = { _, cb -> pending = cb })
+        val env = FakeEnv(cached = emptyList(), onActive = { _, _, cb -> pending = cb })
         val collector = LocationCollector(env)
 
         collector.collectThrottledAsync(now) { }
@@ -252,7 +201,7 @@ class LocationCollectorFixTest {
 
     @Test
     fun `主动定位在飞时 心跳仍然恰好回调一次`() {
-        val env = FakeEnv(cached = emptyList(), onActive = { _, _ -> })
+        val env = FakeEnv(cached = emptyList(), onActive = { _, _, _ -> })
         val collector = LocationCollector(env)
         collector.collectThrottledAsync(now) { }
         var callbacks = 0
@@ -265,7 +214,7 @@ class LocationCollectorFixTest {
     @Test
     fun `首次成功前每30秒才发起一次 不再每10秒死循环`() {
         // 移动模式：INITIAL 的 30 秒下限在这里生效（静止模式由 180 秒主导，见 LocationActiveFixGateTest）
-        val env = FakeEnv(cached = emptyList(), onActive = { _, cb -> cb(null) })
+        val env = FakeEnv(cached = emptyList(), onActive = { _, _, cb -> cb(null) })
         val collector = LocationCollector(env, modeTracker = LocationModeTracker(SampleMode.MOVING))
 
         // 模拟 10 秒 tick 连打 6 次（共 50 秒）：旧实现每次都 forceActiveFix，会发起 6 次
@@ -279,7 +228,7 @@ class LocationCollectorFixTest {
 
     @Test
     fun `首次成功后不再受退避约束`() {
-        val env = FakeEnv(cached = emptyList(), onActive = { _, cb -> cb(sample()) })
+        val env = FakeEnv(cached = emptyList(), onActive = { _, _, cb -> cb(sample()) })
         // 移动模式的节流窗口现在是 30 秒（与退避同值）：这里验证「成功后不受退避约束」
         val collector = LocationCollector(env, modeTracker = LocationModeTracker(SampleMode.MOVING))
         collector.collectThrottledAsync(now) { }
@@ -293,7 +242,7 @@ class LocationCollectorFixTest {
     @Test
     fun `连续失败也不会把重试推远 固定30秒`() {
         // 防饥饿：GPS 冷启动前几次超时是常态，指数退避会让首次出点越推越远
-        val env = FakeEnv(cached = emptyList(), onActive = { _, cb -> cb(null) })
+        val env = FakeEnv(cached = emptyList(), onActive = { _, _, cb -> cb(null) })
         val collector = LocationCollector(env, modeTracker = LocationModeTracker(SampleMode.MOVING))
         collector.collectThrottledAsync(now) { }
         collector.collectThrottledAsync(now + 30_000L) { }
@@ -307,7 +256,7 @@ class LocationCollectorFixTest {
 
     @Test
     fun `发起日志带上各 provider 的独立预算`() {
-        val env = FakeEnv(cached = emptyList(), onActive = { _, cb -> cb(null) })
+        val env = FakeEnv(cached = emptyList(), onActive = { _, _, cb -> cb(null) })
         LocationCollector(env).collectThrottledAsync(now) { }
         val line = env.logs.firstOrNull { it.contains("发起单次主动定位") }
         assertNotNull(line)
@@ -411,7 +360,7 @@ class LocationCollectorFixTest {
     @Test
     fun `深断档会清掉退避基线 立刻允许补采`() {
         var attempts = 0
-        val env = FakeEnv(cached = emptyList(), onActive = { _, cb ->
+        val env = FakeEnv(cached = emptyList(), onActive = { _, _, cb ->
             attempts++
             cb(null)
         })
@@ -453,7 +402,7 @@ class LocationCollectorFixTest {
         // 缓存是 2 分钟前的（超过 90 秒探测窗口）：force 必须自己发起主动定位
         val cached = sample(ageMs = 120_000L)
         val fixed = sample(timeMs = now + 2_000L, meters = 100.0)
-        val env = FakeEnv(cached = listOf(cached), onActive = { _, cb -> cb(fixed) })
+        val env = FakeEnv(cached = listOf(cached), onActive = { _, _, cb -> cb(fixed) })
         val collector = LocationCollector(env, clock = { now })
 
         // 第一次：缓存命中，占掉落库节流窗口；第二次：节流窗口内且非 force → 不发起主动定位
@@ -480,7 +429,7 @@ class LocationCollectorFixTest {
         // 兜底若把它读成「失败」，窗口就永远锁在 5 分钟重试，整夜每 5 分钟发一次定位。
         val first = sample(provider = "network", accuracy = 30f, meters = 0.0)
         val second = sample(provider = "network", accuracy = 30f, meters = 10.0, timeMs = now + 200_000L)
-        val env = FakeEnv(cached = emptyList(), onActive = { _, cb -> cb(first) })
+        val env = FakeEnv(cached = emptyList(), onActive = { _, _, cb -> cb(first) })
         val collector = LocationCollector(env, clock = { now })
 
         collector.collectThrottledAsync(now, force = true) { }
@@ -489,7 +438,7 @@ class LocationCollectorFixTest {
         assertEquals("首点必须落库", now, successAfterFirst)
 
         // 200 秒后再探一次：够到发令闸（静止 180s）、还没到断档阈值（270s）
-        env.onActive = { _, cb -> cb(second) }
+        env.onActive = { _, _, cb -> cb(second) }
         var rejected: LocationSample? = null
         collector.collectThrottledAsync(now + 200_000L, force = true) { rejected = it }
 

@@ -1,18 +1,16 @@
 package com.bsfeng.monitor.finance
 
-import android.content.Context
 import com.bsfeng.monitor.finance.model.Budget
 import com.bsfeng.monitor.finance.model.Transaction
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
 
 /**
  * 分类体系迁移测试（Robolectric，真实 SQLite）。
@@ -23,22 +21,12 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class CategoryTreeMigrationTest {
 
-    private lateinit var context: Context
-    private lateinit var manager: FinanceManager
+    @get:Rule
+    val financeDb = FinanceDbRule()
 
-    @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-        manager = FinanceManager(context)
-    }
+    private val context get() = financeDb.context
+    private val manager get() = financeDb.manager
 
-    @After
-    fun tearDown() {
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-    }
 
     @Test
     fun `迁移把交易和预算归到新一级并建立两级分类`() = runBlocking {

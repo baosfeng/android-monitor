@@ -18,6 +18,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import com.bsfeng.monitor.testing.NodeFactory
 
 /**
  * ActionExecutor 单元测试（Robolectric）。
@@ -48,15 +49,8 @@ class ActionExecutorTest {
     private fun service(): AccessibilityService =
         Robolectric.buildService(FakeAccessibilityService::class.java).create().get()
 
-    private fun node(
-        clickable: Boolean = false,
-        longClickable: Boolean = false,
-        bounds: Rect = Rect(100, 200, 300, 400)
-    ): AccessibilityNodeInfo = AccessibilityNodeInfo.obtain().apply {
-        isClickable = clickable
-        isLongClickable = longClickable
-        setBoundsInScreen(bounds)
-    }
+
+    private val node = NodeFactory(boundsByDefault = Rect(100, 200, 300, 400))
 
     /** 取第 index 次派发手势的落点坐标 */
     private fun gesturePoint(service: AccessibilityService, index: Int = 0): Pair<Float, Float> {

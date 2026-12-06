@@ -23,6 +23,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 import java.time.Duration
+import com.bsfeng.monitor.testing.NodeFactory
 
 /**
  * SkipRuleEngine 单元测试（Robolectric）。
@@ -119,17 +120,12 @@ class SkipRuleEngineTest {
         }
     }
 
-    private fun node(
-        text: String? = null,
-        clickable: Boolean = true,
-        className: String = "android.widget.TextView",
-        bounds: Rect? = Rect(900, 100, 1100, 200)
-    ): AccessibilityNodeInfo = AccessibilityNodeInfo.obtain().apply {
-        this.text = text
-        this.className = className
-        this.isClickable = clickable
-        bounds?.let { setBoundsInScreen(it) }
-    }
+
+    private val node = NodeFactory(
+        clickableByDefault = true,
+        boundsByDefault = Rect(900, 100, 1100, 200),
+        packageName = testPackage,
+    )
 
     /**
      * root(FrameLayout) + 子节点。
@@ -139,12 +135,8 @@ class SkipRuleEngineTest {
      * 曾经把权限弹窗误当成广告页、并真的点了我们自己界面上的「跳过广告」文案。
      * 空包名在真机上会被拒绝，测试也不该放行。
      */
-    private fun tree(children: List<AccessibilityNodeInfo>): AccessibilityNodeInfo {
-        val root = node(className = "android.widget.FrameLayout", clickable = false, bounds = Rect(0, 0, 1200, 2670))
-        root.packageName = testPackage
-        children.forEach { shadowOf(root).addChild(it) }
-        return root
-    }
+    private fun tree(children: List<AccessibilityNodeInfo>): AccessibilityNodeInfo =
+        node.tree(children)
 
     private fun addRule(
         matches: List<String>,

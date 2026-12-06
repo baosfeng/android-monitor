@@ -1,20 +1,19 @@
 package com.bsfeng.monitor.finance
 
-import android.content.Context
 import com.bsfeng.monitor.finance.model.Transaction
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
+import com.bsfeng.monitor.testing.tx
 
 /**
  * 上月同期（[FinanceManager.getPreviousMonthStats] / [FinancePreviousPeriod]，Robolectric 真库）。
@@ -26,36 +25,13 @@ import java.time.LocalDate
 @Config(sdk = [34], application = android.app.Application::class)
 class FinancePreviousMonthTest {
 
-    private lateinit var context: Context
-    private lateinit var manager: FinanceManager
+    @get:Rule
+    val financeDb = FinanceDbRule()
 
-    @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-        manager = FinanceManager(context)
-    }
+    private val context get() = financeDb.context
+    private val manager get() = financeDb.manager
 
-    @After
-    fun tearDown() {
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-    }
 
-    private fun tx(
-        amount: Double = 10.0,
-        date: String = "2026-01-15",
-        type: Int = 0,
-        category: String = "餐饮",
-    ) = Transaction(
-        type = type,
-        categoryName = category,
-        amount = amount,
-        accountName = "支付宝",
-        date = date,
-        dateTime = "$date 12:00:00",
-    )
 
     private fun previous(month: String, today: LocalDate) = runBlocking {
         manager.getPreviousMonthStatsAt(month, today)

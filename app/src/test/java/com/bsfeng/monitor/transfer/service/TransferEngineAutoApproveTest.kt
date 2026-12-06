@@ -15,6 +15,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowStatFs
 import java.io.File
+import com.bsfeng.monitor.testing.offerBody
 
 /**
  * 免确认策略的引擎级测试（Robolectric + 真实会话）。
@@ -50,27 +51,12 @@ class TransferEngineAutoApproveTest {
         TransferSettings.overrideCipherForTesting = null
     }
 
-    private fun offerBody(senderDeviceId: String, size: Long): JSONObject = JSONObject().apply {
-        put("senderDeviceId", senderDeviceId)
-        put("senderAlias", "Mac")
-        put(
-            "files",
-            JSONArray().apply {
-                put(
-                    JSONObject().apply {
-                        put("fileId", "f1")
-                        put("name", "a.bin")
-                        put("size", size)
-                        put("sha256", "sha-$senderDeviceId-$size")
-                        put("mime", "application/octet-stream")
-                    },
-                )
-            },
-        )
-    }
 
     private fun offer(senderDeviceId: String, size: Long): com.bsfeng.monitor.transfer.transport.ApiResponse =
-        runBlocking { engine.offer(offerBody(senderDeviceId, size), null) }
+        runBlocking { engine.offer(
+            offerBody(senderDeviceId, size = size, sha256 = "sha-$senderDeviceId-$size"),
+            null,
+        ) }
 
     @Test
     fun `免配对窗口内未配对 offer 直接 approved`() {

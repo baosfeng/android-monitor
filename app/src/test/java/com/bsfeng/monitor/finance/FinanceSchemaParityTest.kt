@@ -1,14 +1,14 @@
 package com.bsfeng.monitor.finance
 
 import android.database.sqlite.SQLiteDatabase
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
+import com.bsfeng.monitor.testing.tx
 
 /**
  * finance.db 的 **schema 等价守卫**：全新安装的库必须与「从 V1 逐级升级上来的库」结构一致。
@@ -23,27 +23,17 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = android.app.Application::class)
 class FinanceSchemaParityTest {
 
-    private val context get() = RuntimeEnvironment.getApplication()
+    @get:Rule
+    val financeDb = FinanceDbRule()
 
-    @Before
-    fun setUp() {
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-    }
-
-    @After
-    fun tearDown() {
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-    }
+    private val context get() = financeDb.context
 
     @Test
     fun `全新库与从 V1 逐级升级的库 schema 一致`() {
         val fresh = FinanceDatabaseHelper(context).also { it.writableDatabase }.readableDatabase
         val freshIndexes = indexNames(fresh)
         val freshColumns = columnsOf(fresh)
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
+        financeDb.recreate()
 
         val upgraded = upgradeFromV1()
         val upgradedIndexes = indexNames(upgraded)

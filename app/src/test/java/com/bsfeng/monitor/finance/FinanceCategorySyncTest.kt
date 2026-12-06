@@ -4,15 +4,16 @@ import android.content.Context
 import com.bsfeng.monitor.finance.model.Category
 import com.bsfeng.monitor.finance.model.CategoryCatalog
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
+import org.junit.After
 
 /**
  * 分类目录补齐（[FinanceCategorySeeder.syncCatalog] / [FinanceManager.syncCatalogOnce]）。
@@ -26,8 +27,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = android.app.Application::class)
 class FinanceCategorySyncTest {
 
-    private lateinit var context: Context
-    private lateinit var manager: FinanceManager
+    @get:Rule
+    val financeDb = FinanceDbRule()
+
+    private val context get() = financeDb.context
+    private val manager get() = financeDb.manager
 
     /** 第二批之前的一级 + 二级（旧目录里的存量项，顺序与当时一致） */
     private val legacyCatalog = listOf(
@@ -63,18 +67,12 @@ class FinanceCategorySyncTest {
     )
 
     @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
+    fun clearPrefs() {
         context.getSharedPreferences("finance_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        manager = FinanceManager(context)
     }
 
     @After
-    fun tearDown() {
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
+    fun clearPrefsAfter() {
         context.getSharedPreferences("finance_prefs", Context.MODE_PRIVATE).edit().clear().commit()
     }
 

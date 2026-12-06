@@ -2,40 +2,27 @@ package com.bsfeng.monitor.finance
 
 // Robolectric（真库）：订单组的读写 —— 组键批量写入、按组取成员、整组计数与候选区间。
 
-import android.content.Context
 import com.bsfeng.monitor.finance.model.Transaction
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class TransactionGroupDaoTest {
 
-    private lateinit var context: Context
-    private lateinit var dbHelper: FinanceDatabaseHelper
-    private lateinit var dao: FinanceDao
+    @get:Rule
+    val financeDb = FinanceDbRule()
 
-    @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-        dbHelper = FinanceDatabaseHelper(context)
-        dao = FinanceDao(dbHelper)
-    }
+    private val context get() = financeDb.context
+    private val dbHelper get() = financeDb.helper
+    private val dao get() = financeDb.dao
 
-    @After
-    fun tearDown() {
-        dbHelper.close()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-    }
 
     private fun insert(
         amount: Double,

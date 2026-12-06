@@ -15,6 +15,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowStatFs
 import java.io.File
+import com.bsfeng.monitor.testing.offerBody
 
 /**
  * 通知「暂停 5 分钟」的引擎级测试（Robolectric）。
@@ -45,24 +46,6 @@ class TransferEnginePauseTest {
         TransferEngine.resetForTesting()
     }
 
-    private fun offerBody(senderDeviceId: String): JSONObject = JSONObject().apply {
-        put("senderDeviceId", senderDeviceId)
-        put("senderAlias", "Mac")
-        put(
-            "files",
-            JSONArray().apply {
-                put(
-                    JSONObject().apply {
-                        put("fileId", "f1")
-                        put("name", "a.bin")
-                        put("size", 1024L)
-                        put("sha256", "sha-$senderDeviceId")
-                        put("mime", "application/octet-stream")
-                    },
-                )
-            },
-        )
-    }
 
     private fun offer(senderDeviceId: String) =
         runBlocking { engine.offer(offerBody(senderDeviceId), null) }

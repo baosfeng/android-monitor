@@ -8,6 +8,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
 
 /**
  * 数据库迁移测试（V1 → V2 → V3）。
@@ -21,6 +23,9 @@ import org.robolectric.annotation.Config
 // 与这里「自建空库 + 断言精确计数」的用例抢同一个库
 @Config(sdk = [34], application = android.app.Application::class)
 class FinanceDatabaseMigrationTest {
+
+    @get:Rule
+    val financeDb = FinanceDbRule()
 
     /** V1 的建表语句（不含 V2 的 6 列），用来造一个真实的旧库 */
     private val v1CreateTable = """
@@ -54,8 +59,6 @@ class FinanceDatabaseMigrationTest {
     @Test
     fun `V1 库升级到最新版后保留老数据并补齐新列`() {
         val context = RuntimeEnvironment.getApplication() as Context
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
 
         // 1) 造一个 V1 库，写入两行老数据（模拟用户已有的账本）
         val old = context.openOrCreateDatabase(FinanceDatabaseHelper.DATABASE_NAME, Context.MODE_PRIVATE, null)
@@ -105,8 +108,6 @@ class FinanceDatabaseMigrationTest {
     @Test
     fun `V2 库升级到 V3 后补上转入账户列且老数据不丢`() {
         val context = RuntimeEnvironment.getApplication() as Context
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
 
         // 1) 造一个 V2 库（有 V2 的 6 列、没有 V3 的 to_account_name），写入一行老数据
         val old = context.openOrCreateDatabase(FinanceDatabaseHelper.DATABASE_NAME, Context.MODE_PRIVATE, null)
@@ -146,8 +147,6 @@ class FinanceDatabaseMigrationTest {
     @Test
     fun `V3 库升级到 V4 后建好账单查重索引且老数据不丢`() {
         val context = RuntimeEnvironment.getApplication() as Context
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
 
         // 1) 造一个 V3 库（V2 的 6 列 + to_account_name，但没有查重索引）
         val v3CreateTable = v2CreateTable.replace(
@@ -186,8 +185,6 @@ class FinanceDatabaseMigrationTest {
     @Test
     fun `V4 库升级到 V5 后补上组键列且老数据默认未分组`() {
         val context = RuntimeEnvironment.getApplication() as Context
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
 
         // 1) 造一个 V4 库（V3 的表结构 + 两个查重索引，但没有 group_key）
         val v4CreateTable = v2CreateTable.replace(

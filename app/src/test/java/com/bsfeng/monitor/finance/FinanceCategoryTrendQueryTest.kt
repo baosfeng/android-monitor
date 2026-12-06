@@ -1,18 +1,18 @@
 package com.bsfeng.monitor.finance
 
-import android.content.Context
 import com.bsfeng.monitor.finance.model.Category
 import com.bsfeng.monitor.finance.model.Transaction
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
+import com.bsfeng.monitor.testing.tx
 
 /**
  * 分类逐桶趋势（[FinanceManager.getCategoryTrend] / [FinanceTrendService]，Robolectric 真库）。
@@ -24,22 +24,15 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = android.app.Application::class)
 class FinanceCategoryTrendQueryTest {
 
-    private lateinit var context: Context
-    private lateinit var manager: FinanceManager
+    @get:Rule
+    val financeDb = FinanceDbRule()
+
+    private val context get() = financeDb.context
+    private val manager get() = financeDb.manager
 
     @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-        manager = FinanceManager(context)
+    fun seed() {
         seedCategoryTree()
-    }
-
-    @After
-    fun tearDown() {
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
     }
 
     /** 最小分类树：餐饮 > 外卖、购物 > 电商（二级归一级的断言都靠这三个名字）。 */
@@ -55,20 +48,6 @@ class FinanceCategoryTrendQueryTest {
         )
     }
 
-    private fun tx(
-        category: String = "餐饮",
-        amount: Double = 10.0,
-        date: String = "2026-01-15",
-        hour: String = "12",
-        type: Int = 0,
-    ) = Transaction(
-        type = type,
-        categoryName = category,
-        amount = amount,
-        accountName = "支付宝",
-        date = date,
-        dateTime = "$date $hour:00:00",
-    )
 
     private fun trend(
         category: String,

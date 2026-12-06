@@ -16,6 +16,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowStatFs
 import java.io.File
+import com.bsfeng.monitor.testing.offerBody
 
 /**
  * 重启后续传偏移测试（Robolectric，真实文件 + 真实引擎会话）。
@@ -62,31 +63,6 @@ class TransferEngineOfferResumeTest {
             "sha-$senderDeviceId-$fileId",
         )
 
-    private fun offerBody(
-        senderDeviceId: String,
-        fileId: String = "f1",
-        size: Long = 10L,
-        sha256: String = "sha-$senderDeviceId-$fileId",
-        pin: String? = null,
-    ): JSONObject = JSONObject().apply {
-        put("senderDeviceId", senderDeviceId)
-        put("senderAlias", "Mac")
-        put(
-            "files",
-            JSONArray().apply {
-                put(
-                    JSONObject().apply {
-                        put("fileId", fileId)
-                        put("name", "a.bin")
-                        put("size", size)
-                        put("sha256", sha256)
-                        put("mime", "application/octet-stream")
-                    },
-                )
-            },
-        )
-        if (pin != null) put("pin", pin)
-    }
 
     /** 首次 offer 得到 pending（生成 PIN），带 PIN 重提得到 approved，返回 `accepted[]`。 */
     private fun approvedAccepted(body: JSONObject): JSONArray {
@@ -107,7 +83,7 @@ class TransferEngineOfferResumeTest {
         // 模拟「上次传到 5 字节、进程被杀」：磁盘留 .part，内存会话从零开始
         partFile("f1", "mac-resume-5").writeBytes(ByteArray(5) { 0x41 })
 
-        val accepted = approvedAccepted(offerBody(senderDeviceId = "mac-resume-5"))
+        val accepted = approvedAccepted(offerBody(senderDeviceId = "mac-resume-5", sha256 = "sha-mac-resume-5-f1"))
 
         assertEquals(1, accepted.length())
         assertEquals("f1", accepted.getJSONObject(0).getString("fileId"))
@@ -121,14 +97,14 @@ class TransferEngineOfferResumeTest {
         // 否则发送端从中间续传、接收端追加旧分片，sha256 必然不符且重传也永远失败。
         partFile("f1", "old-sender").writeBytes(ByteArray(5) { 0x41 })
 
-        val accepted = approvedAccepted(offerBody(senderDeviceId = "new-sender"))
+        val accepted = approvedAccepted(offerBody(senderDeviceId = "new-sender", sha256 = "sha-new-sender-f1"))
 
         assertEquals("不同文件的同名分片不能串用", 0L, accepted.getJSONObject(0).getLong("offset"))
     }
 
     @Test
     fun `没有 part 文件时 offset 为 0`() {
-        val accepted = approvedAccepted(offerBody(senderDeviceId = "mac-resume-0"))
+        val accepted = approvedAccepted(offerBody(senderDeviceId = "mac-resume-0", sha256 = "sha-mac-resume-0-f1"))
         assertEquals(0L, accepted.getJSONObject(0).getLong("offset"))
     }
 
@@ -136,7 +112,11 @@ class TransferEngineOfferResumeTest {
     fun `part 超过声明大小时按脏数据处理 offset 为 0 并清理`() {
         partFile("f1", "mac-resume-oversize").writeBytes(ByteArray(20) { 0x42 })
 
-        val accepted = approvedAccepted(offerBody(senderDeviceId = "mac-resume-oversize", size = 10L))
+        val accepted = approvedAccepted(offerBody(
+            senderDeviceId = "mac-resume-oversize",
+            size = 10L,
+            sha256 = "sha-mac-resume-oversize-f1",
+        ))
 
         assertEquals(0L, accepted.getJSONObject(0).getLong("offset"))
         assertFalse("超长 .part 应被清理", partFile("f1", "mac-resume-oversize").exists())

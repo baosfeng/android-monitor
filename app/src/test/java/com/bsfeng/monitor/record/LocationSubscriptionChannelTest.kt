@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.bsfeng.monitor.record.fixtures.FakeSubscriptionSource as FakeSource
 
 /**
  * 订阅通道编排：零投递 → 静默重建 → 首点判定。
@@ -16,35 +17,6 @@ class LocationSubscriptionChannelTest {
 
     private val now = 1_700_000_000_000L
 
-    private class FakeSource : LocationSubscriptionSource {
-        var starts = 0
-        var stops = 0
-        var providers: List<String> = emptyList()
-        var intervalMs = 0L
-        var lastConsumer: ((LocationSample) -> Unit)? = null
-        private var active = false
-
-        override fun start(
-            providers: List<String>,
-            intervalMs: Long,
-            minDistanceMeters: Float,
-            onSample: (LocationSample) -> Unit,
-        ): Boolean {
-            starts++
-            this.providers = providers
-            this.intervalMs = intervalMs
-            lastConsumer = onSample
-            active = true
-            return true
-        }
-
-        override fun stop() {
-            stops++
-            active = false
-        }
-
-        override fun isActive(): Boolean = active
-    }
 
     private fun channel(
         source: FakeSource?,

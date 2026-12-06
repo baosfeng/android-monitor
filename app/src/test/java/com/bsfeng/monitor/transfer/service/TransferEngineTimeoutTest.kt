@@ -20,6 +20,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowStatFs
 import java.io.File
+import com.bsfeng.monitor.testing.offerBody
+import com.bsfeng.monitor.testing.newEngine
+import com.bsfeng.monitor.testing.TestAwait
 
 /**
  * 会话超时 → 任务行收敛为失败（真机 Bug 2：「进行中」里卡着一条已超时的接收任务）。
@@ -55,57 +58,21 @@ class TransferEngineTimeoutTest {
         ShadowStatFs.reset()
     }
 
-    private fun newEngine(
-        confirmTimeoutMs: Long = 10_000L,
-        noProgressTimeoutMs: Long = 200L,
-        tickMs: Long = 20L,
-    ): TransferEngine = TransferEngine.createForTesting(
-        context = context,
-        confirmTimeoutMs = confirmTimeoutMs,
-        noProgressTimeoutMs = noProgressTimeoutMs,
-        tickMs = tickMs,
-    ).also { engine = it }
 
-    private fun offerBody(senderDeviceId: String = "mac-timeout"): JSONObject = JSONObject().apply {
-        put("senderDeviceId", senderDeviceId)
-        put("senderAlias", "Mac")
-        put(
-            "files",
-            JSONArray().apply {
-                put(
-                    JSONObject().apply {
-                        put("fileId", "f1")
-                        put("name", "a.bin")
-                        put("size", 23L)
-                        put("sha256", "sha-23")
-                        put("mime", "application/octet-stream")
-                    },
-                )
-            },
-        )
-    }
 
-    private fun await(timeoutMs: Long = 2_000L, condition: () -> Boolean): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (condition()) return true
-            Thread.sleep(20)
-        }
-        return condition()
-    }
 
     @Test
     fun `传输中长时间无进展会变为失败并移出进行中`() {
-        val transferEngine = newEngine(noProgressTimeoutMs = 120L)
+        val transferEngine = newEngine(context, noProgressTimeoutMs = 120L)
         // 免配对窗口 = 直接 approved，进入 TRANSFERRING 后不再有任何字节进展
         transferEngine.settings().startOpenPairingWindow()
-        val approved = runBlocking { transferEngine.offer(offerBody(), null) }
+        val approved = runBlocking { transferEngine.offer(offerBody("mac-timeout"), null) }
         assertEquals("approved", approved.string("state"))
         val sessionId = approved.string("sessionId")
         assertEquals(TransferStatus.TRANSFERRING, transferEngine.tasks.value.single().status)
 
         // 轮询 offerStatus（对端就是这么查的）：超时检查会在其中触发
-        val failed = await(3_000L) {
+        val failed = TestAwait.await(3_000L) {
             runBlocking { transferEngine.offerStatus(sessionId, transferEngine.sessions[sessionId]?.token) }
             transferEngine.tasks.value.single().status == TransferStatus.FAILED
         }
@@ -119,13 +86,13 @@ class TransferEngineTimeoutTest {
 
     @Test
     fun `待确认超时同样收敛为失败且不留在进行中`() {
-        val transferEngine = newEngine(confirmTimeoutMs = 80L)
+        val transferEngine = newEngine(context, confirmTimeoutMs = 80L)
         // 未配对、无窗口 → pending（弹 PIN）
         val pending = runBlocking { transferEngine.offer(offerBody("mac-pending"), null) }
         assertEquals("pending", pending.string("state"))
         val sessionId = pending.string("sessionId")
 
-        val failed = await(3_000L) {
+        val failed = TestAwait.await(3_000L) {
             runBlocking { transferEngine.offerStatus(sessionId, transferEngine.sessions[sessionId]?.token) }
             transferEngine.tasks.value.single().status == TransferStatus.FAILED
         }

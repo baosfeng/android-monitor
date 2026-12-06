@@ -13,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import com.bsfeng.monitor.testing.NodeFactory
 
 /**
  * RuleNodeFinder 单元测试（Robolectric）。
@@ -24,24 +25,15 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class RuleNodeFinderTest {
 
-    private fun node(
-        text: String? = null,
-        clickable: Boolean = true,
-        visible: Boolean = true,
-        bounds: Rect = Rect(900, 100, 1100, 200)
-    ): AccessibilityNodeInfo = AccessibilityNodeInfo.obtain().apply {
-        this.text = text
-        this.className = "android.widget.TextView"
-        this.isClickable = clickable
-        this.isVisibleToUser = visible
-        setBoundsInScreen(bounds)
-    }
 
-    private fun tree(children: List<AccessibilityNodeInfo>): AccessibilityNodeInfo {
-        val root = node(text = null, clickable = false, bounds = Rect(0, 0, 1200, 2670))
-        children.forEach { shadowOf(root).addChild(it) }
-        return root
-    }
+    private val node = NodeFactory(
+        clickableByDefault = true,
+        boundsByDefault = Rect(900, 100, 1100, 200),
+        visibleByDefault = true,
+    )
+
+    private fun tree(children: List<AccessibilityNodeInfo>): AccessibilityNodeInfo =
+        node.tree(children)
 
     // ==================== 正常路径 ====================
 

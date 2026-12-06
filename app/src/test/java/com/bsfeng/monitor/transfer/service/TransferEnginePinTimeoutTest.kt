@@ -23,6 +23,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowStatFs
 import java.io.File
+import com.bsfeng.monitor.testing.offerBody
+import com.bsfeng.monitor.testing.newEngine
 
 /**
  * PIN 确认超时与别名链路（Robolectric）。
@@ -58,22 +60,6 @@ class TransferEnginePinTimeoutTest {
         TransferEngine.resetForTesting()
     }
 
-    private fun offerBody(deviceId: String, alias: String?): JSONObject = JSONObject().apply {
-        put("senderDeviceId", deviceId)
-        if (alias != null) put("senderAlias", alias)
-        put(
-            "files",
-            JSONArray().put(
-                JSONObject().apply {
-                    put("fileId", "f1")
-                    put("name", "a.bin")
-                    put("size", 10L)
-                    put("sha256", "sha-$deviceId")
-                    put("mime", "application/octet-stream")
-                },
-            ),
-        )
-    }
 
     @Test
     fun `协议确认超时常量为 60 秒`() {
@@ -82,10 +68,10 @@ class TransferEnginePinTimeoutTest {
 
     @Test
     fun `确认超时后 PIN 弹层自动消失且任务标记 4007`() = runBlocking {
-        val engine = TransferEngine.createForTesting(context, confirmTimeoutMs = 120L).also { created = it }
+        val engine = newEngine(context, confirmTimeoutMs = 120L).also { created = it }
         val before = System.currentTimeMillis()
 
-        val response = engine.offer(offerBody("mac-timeout", alias = "bsfeng 的 Mac"), null)
+        val response = engine.offer(offerBody("mac-timeout", senderAlias = "bsfeng 的 Mac"), null)
         assertEquals(0, response.code)
 
         val prompt = requireNotNull(engine.pinPrompt.value) { "未配对首轮 offer 应弹 PIN" }
@@ -109,7 +95,7 @@ class TransferEnginePinTimeoutTest {
     @Test
     fun `offer 的 senderAlias 原样进入 PIN 弹层`() = runBlocking {
         val engine = TransferEngine.getInstance(context)
-        engine.offer(offerBody("mac-alias", alias = "bsfeng 的 Mac"), null)
+        engine.offer(offerBody("mac-alias", senderAlias = "bsfeng 的 Mac"), null)
 
         assertEquals("bsfeng 的 Mac", engine.pinPrompt.value?.peerAlias)
     }
@@ -117,7 +103,7 @@ class TransferEnginePinTimeoutTest {
     @Test
     fun `offer 缺少别名为空白时回落未知设备`() = runBlocking {
         val engine = TransferEngine.getInstance(context)
-        engine.offer(offerBody("mac-alias-blank", alias = "   "), null)
+        engine.offer(offerBody("mac-alias-blank", senderAlias = "   "), null)
 
         assertEquals(UNKNOWN_PEER_ALIAS, engine.pinPrompt.value?.peerAlias)
     }

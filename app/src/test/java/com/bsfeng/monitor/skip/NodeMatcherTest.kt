@@ -14,6 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import com.bsfeng.monitor.testing.NodeFactory
 
 /**
  * NodeMatcher 匹配逻辑测试（Robolectric，GKD 语义）。
@@ -40,24 +41,12 @@ class NodeMatcherTest {
 
     // ===== 辅助方法 =====
 
-    private fun node(
-        text: String? = null,
-        id: String? = null,
-        className: String = "android.widget.TextView",
-        desc: String? = null,
-        clickable: Boolean = false,
-        visible: Boolean = true,
-        width: Int = 100,
-        height: Int = 50
-    ): AccessibilityNodeInfo = AccessibilityNodeInfo.obtain().apply {
-        this.text = text
-        this.viewIdResourceName = id
-        this.className = className
-        this.contentDescription = desc
-        this.isClickable = clickable
-        this.isVisibleToUser = visible
-        setBoundsInScreen(Rect(0, 0, width, height))
-    }
+
+    private val node = NodeFactory(
+        widthByDefault = 100,
+        heightByDefault = 50,
+        visibleByDefault = true,
+    )
 
     /** SDK 36 移除了 addChild(AccessibilityNodeInfo)，通过 Shadow 建立父子关系 */
     private fun AccessibilityNodeInfo.addChildNode(child: AccessibilityNodeInfo) {

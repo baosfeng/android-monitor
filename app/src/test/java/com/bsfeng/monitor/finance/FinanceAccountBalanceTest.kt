@@ -1,17 +1,16 @@
 package com.bsfeng.monitor.finance
 
-import android.content.Context
 import com.bsfeng.monitor.finance.model.Account
 import com.bsfeng.monitor.finance.model.Transaction
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
+import com.bsfeng.monitor.testing.tx
 
 /**
  * [FinanceManager] 交易 ↔ 账户余额联动（Robolectric，真实 SQLite）。
@@ -26,22 +25,12 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class FinanceAccountBalanceTest {
 
-    private lateinit var context: Context
-    private lateinit var manager: FinanceManager
+    @get:Rule
+    val financeDb = FinanceDbRule()
 
-    @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-        manager = FinanceManager(context)
-    }
+    private val context get() = financeDb.context
+    private val manager get() = financeDb.manager
 
-    @After
-    fun tearDown() {
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-    }
 
     private fun seedAccount(name: String, balance: Double) {
         manager.dao.insertAccount(Account(name = name, type = Account.TYPE_THIRD_PARTY, balance = balance))
@@ -49,14 +38,6 @@ class FinanceAccountBalanceTest {
 
     private suspend fun balanceOf(name: String): Double = manager.getAccountByName(name)!!.balance
 
-    private fun tx(amount: Double, type: Int = 0, account: String = "支付宝") = Transaction(
-        type = type,
-        categoryName = if (type == 1) "薪资" else "餐饮",
-        amount = amount,
-        accountName = account,
-        date = "2026-01-05",
-        dateTime = "2026-01-05 12:00",
-    )
 
     @Test
     fun `新增支出后账户余额按金额扣减`() = runBlocking {
@@ -71,7 +52,7 @@ class FinanceAccountBalanceTest {
     fun `新增收入后账户余额按金额增加`() = runBlocking {
         seedAccount("支付宝", 100.0)
 
-        manager.addTransaction(tx(amount = 8800.0, type = 1))
+        manager.addTransaction(tx(amount = 8800.0, type = 1, category = "薪资"))
 
         assertEquals(8900.0, balanceOf("支付宝"), 0.0001)
     }

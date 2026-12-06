@@ -8,6 +8,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
+import com.bsfeng.monitor.record.fixtures.FakeEnv
 
 /**
  * 定位过滤/节流规则 + 「缓存空 → 单次主动定位」编排的用例。
@@ -255,32 +256,11 @@ class LocationCollectorTest {
     // ===== 缓存空 → 单次主动定位（task-9 的核心回路） =====
 
     /** 注入式的假环境：不碰 LocationManager。 */
-    private class FakeEnv(
-        var fine: Boolean = true,
-        var background: Boolean = true,
-        /** 大致位置独立可配：默认跟随 fine（精确位置必然包含大致位置）。 */
-        var coarse: Boolean = fine,
-        var cached: List<LocationSample> = emptyList(),
-        var onActive: (Long, (LocationSample?) -> Unit) -> Unit = { _, callback -> callback(null) },
-    ) : LocationCollector.Env {
-        var activeRequests = 0
-        var lastRequestedAt = 0L
-
-        override fun isFineGranted(): Boolean = fine
-        override fun isCoarseGranted(): Boolean = coarse
-        override fun isBackgroundGranted(): Boolean = background
-        override fun readCached(): List<LocationSample> = cached
-        override fun requestActiveFix(nowMs: Long, onResult: (LocationSample?) -> Unit) {
-            activeRequests++
-            lastRequestedAt = nowMs
-            onActive(nowMs, onResult)
-        }
-    }
 
     @Test
     fun `缓存为空时进入单次主动定位且成功即占节流窗口`() {
         val fresh = LocationSample("network", 39.9042, 116.4074, 30f, now)
-        val env = FakeEnv(cached = emptyList(), onActive = { _, callback -> callback(fresh) })
+        val env = FakeEnv(cached = emptyList(), onActive = { _, _, callback -> callback(fresh) })
         val collector = LocationCollector(env)
 
         var result: LocationSample? = null
@@ -302,7 +282,7 @@ class LocationCollectorTest {
 
     @Test
     fun `主动定位超时返回 null 且不占节流窗口`() {
-        val env = FakeEnv(cached = emptyList(), onActive = { _, callback -> callback(null) })
+        val env = FakeEnv(cached = emptyList(), onActive = { _, _, callback -> callback(null) })
         val collector = LocationCollector(env)
 
         var result: LocationSample? = null
@@ -339,7 +319,7 @@ class LocationCollectorTest {
         // 「不可用」要过了 500m 的容差线。
         val coarse = LocationSample("network", 31.23, 121.47, LocationQuality.NETWORK_LOW_LIMIT_METERS + 100f, now)
         val fresh = LocationSample("network", 39.9042, 116.4074, 18f, now)
-        val env = FakeEnv(cached = listOf(stale, coarse), onActive = { _, callback -> callback(fresh) })
+        val env = FakeEnv(cached = listOf(stale, coarse), onActive = { _, _, callback -> callback(fresh) })
         val collector = LocationCollector(env)
 
         var result: LocationSample? = null
@@ -350,7 +330,7 @@ class LocationCollectorTest {
 
     @Test
     fun `未授权时不发起主动定位`() {
-        val env = FakeEnv(fine = false, onActive = { _, callback -> callback(LocationSample("network", 0.0, 0.0, 5f, now)) })
+        val env = FakeEnv(fine = false, onActive = { _, _, callback -> callback(LocationSample("network", 0.0, 0.0, 5f, now)) })
         val collector = LocationCollector(env)
         var result: LocationSample? = null
         collector.collectThrottledAsync(now) { result = it }
@@ -471,7 +451,7 @@ class LocationCollectorTest {
     fun `移动时旧缓存不够新 触发一次主动定位`() {
         val cached = LocationSample("passive", 31.23, 121.47, 20f, now - 5 * 60_000L)
         val fresh = LocationSample("gps", 31.2304, 121.4737, 8f, now)
-        val env = FakeEnv(cached = listOf(cached), onActive = { _, callback -> callback(fresh) })
+        val env = FakeEnv(cached = listOf(cached), onActive = { _, _, callback -> callback(fresh) })
         val collector = LocationCollector(env, modeTracker = LocationModeTracker(SampleMode.MOVING))
 
         var result: LocationSample? = null

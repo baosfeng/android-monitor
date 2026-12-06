@@ -19,6 +19,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowStatFs
 import java.io.File
+import com.bsfeng.monitor.testing.offerBody
+import com.bsfeng.monitor.testing.newEngine
+import com.bsfeng.monitor.testing.TestAwait
+import com.bsfeng.monitor.domain.transfer.CONFIRM_TIMEOUT_MS
 
 /**
  * 任务历史持久化（`transfer_tasks`）：终态落库、删除 / 撤销同步、启动加载、只保留最近 N 条。
@@ -52,47 +56,16 @@ class TransferEnginePersistenceTest {
         ShadowStatFs.reset()
     }
 
-    private fun newEngine(): TransferEngine = TransferEngine.createForTesting(
-        context = context,
-        noProgressTimeoutMs = 120L,
-        tickMs = 20L,
-    ).also { engine = it }
 
-    private fun offerBody(senderDeviceId: String = "mac-persist"): JSONObject = JSONObject().apply {
-        put("senderDeviceId", senderDeviceId)
-        put("senderAlias", "Mac")
-        put(
-            "files",
-            JSONArray().apply {
-                put(
-                    JSONObject().apply {
-                        put("fileId", "f1")
-                        put("name", "照片.jpg")
-                        put("size", 23L)
-                        put("sha256", "sha-23")
-                        put("mime", "image/jpeg")
-                    },
-                )
-            },
-        )
-    }
 
     // 15s：全量 5 fork 并行时落库协程与超时调度会被 CPU 饱和拖慢，3s 窗口实测稳定假红
     // （同一批用例单跑必过）；失败场景仍由 deadline 兜底，不会把真正的回归等成绿。
-    private fun await(timeoutMs: Long = 15_000L, condition: () -> Boolean): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (condition()) return true
-            Thread.sleep(20)
-        }
-        return condition()
-    }
 
     @Test
     fun `终态任务落库 删除同步 撤销恢复`() {
-        val transferEngine = newEngine()
+        val transferEngine = newEngine(context, confirmTimeoutMs = CONFIRM_TIMEOUT_MS, noProgressTimeoutMs = 120L)
         transferEngine.settings().startOpenPairingWindow()
-        val approved = runBlocking { transferEngine.offer(offerBody(), null) }
+        val approved = runBlocking { transferEngine.offer(offerBody("mac-persist"), null) }
         val sessionId = approved.string("sessionId")
         assertEquals("approved", approved.string("state"))
 
@@ -103,7 +76,7 @@ class TransferEnginePersistenceTest {
 
         // 超时 → 终态写库
         assertTrue(
-            await {
+            TestAwait.await(15_000L) {
                 runBlocking { transferEngine.offerStatus(sessionId, transferEngine.sessions[sessionId]?.token) }
                 store.loadRecent().firstOrNull()?.task?.status == TransferStatus.FAILED
             },
@@ -112,19 +85,19 @@ class TransferEnginePersistenceTest {
 
         // 删除 → 库里同步移除（撤销的写回见下一个用例）
         assertNotNull(transferEngine.deleteTaskNow(sessionId, "f1"))
-        assertTrue(await { store.count() == 0 })
+        assertTrue(TestAwait.await(15_000L) { store.count() == 0 })
     }
 
     @Test
     fun `撤销删除会把记录写回任务表`() {
-        val transferEngine = newEngine()
+        val transferEngine = newEngine(context, confirmTimeoutMs = CONFIRM_TIMEOUT_MS, noProgressTimeoutMs = 120L)
         transferEngine.settings().startOpenPairingWindow()
         val approved = runBlocking { transferEngine.offer(offerBody("mac-undo"), null) }
         val sessionId = approved.string("sessionId")
         runBlocking { transferEngine.awaitPendingPersistsForTesting() }
         assertEquals(1, store.count())
         assertTrue(
-            await {
+            TestAwait.await(15_000L) {
                 runBlocking { transferEngine.offerStatus(sessionId, transferEngine.sessions[sessionId]?.token) }
                 store.loadRecent().firstOrNull()?.task?.status == TransferStatus.FAILED
             },
@@ -132,17 +105,17 @@ class TransferEnginePersistenceTest {
 
         val deleted = transferEngine.deleteTaskNow(sessionId, "f1")
         assertNotNull(deleted)
-        assertTrue(await { store.count() == 0 })
+        assertTrue(TestAwait.await(15_000L) { store.count() == 0 })
 
         val restored = transferEngine.undoDelete(deleted!!.deletionId)
         assertNotNull(restored)
-        assertTrue(await { store.count() == 1 })
+        assertTrue(TestAwait.await(15_000L) { store.count() == 1 })
         assertEquals(TransferStatus.FAILED, store.loadRecent().single().task.status)
     }
 
     @Test
     fun `启动加载历史 且崩溃残留的非终态按失败展示`() {
-        val transferEngine = newEngine()
+        val transferEngine = newEngine(context, confirmTimeoutMs = CONFIRM_TIMEOUT_MS, noProgressTimeoutMs = 120L)
         transferEngine.settings().startOpenPairingWindow()
         runBlocking { transferEngine.offer(offerBody("mac-load"), null) }
         runBlocking { transferEngine.awaitPendingPersistsForTesting() }
@@ -156,7 +129,7 @@ class TransferEnginePersistenceTest {
         store.upsert(TransferTaskStore.Entry(persisted, null))
 
         // 新实例（模拟重启）启动加载
-        val restarted = newEngine()
+        val restarted = newEngine(context, confirmTimeoutMs = CONFIRM_TIMEOUT_MS, noProgressTimeoutMs = 120L)
         runBlocking { restarted.loadPersistedHistory() }
         val loaded = restarted.tasks.value.first { it.file.fileId == "f1" }
         assertEquals(TransferStatus.FAILED, loaded.status)

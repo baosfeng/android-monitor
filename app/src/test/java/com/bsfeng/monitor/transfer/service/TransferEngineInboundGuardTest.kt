@@ -19,6 +19,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowStatFs
 import java.io.File
+import com.bsfeng.monitor.testing.offerBody
 
 /**
  * 接收侧入站防护的引擎级测试（SEC-04 / SEC-05，Robolectric）。
@@ -52,30 +53,6 @@ class TransferEngineInboundGuardTest {
         TransferEngine.resetForTesting()
     }
 
-    private fun offerBody(
-        senderDeviceId: String,
-        sha256: String = "sha-$senderDeviceId",
-        size: Long = 10L,
-        pin: String? = null,
-        sessionId: String? = null,
-    ): JSONObject = JSONObject().apply {
-        put("senderDeviceId", senderDeviceId)
-        put("senderAlias", "Mac")
-        if (sessionId != null) put("sessionId", sessionId)
-        put(
-            "files",
-            JSONArray().put(
-                JSONObject().apply {
-                    put("fileId", "f1")
-                    put("name", "a.bin")
-                    put("size", size)
-                    put("sha256", sha256)
-                    put("mime", "application/octet-stream")
-                },
-            ),
-        )
-        if (pin != null) put("pin", pin)
-    }
 
     private fun offer(body: JSONObject, source: String = "10.0.0.2"): com.bsfeng.monitor.transfer.transport.ApiResponse =
         runBlocking { engine.offer(body, null, source) }

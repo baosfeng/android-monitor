@@ -25,6 +25,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import com.bsfeng.monitor.testing.NodeFactory
 
 /**
  * 「未确认的跳过不再伪装成成功」的**落库口径**验收（A 项）。
@@ -113,23 +114,16 @@ class SkipRecordOutcomeTest {
         }
     }
 
-    private fun node(text: String): AccessibilityNodeInfo = AccessibilityNodeInfo.obtain().apply {
-        this.text = text
-        className = "android.widget.TextView"
-        isClickable = true
-        setBoundsInScreen(Rect(900, 100, 1100, 200))
-    }
+
+    private val node = NodeFactory(
+        clickableByDefault = true,
+        boundsByDefault = Rect(900, 100, 1100, 200),
+        packageName = testPackage,
+    )
 
     /** 根节点必须带 `testPackage`：引擎匹配前会校验节点树与窗口事件的包名一致（见 RootPackageGuard）。 */
-    private fun tree(children: List<AccessibilityNodeInfo>): AccessibilityNodeInfo {
-        val root = AccessibilityNodeInfo.obtain().apply {
-            className = "android.widget.FrameLayout"
-            setBoundsInScreen(Rect(0, 0, 1200, 2670))
-            packageName = testPackage
-        }
-        children.forEach { shadowOf(root).addChild(it) }
-        return root
-    }
+    private fun tree(children: List<AccessibilityNodeInfo>): AccessibilityNodeInfo =
+        node.tree(children)
 
     private fun addRule() {
         manager.addRule(

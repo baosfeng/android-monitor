@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.bsfeng.monitor.record.fixtures.FakeSubscriptionSource as FakeSource
 
 /**
  * 订阅主管（幂等建立 / 幂等释放 / 变速重建 / 静默重建）与订阅计划（provider 选择）的用例。
@@ -19,35 +20,6 @@ class LocationSubscriptionTest {
         LocationSample(provider, 31.2304, 121.4737, 8f, timeMs)
 
     /** 假订阅源：记录调用次数与最近一次参数。 */
-    private class FakeSource(var starts: Int = 0, var stops: Int = 0, var succeed: Boolean = true) : LocationSubscriptionSource {
-        var providers: List<String> = emptyList()
-        var intervalMs: Long = 0L
-        var minDistance: Float = -1f
-        var lastConsumer: ((LocationSample) -> Unit)? = null
-        private var active = false
-
-        override fun start(
-            providers: List<String>,
-            intervalMs: Long,
-            minDistanceMeters: Float,
-            onSample: (LocationSample) -> Unit,
-        ): Boolean {
-            starts++
-            this.providers = providers
-            this.intervalMs = intervalMs
-            this.minDistance = minDistanceMeters
-            this.lastConsumer = onSample
-            active = succeed
-            return succeed
-        }
-
-        override fun stop() {
-            stops++
-            active = false
-        }
-
-        override fun isActive(): Boolean = active
-    }
 
     // ===== provider 计划 =====
 

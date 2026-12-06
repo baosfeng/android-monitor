@@ -1,13 +1,11 @@
 package com.bsfeng.monitor.finance
 
-import android.content.Context
 import com.bsfeng.monitor.finance.model.Account
 import com.bsfeng.monitor.finance.model.Transaction
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -15,8 +13,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
+import com.bsfeng.monitor.testing.expense
 
 /**
  * 账户余额的原子性（Robolectric + 真实 SQLite）。
@@ -32,32 +32,18 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = android.app.Application::class)
 class FinanceBalanceAtomicityTest {
 
-    private lateinit var context: Context
-    private lateinit var manager: FinanceManager
+    @get:Rule
+    val financeDb = FinanceDbRule()
+
+    private val context get() = financeDb.context
+    private val manager get() = financeDb.manager
 
     @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-        manager = FinanceManager(context)
+    fun seedAccount() {
         manager.dao.insertAccount(Account(name = "支付宝", type = Account.TYPE_THIRD_PARTY, balance = 1000.0))
     }
 
-    @After
-    fun tearDown() {
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-    }
 
-    private fun expense(amount: Double) = Transaction(
-        type = 0,
-        categoryName = "餐饮",
-        amount = amount,
-        accountName = "支付宝",
-        date = "2026-11-08",
-        dateTime = "2026-11-08 12:00",
-    )
 
     private fun balance(): Double = manager.dao.getAccountByName("支付宝")!!.balance
 

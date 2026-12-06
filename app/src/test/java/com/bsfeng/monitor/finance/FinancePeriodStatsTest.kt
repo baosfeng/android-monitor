@@ -1,18 +1,17 @@
 package com.bsfeng.monitor.finance
 
-import android.content.Context
 import com.bsfeng.monitor.finance.model.Transaction
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
+import com.bsfeng.monitor.testing.tx
 
 /**
  * 五档周期统计（[FinancePeriodService] / [FinanceManager.getPeriodStats]）单测。
@@ -24,40 +23,16 @@ import java.time.LocalDate
 @Config(sdk = [34], application = android.app.Application::class)
 class FinancePeriodStatsTest {
 
-    private lateinit var context: Context
-    private lateinit var manager: FinanceManager
+    @get:Rule
+    val financeDb = FinanceDbRule()
+
+    private val context get() = financeDb.context
+    private val manager get() = financeDb.manager
 
     /** 固定「今天」：周三 2026-10-14 用作对照时要注意周一是 2026-10-12 */
     private val today: LocalDate = LocalDate.parse("2026-10-15")
 
-    @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-        manager = FinanceManager(context)
-    }
 
-    @After
-    fun tearDown() {
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-    }
-
-    private fun tx(
-        type: Int = 0,
-        amount: Double = 10.0,
-        date: String = "2026-10-15",
-        hour: String = "12",
-        category: String = "餐饮",
-    ) = Transaction(
-        type = type,
-        categoryName = category,
-        amount = amount,
-        accountName = "支付宝",
-        date = date,
-        dateTime = "$date $hour:00:00",
-    )
 
     private fun insert(period: FinancePeriod): com.bsfeng.monitor.finance.model.PeriodStats =
         runBlocking { manager.getPeriodStatsAt(period, today) }

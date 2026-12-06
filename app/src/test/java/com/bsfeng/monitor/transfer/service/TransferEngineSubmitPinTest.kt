@@ -108,14 +108,6 @@ class TransferEngineSubmitPinTest {
         sessionId = sessionId,
     )
 
-    private fun await(timeoutMs: Long = 2_000L, condition: () -> Boolean): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (condition()) return true
-            Thread.sleep(10)
-        }
-        return condition()
-    }
 
     @Test
     fun `submitPin 会发出第二次 offer 并带上 pin`() {

@@ -3,18 +3,19 @@ package com.bsfeng.monitor.finance
 import android.content.Context
 import com.bsfeng.monitor.finance.model.Transaction
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
+import com.bsfeng.monitor.testing.expense
+import com.bsfeng.monitor.testing.income
 
 /**
  * [FinanceManager] 业务逻辑单元测试（Robolectric，真实 SQLite）。
@@ -27,38 +28,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = android.app.Application::class)
 class FinanceManagerTest {
 
-    private lateinit var context: Context
-    private lateinit var manager: FinanceManager
+    @get:Rule
+    val financeDb = FinanceDbRule()
 
-    @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-        manager = FinanceManager(context)
-    }
-
-    @After
-    fun tearDown() {
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-    }
-
-    private fun expense(
-        amount: Double,
-        date: String,
-        category: String = "餐饮",
-        remark: String = "",
-    ) = Transaction(
-        type = 0, categoryName = category, amount = amount,
-        accountName = "支付宝", remark = remark,
-        date = date, dateTime = "$date 12:00",
-    )
-
-    private fun income(amount: Double, date: String, category: String = "薪资") = Transaction(
-        type = 1, categoryName = category, amount = amount,
-        accountName = "支付宝", date = date, dateTime = "$date 09:00",
-    )
+    private val context get() = financeDb.context
+    private val manager get() = financeDb.manager
 
     // ==================== 种子数据 ====================
 

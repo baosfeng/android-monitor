@@ -20,6 +20,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowStatFs
 import java.io.File
+import com.bsfeng.monitor.testing.offerBody
 
 /**
  * 任务删除的引擎接线（Robolectric，真实会话 + 真实任务列表）。
@@ -52,22 +53,6 @@ class TransferEngineDeletionTest {
         TransferEngine.resetForTesting()
     }
 
-    private fun offerBody(senderDeviceId: String): JSONObject = JSONObject().apply {
-        put("senderDeviceId", senderDeviceId)
-        put("senderAlias", "bsfeng 的 Mac")
-        put(
-            "files",
-            JSONArray().put(
-                JSONObject().apply {
-                    put("fileId", "f1")
-                    put("name", "a.bin")
-                    put("size", 10L)
-                    put("sha256", "sha-$senderDeviceId")
-                    put("mime", "application/octet-stream")
-                },
-            ),
-        )
-    }
 
     /** 发起一次未配对 offer（任务进入 AWAITING_CONFIRM），返回该任务。 */
     private fun pendingTask(deviceId: String) = runBlocking {

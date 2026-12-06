@@ -3,6 +3,7 @@ package com.bsfeng.monitor.record
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.bsfeng.monitor.record.fixtures.FakeEnv
 
 /**
  * debug 的 bypass 采点必须进进程单例的健康统计（真机观测时踩到的分叉）。
@@ -13,12 +14,6 @@ import org.junit.Test
  */
 class LocationCollectorBypassHealthTest {
 
-    private class FakeEnv : LocationCollector.Env {
-        override fun isFineGranted(): Boolean = true
-        override fun isBackgroundGranted(): Boolean = true
-        override fun readCached(): List<LocationSample> = emptyList()
-        override fun requestActiveFix(nowMs: Long, onResult: (LocationSample?) -> Unit) = onResult(null)
-    }
 
     private val sample = LocationSample("passive", 31.2175, 121.2578, 15f, 1_700_000_000_000L)
 

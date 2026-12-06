@@ -1,23 +1,22 @@
 package com.bsfeng.monitor.finance
 
-import android.content.Context
 import com.bsfeng.monitor.finance.model.Account
 import com.bsfeng.monitor.finance.model.Budget
 import com.bsfeng.monitor.finance.model.Category
 import com.bsfeng.monitor.finance.model.Transaction
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import com.bsfeng.monitor.testing.FinanceDbRule
+import com.bsfeng.monitor.testing.tx
 
 /**
  * [FinanceDao] 单元测试（Robolectric，运行真实 SQLite）。
@@ -31,51 +30,14 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = android.app.Application::class)
 class FinanceDaoTest {
 
-    private lateinit var context: Context
-    private lateinit var dbHelper: FinanceDatabaseHelper
-    private lateinit var dao: FinanceDao
+    @get:Rule
+    val financeDb = FinanceDbRule()
 
-    @Before
-    fun setUp() {
-        context = RuntimeEnvironment.getApplication()
-        // 单例可能被其它用例污染：释放后重新建库，保证每个用例从空库开始
-        FinanceDatabaseHelper.resetForTesting()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-        dbHelper = FinanceDatabaseHelper(context)
-        dao = FinanceDao(dbHelper)
-    }
+    private val context get() = financeDb.context
+    private val dbHelper get() = financeDb.helper
+    private val dao get() = financeDb.dao
 
-    @After
-    fun tearDown() {
-        dbHelper.close()
-        context.deleteDatabase(FinanceDatabaseHelper.DATABASE_NAME)
-    }
 
-    private fun tx(
-        type: Int = 0,
-        category: String = "餐饮",
-        amount: Double = 10.0,
-        date: String = "2026-01-15",
-        dateTime: String = "2026-01-15 12:00",
-        account: String = "支付宝",
-        remark: String = "",
-        tag: String = "",
-        source: String = "manual",
-        sourceId: String = "",
-        merchant: String = "",
-    ) = Transaction(
-        type = type,
-        categoryName = category,
-        amount = amount,
-        accountName = account,
-        remark = remark,
-        tag = tag,
-        date = date,
-        dateTime = dateTime,
-        source = source,
-        sourceId = sourceId,
-        merchant = merchant,
-    )
 
     @Test
     fun `区间汇总覆盖全部记录 不受最近 N 笔截断影响`() {
