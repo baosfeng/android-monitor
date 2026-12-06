@@ -8,11 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,7 +56,7 @@ import com.bsfeng.monitor.ui.components.Sparkline
 import com.bsfeng.monitor.ui.components.StateSkeleton
 import com.bsfeng.monitor.ui.components.rememberToastHostState
 import com.bsfeng.monitor.ui.foundation.HapticTone
-import com.bsfeng.monitor.ui.foundation.pageBackdrop
+import com.bsfeng.monitor.ui.foundation.OverlayPage
 import com.bsfeng.monitor.ui.foundation.rememberHaptic
 import com.bsfeng.monitor.ui.theme.DesignTokens
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
@@ -166,99 +164,95 @@ fun AppearanceScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         focusTarget = ids.indexOf(ThemeRepository.DEFAULT_THEME).coerceAtLeast(0)
     }
 
-    Box(modifier.fillMaxSize().pageBackdrop().testTag("screen-s13")) {
-        Column(Modifier.fillMaxSize()) {
-            // 页头：标题 + 副标题 + 返回；点标题与副标题无反应，返回按钮退出本页
+    OverlayPage(
+        modifier = modifier,
+        screenTag = "screen-s13",
+        contentModifier = Modifier
+            // 原型 .content 的上下内边距（--space-2 / --space-6）+ .pad 的左右 --space-4：
+            // 锚点 s13-body/picker/preview/note 的 x=16、w=361 都来自这一层，不能在子件里各补一次
+            .padding(start = t.space4, end = t.space4, top = t.space2, bottom = t.space6)
+            .testTag("s13-body")
+            .verticalScroll(scroll),
+        // 原型 .stack 的 gap 是 --space-3（12），不是 space4
+        contentArrangement = Arrangement.spacedBy(t.space3),
+        head = {
             ScreenHead(
                 title = "外观",
                 meta = "切换即时生效，重启后保持",
                 onBack = requestBack,
-                consumeTopInset = true,
                 modifier = Modifier.testTag("s13-head"),
             )
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .navigationBarsPadding()
-                    // 原型 .content 的上下内边距（--space-2 / --space-6）+ .pad 的左右 --space-4：
-                    // 锚点 s13-body/picker/preview/note 的 x=16、w=361 都来自这一层，不能在子件里各补一次
-                    .padding(start = t.space4, end = t.space4, top = t.space2, bottom = t.space6)
-                    .testTag("s13-body")
-                    .verticalScroll(scroll),
-                // 原型 .stack 的 gap 是 --space-3（12），不是 space4
-                verticalArrangement = Arrangement.spacedBy(t.space3),
-            ) {
-                StateSwitchRow(state = state, onSelect = { state = it })
+        },
+        overlay = {
+            AppToast(
+                message = toast.message,
+                onDismiss = { toast.clear() },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        },
+    ) {
+        StateSwitchRow(state = state, onSelect = { state = it })
 
-                when (state) {
-                    FiveState.LOADING -> AppearanceLoadingBlock(Modifier.testTag("s13-st-loading"))
+        when (state) {
+            FiveState.LOADING -> AppearanceLoadingBlock(Modifier.testTag("s13-st-loading"))
 
-                    // 本态只有 44dp 图标 + 标题 + 描述 + 一个按钮；不渲染网格与预览
-                    FiveState.EMPTY -> EmptyState(
-                        text = "未找到可用的主题配置，已回退到默认 " +
-                            ThemeRepository.displayName(ThemeRepository.DEFAULT_THEME) + "。",
-                        title = "主题列表为空",
-                        modifier = Modifier.testTag("s13-st-empty"),
-                        actionLabel = "载入默认主题",
-                        onAction = { loadDefaultTheme() },
+            // 本态只有 44dp 图标 + 标题 + 描述 + 一个按钮；不渲染网格与预览
+            FiveState.EMPTY -> EmptyState(
+                text = "未找到可用的主题配置，已回退到默认 " +
+                    ThemeRepository.displayName(ThemeRepository.DEFAULT_THEME) + "。",
+                title = "主题列表为空",
+                modifier = Modifier.testTag("s13-st-empty"),
+                actionLabel = "载入默认主题",
+                onAction = { loadDefaultTheme() },
+            )
+
+            FiveState.ERROR -> {
+                if (retrying) {
+                    AppearanceLoadingBlock(Modifier.testTag("s13-st-loading"))
+                } else {
+                    ErrorState(
+                        text = "主题配置读取失败，已保留上一个生效的主题（" +
+                            ThemeRepository.displayName(current) + "）。",
+                        title = "主题应用失败",
+                        modifier = Modifier.testTag("s13-st-error"),
+                        actionLabel = "重新应用",
+                        onRetry = { if (!retrying) retrying = true },
                     )
-
-                    FiveState.ERROR -> {
-                        if (retrying) {
-                            AppearanceLoadingBlock(Modifier.testTag("s13-st-loading"))
-                        } else {
-                            ErrorState(
-                                text = "主题配置读取失败，已保留上一个生效的主题（" +
-                                    ThemeRepository.displayName(current) + "）。",
-                                title = "主题应用失败",
-                                modifier = Modifier.testTag("s13-st-error"),
-                                actionLabel = "重新应用",
-                                onRetry = { if (!retrying) retrying = true },
-                            )
-                        }
-                        // 本态下网格仍然可用：换主题即重试（口径边界）
-                        AppearanceThemePicker(
-                            ids = ids,
-                            current = current,
-                            focusIndex = focusIndex,
-                            focusRequesters = focusRequesters,
-                            onMoveFocus = {
-                                focusIndex = it
-                                keyboardMoving = true
-                            },
-                            onPick = { pickTheme(it) },
-                        )
-                        Spacer(Modifier.height(t.space6))
-                    }
-
-                    FiveState.EDGE -> AppearanceEdgeBlock(Modifier.testTag("s13-st-edge"))
-
-                    FiveState.POPULATED -> {
-                        AppearanceThemePicker(
-                            ids = ids,
-                            current = current,
-                            focusIndex = focusIndex,
-                            focusRequesters = focusRequesters,
-                            onMoveFocus = {
-                                focusIndex = it
-                                keyboardMoving = true
-                            },
-                            onPick = { pickTheme(it) },
-                        )
-                        AppearancePreviewCard(Modifier.testTag("s13-preview"))
-                        AppearanceNoteCard(currentId = current, modifier = Modifier.testTag("s13-note"))
-                        Spacer(Modifier.height(t.space6))
-                    }
                 }
+                // 本态下网格仍然可用：换主题即重试（口径边界）
+                AppearanceThemePicker(
+                    ids = ids,
+                    current = current,
+                    focusIndex = focusIndex,
+                    focusRequesters = focusRequesters,
+                    onMoveFocus = {
+                        focusIndex = it
+                        keyboardMoving = true
+                    },
+                    onPick = { pickTheme(it) },
+                )
+                Spacer(Modifier.height(t.space6))
+            }
+
+            FiveState.EDGE -> AppearanceEdgeBlock(Modifier.testTag("s13-st-edge"))
+
+            FiveState.POPULATED -> {
+                AppearanceThemePicker(
+                    ids = ids,
+                    current = current,
+                    focusIndex = focusIndex,
+                    focusRequesters = focusRequesters,
+                    onMoveFocus = {
+                        focusIndex = it
+                        keyboardMoving = true
+                    },
+                    onPick = { pickTheme(it) },
+                )
+                AppearancePreviewCard(Modifier.testTag("s13-preview"))
+                AppearanceNoteCard(currentId = current, modifier = Modifier.testTag("s13-note"))
+                Spacer(Modifier.height(t.space6))
             }
         }
-
-        AppToast(
-            message = toast.message,
-            onDismiss = { toast.clear() },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
     }
 }
 

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -53,7 +52,7 @@ import com.bsfeng.monitor.ui.components.STAGGER_MAX_STEPS
 import com.bsfeng.monitor.ui.components.StateSkeleton
 import com.bsfeng.monitor.ui.components.rememberToastHostState
 import com.bsfeng.monitor.ui.components.staggerEnterAt
-import com.bsfeng.monitor.ui.foundation.pageBackdrop
+import com.bsfeng.monitor.ui.foundation.OverlayPage
 import com.bsfeng.monitor.ui.live.StackRow
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import kotlinx.coroutines.launch
@@ -157,216 +156,216 @@ fun WhitelistScreen(
         )
     }
 
-    Box(Modifier.fillMaxSize().pageBackdrop().testTag("screen-s11")) {
-        Column(Modifier.fillMaxSize()) {
+    OverlayPage(
+        screenTag = "screen-s11",
+        head = {
             ScreenHead(
                 title = "应用白名单",
                 meta = "白名单内的应用不会被跳过开屏广告",
                 onBack = onBack,
                 modifier = Modifier.testTag("s11-head"),
-                consumeTopInset = true,
             )
-            Column(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding()) {
-                // 五态切换器（演示用）留在 content **之外**：状态分支不渲染 content，
-                // 放进去就再没有切回有数据态的入口（release 构建不渲染）。
-                StateSwitchRow(
-                    state = demoState,
-                    onSelect = { demoState = it },
-                    modifier = Modifier.padding(bottom = t.space3),
+        },
+        overlay = {
+            AppToast(
+                message = toast.message,
+                onDismiss = { toast.clear() },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = t.space12),
+            )
+        },
+    ) {
+        // 五态切换器（演示用）留在 content **之外**：状态分支不渲染 content，
+        // 放进去就再没有切回有数据态的入口（release 构建不渲染）。
+        StateSwitchRow(
+            state = demoState,
+            onSelect = { demoState = it },
+            modifier = Modifier.padding(bottom = t.space3),
+        )
+
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when (effective) {
+                FiveState.LOADING -> WhitelistStateSkeleton(Modifier.testTag("s11-st-loading"))
+
+                FiveState.EMPTY -> EmptyState(
+                    text = "授予使用情况访问权限后，这里会列出可加入白名单的应用。",
+                    title = "还没有扫描到应用",
+                    actionLabel = "去授权",
+                    // P0 修复：此前只有 toast、全文件无 Intent = 假跳转。现在真跳系统
+                    // 「使用情况访问」设置页（action 见 WhitelistViewModel 的常量），
+                    // 跳转成功才提示；失败给出可操作提示，不谎称已跳转。
+                    onAction = {
+                        val opened = runCatching {
+                            context.startActivity(Intent(USAGE_ACCESS_SETTINGS_ACTION))
+                        }.isSuccess
+                        if (opened) {
+                            awaitingUsageAccessReturn = true
+                            toast.show("已跳转系统「使用情况访问」设置")
+                        } else {
+                            toast.show("未找到系统「使用情况访问」设置页")
+                        }
+                    },
+                    actionModifier = Modifier.focusRequester(ctaFocus),
+                    modifier = Modifier.testTag("s11-st-empty"),
                 )
 
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    when (effective) {
-                        FiveState.LOADING -> WhitelistStateSkeleton(Modifier.testTag("s11-st-loading"))
+                FiveState.ERROR -> ErrorState(
+                    text = error ?: "PackageManager 拒绝查询（QUERY_ALL_PACKAGES 未声明）。",
+                    title = "读取应用列表失败",
+                    // 原型 s11-whitelist.html:139 的错态 CTA 文案是「重新扫描」，非默认「重试」
+                    actionLabel = "重新扫描",
+                    onRetry = {
+                        pendingRetryFocus = true
+                        viewModel.clearError()
+                        viewModel.refresh()
+                        toast.show("正在重新扫描已安装应用…")
+                    },
+                    actionModifier = Modifier.focusRequester(retryFocus),
+                    modifier = Modifier.testTag("s11-st-error"),
+                )
 
-                        FiveState.EMPTY -> EmptyState(
-                            text = "授予使用情况访问权限后，这里会列出可加入白名单的应用。",
-                            title = "还没有扫描到应用",
-                            actionLabel = "去授权",
-                            // P0 修复：此前只有 toast、全文件无 Intent = 假跳转。现在真跳系统
-                            // 「使用情况访问」设置页（action 见 WhitelistViewModel 的常量），
-                            // 跳转成功才提示；失败给出可操作提示，不谎称已跳转。
-                            onAction = {
-                                val opened = runCatching {
-                                    context.startActivity(Intent(USAGE_ACCESS_SETTINGS_ACTION))
-                                }.isSuccess
-                                if (opened) {
-                                    awaitingUsageAccessReturn = true
-                                    toast.show("已跳转系统「使用情况访问」设置")
-                                } else {
-                                    toast.show("未找到系统「使用情况访问」设置页")
-                                }
-                            },
-                            actionModifier = Modifier.focusRequester(ctaFocus),
-                            modifier = Modifier.testTag("s11-st-empty"),
-                        )
+                FiveState.EDGE -> EdgeState(
+                    text = "边界态：超长应用名 / 缺失字段",
+                    modifier = Modifier.testTag("s11-st-edge"),
+                ) {
+                    WhitelistEdgeContent()
+                }
 
-                        FiveState.ERROR -> ErrorState(
-                            text = error ?: "PackageManager 拒绝查询（QUERY_ALL_PACKAGES 未声明）。",
-                            title = "读取应用列表失败",
-                            // 原型 s11-whitelist.html:139 的错态 CTA 文案是「重新扫描」，非默认「重试」
-                            actionLabel = "重新扫描",
-                            onRetry = {
-                                pendingRetryFocus = true
-                                viewModel.clearError()
-                                viewModel.refresh()
-                                toast.show("正在重新扫描已安装应用…")
-                            },
-                            actionModifier = Modifier.focusRequester(retryFocus),
-                            modifier = Modifier.testTag("s11-st-error"),
-                        )
-
-                        FiveState.EDGE -> EdgeState(
-                            text = "边界态：超长应用名 / 缺失字段",
-                            modifier = Modifier.testTag("s11-st-edge"),
+                FiveState.POPULATED -> LazyColumn(
+                    state = listState,
+                    // 原型 .content.pad 是「8 上部内边距 + 左右 16」的列，锚点 s11-body 量的是这一列
+                    // （x=16 / w=361）而不是滚动视口 —— 内边距必须落在锚点外侧，故写在 testTag 之前。
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = t.space4, end = t.space4, top = t.space2)
+                        .testTag("s11-body"),
+                ) {
+                    // ── 搜索 + 快捷 chips + 扫描计数 ──
+                    item(key = "search") {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = t.space4, end = t.space4, bottom = t.space3)
+                                .testTag("s11-search"),
                         ) {
-                            WhitelistEdgeContent()
-                        }
-
-                        FiveState.POPULATED -> LazyColumn(
-                            state = listState,
-                            // 原型 .content.pad 是「8 上部内边距 + 左右 16」的列，锚点 s11-body 量的是这一列
-                            // （x=16 / w=361）而不是滚动视口 —— 内边距必须落在锚点外侧，故写在 testTag 之前。
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(start = t.space4, end = t.space4, top = t.space2)
-                                .testTag("s11-body"),
-                        ) {
-                            // ── 搜索 + 快捷 chips + 扫描计数 ──
-                            item(key = "search") {
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = t.space4, end = t.space4, bottom = t.space3)
-                                        .testTag("s11-search"),
-                                ) {
-                                    AppField(
-                                        value = searchQuery,
-                                        // 锚点 s11-search：每字符即时回显，停手 300ms 后过滤（防抖在 VM 内）
-                                        onValueChange = { viewModel.updateSearchQuery(it) },
-                                        // 无结果卡「清空搜索」后焦点回这里（锚点 s11-none · 移除后）
-                                        focusRequester = searchFocus,
-                                        placeholder = "搜索应用名或包名",
-                                        leading = {
-                                            Icon(
-                                                Icons.Outlined.Search,
-                                                contentDescription = null,
-                                                tint = t.muted,
-                                                modifier = Modifier.size(t.space5).padding(end = t.space2),
-                                            )
+                            AppField(
+                                value = searchQuery,
+                                // 锚点 s11-search：每字符即时回显，停手 300ms 后过滤（防抖在 VM 内）
+                                onValueChange = { viewModel.updateSearchQuery(it) },
+                                // 无结果卡「清空搜索」后焦点回这里（锚点 s11-none · 移除后）
+                                focusRequester = searchFocus,
+                                placeholder = "搜索应用名或包名",
+                                leading = {
+                                    Icon(
+                                        Icons.Outlined.Search,
+                                        contentDescription = null,
+                                        tint = t.muted,
+                                        modifier = Modifier.size(t.space5).padding(end = t.space2),
+                                    )
+                                },
+                            )
+                            Spacer(Modifier.height(t.space2))
+                            Row(horizontalArrangement = Arrangement.spacedBy(t.space2)) {
+                                listOf("微信", "哔哩哔哩", "淘宝", "重置").forEach { keyword ->
+                                    Chip(
+                                        label = keyword,
+                                        selected = keyword != "重置" && searchQuery.trim() == keyword,
+                                        onClick = {
+                                            // Chip 内部已发 LIGHT 触感，此处不再叠加
+                                            if (keyword == "重置") {
+                                                viewModel.clearSearch()
+                                                toast.show("已重置筛选")
+                                            } else {
+                                                viewModel.applySearchNow(keyword)
+                                                toast.show("已筛选：" + keyword)
+                                            }
+                                            // 口径：重置 / 筛选后滚动位置回列表顶部
+                                            scope.launch { listState.animateScrollToItem(0) }
                                         },
                                     )
-                                    Spacer(Modifier.height(t.space2))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(t.space2)) {
-                                        listOf("微信", "哔哩哔哩", "淘宝", "重置").forEach { keyword ->
-                                            Chip(
-                                                label = keyword,
-                                                selected = keyword != "重置" && searchQuery.trim() == keyword,
-                                                onClick = {
-                                                    // Chip 内部已发 LIGHT 触感，此处不再叠加
-                                                    if (keyword == "重置") {
-                                                        viewModel.clearSearch()
-                                                        toast.show("已重置筛选")
-                                                    } else {
-                                                        viewModel.applySearchNow(keyword)
-                                                        toast.show("已筛选：" + keyword)
-                                                    }
-                                                    // 口径：重置 / 筛选后滚动位置回列表顶部
-                                                    scope.launch { listState.animateScrollToItem(0) }
-                                                },
-                                            )
-                                        }
-                                    }
-                                    // 原型 .search-wrap 的 gap 统一是 space-2（8）：原先 4 会让搜索区整体矮 4dp
-                                    Spacer(Modifier.height(t.space2))
-                                    Text(
-                                        "已扫描 " + allApps.size + " 个已授权应用 · 搜索「抖音」可查看无结果空态",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = t.muted,
-                                    )
                                 }
                             }
+                            // 原型 .search-wrap 的 gap 统一是 space-2（8）：原先 4 会让搜索区整体矮 4dp
+                            Spacer(Modifier.height(t.space2))
+                            Text(
+                                "已扫描 " + allApps.size + " 个已授权应用 · 搜索「抖音」可查看无结果空态",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = t.muted,
+                            )
+                        }
+                    }
 
-                            // ── 小节头（列表容器锚点 s11-list）──
-                            // 原型 .stack 的块间距是 12（space-3）；小节头之上是 gap 12，原先搜索区自带
-                            // 的 bottom 12 + SecHead 的 padding 叠成 24，把列表整体推下（锚点 s11-list 的 y 判据）。
-                            item(key = "apps-head") {
-                                SecHead(
-                                    "应用列表",
-                                    Modifier.testTag("s11-list").padding(top = t.space3, bottom = t.space3),
-                                    right = "匹配 " + filteredApps.size + " 个",
-                                )
-                            }
+                    // ── 小节头（列表容器锚点 s11-list）──
+                    // 原型 .stack 的块间距是 12（space-3）；小节头之上是 gap 12，原先搜索区自带
+                    // 的 bottom 12 + SecHead 的 padding 叠成 24，把列表整体推下（锚点 s11-list 的 y 判据）。
+                    item(key = "apps-head") {
+                        SecHead(
+                            "应用列表",
+                            Modifier.testTag("s11-list").padding(top = t.space3, bottom = t.space3),
+                            right = "匹配 " + filteredApps.size + " 个",
+                        )
+                    }
 
-                            // ── 无结果卡（锚点 s11-none：150ms 淡入 / 淡出）──
-                            item(key = "apps-empty") {
-                                // 淡入淡出包在独立 composable 里：直接写在 LazyListScope 的 item 内
-                                // 会被解析到 ColumnScope.AnimatedVisibility（扩展重载）而不是顶层重载。
-                                WhitelistNoResultCard(
-                                    visible = filteredApps.isEmpty(),
-                                    total = allApps.size,
-                                    onClear = {
-                                        viewModel.clearSearch()
-                                        pendingSearchFocus = true
-                                        scope.launch { listState.animateScrollToItem(0) }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = t.space4)
-                                        .testTag("s11-none"),
-                                )
-                            }
+                    // ── 无结果卡（锚点 s11-none：150ms 淡入 / 淡出）──
+                    item(key = "apps-empty") {
+                        // 淡入淡出包在独立 composable 里：直接写在 LazyListScope 的 item 内
+                        // 会被解析到 ColumnScope.AnimatedVisibility（扩展重载）而不是顶层重载。
+                        WhitelistNoResultCard(
+                            visible = filteredApps.isEmpty(),
+                            total = allApps.size,
+                            onClear = {
+                                viewModel.clearSearch()
+                                pendingSearchFocus = true
+                                scope.launch { listState.animateScrollToItem(0) }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = t.space4)
+                                .testTag("s11-none"),
+                        )
+                    }
 
-                            // ── 应用列表 ──
-                            // 一卡一行：StackRow 首行圆上角 / 末行圆下角、行间 0 间距，
-                            // 视觉上仍是改动前那一张连续卡片（相邻行 1dp 描边相接 = 原来的 TokenDivider）。
-                            itemsIndexed(
-                                items = filteredApps,
-                                // key 用包名：数据源是 PackageManager 单次调用后 filter/map，包名唯一。
-                                key = { _, app -> app.packageName },
-                            ) { index, app ->
-                                // 入场动画只给首屏可见项：staggerEnterAt 会给每行挂 graphicsLayer，
-                                // 长列表滚动时合成成本被放大（AdScreen / SkipRuleScreen 同一处理）。
-                                val enterMod = if (index < STAGGER_MAX_STEPS) Modifier.staggerEnterAt(index) else Modifier
-                                StackRow(
-                                    first = index == 0,
-                                    last = index == filteredApps.lastIndex,
-                                    modifier = Modifier.padding(horizontal = t.space4).then(enterMod),
-                                ) {
-                                    // StackRow 的 content 落在 Box 内：末尾留白必须与 AppRow 同处一个 Column。
-                                    Column(Modifier.fillMaxWidth()) {
-                                        AppRow(
-                                            app = app,
-                                            onToggle = {
-                                                // 开关自带 LIGHT 触感（Switches.kt:86），此处不再叠加；
-                                                // 文案取切换前的状态 → 与切换后的归属一致。
-                                                viewModel.toggleWhitelist(app.packageName)
-                                                toast.show(
-                                                    app.appName +
-                                                        if (app.isInWhitelist) " 已移出白名单" else " 已加入白名单",
-                                                )
-                                            },
+                    // ── 应用列表 ──
+                    // 一卡一行：StackRow 首行圆上角 / 末行圆下角、行间 0 间距，
+                    // 视觉上仍是改动前那一张连续卡片（相邻行 1dp 描边相接 = 原来的 TokenDivider）。
+                    itemsIndexed(
+                        items = filteredApps,
+                        // key 用包名：数据源是 PackageManager 单次调用后 filter/map，包名唯一。
+                        key = { _, app -> app.packageName },
+                    ) { index, app ->
+                        // 入场动画只给首屏可见项：staggerEnterAt 会给每行挂 graphicsLayer，
+                        // 长列表滚动时合成成本被放大（AdScreen / SkipRuleScreen 同一处理）。
+                        val enterMod = if (index < STAGGER_MAX_STEPS) Modifier.staggerEnterAt(index) else Modifier
+                        StackRow(
+                            first = index == 0,
+                            last = index == filteredApps.lastIndex,
+                            modifier = Modifier.padding(horizontal = t.space4).then(enterMod),
+                        ) {
+                            // StackRow 的 content 落在 Box 内：末尾留白必须与 AppRow 同处一个 Column。
+                            Column(Modifier.fillMaxWidth()) {
+                                AppRow(
+                                    app = app,
+                                    onToggle = {
+                                        // 开关自带 LIGHT 触感（Switches.kt:86），此处不再叠加；
+                                        // 文案取切换前的状态 → 与切换后的归属一致。
+                                        viewModel.toggleWhitelist(app.packageName)
+                                        toast.show(
+                                            app.appName +
+                                                if (app.isInWhitelist) " 已移出白名单" else " 已加入白名单",
                                         )
-                                        if (index == filteredApps.lastIndex) Spacer(Modifier.height(t.space1))
-                                    }
-                                }
-                            }
-
-                            // ── 底部留白 ──：组间距 space3 + 页面尾余量 space6
-                            item(key = "bottom-space") {
-                                Spacer(Modifier.height(t.space3 + t.space6))
+                                    },
+                                )
+                                if (index == filteredApps.lastIndex) Spacer(Modifier.height(t.space1))
                             }
                         }
+                    }
+
+                    // ── 底部留白 ──：组间距 space3 + 页面尾余量 space6
+                    item(key = "bottom-space") {
+                        Spacer(Modifier.height(t.space3 + t.space6))
                     }
                 }
             }
         }
-
-        AppToast(
-            message = toast.message,
-            onDismiss = { toast.clear() },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = t.space12),
-        )
     }
 }
 

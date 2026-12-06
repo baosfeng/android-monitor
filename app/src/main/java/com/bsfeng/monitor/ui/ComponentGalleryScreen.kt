@@ -15,12 +15,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -92,8 +90,7 @@ import com.bsfeng.monitor.ui.theme.chartRamp
 import com.bsfeng.monitor.ui.theme.heatHeight
 import com.bsfeng.monitor.ui.theme.heatRamp
 import com.bsfeng.monitor.ui.theme.sparkHeight
-import com.bsfeng.monitor.ui.foundation.pageBackdrop
-import androidx.compose.foundation.layout.navigationBarsPadding
+import com.bsfeng.monitor.ui.foundation.OverlayPage
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
@@ -120,86 +117,81 @@ fun ComponentGalleryScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         if (statesTop > 0) scroll.animateScrollTo(statesTop)
     }
 
-    Box(modifier.fillMaxSize().pageBackdrop().testTag("screen-s12")) {
-        Column(Modifier.fillMaxSize()) {
-            // 页头只作说明：无按下态、无涟漪、不进 Tab 顺序（锚点 s12-head）
+    OverlayPage(
+        modifier = modifier,
+        screenTag = "screen-s12",
+        contentModifier = Modifier.verticalScroll(scroll),
+        head = {
             ScreenHead(
                 title = "组件与状态",
                 meta = "全量组件陈列 · 五种状态 · 弹窗 / 抽屉 / Toast",
                 onBack = onBack,
                 modifier = Modifier.testTag("s12-head"),
-                consumeTopInset = true,
             )
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .navigationBarsPadding()
-                    .verticalScroll(scroll),
-            ) {
-                // 块间距由各块自己带（原型 = .stack gap 12 + .demo margin-bottom 16 = 28，
-                // 首页头那块 8 = .content 的 padding-top）。不用 spacedBy：调试未解锁时
-                // StateSwitchRow 高度为 0，spacedBy 仍会多算一个间距，整页就整体偏 28。
-                StateSwitchRow(state = state, onSelect = { state = it })
+        },
+        overlay = {
+            AppToast(
+                message = toast.message,
+                onDismiss = { toast.clear() },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = t.space12),
+            )
 
-                if (state == FiveState.POPULATED) {
-                    GalleryButtons(toast)
-                    GalleryChipsAndSegments(chipIndex, { chipIndex = it }, segIndex, { segIndex = it }, toast)
-                    GallerySwitchesAndBadges(switchOn, { switchOn = it }, switchOff, { switchOff = it }, toast)
-                    GalleryRows(toast)
-                    GalleryProgress()
-                    GalleryChartRamp()
-                    GalleryCharts()
-                }
+            // 删除确认：统一走 ConfirmDialog（窗口级浮层基元 WindowOverlay），不再自绘遮罩 + 卡片
+            ConfirmDialog(
+                visible = showDialog,
+                modifier = Modifier.testTag("s12-dialog"),
+                title = "删除这条记录？",
+                message = "删除后无法恢复，本地统计会在下次汇总时更新。",
+                confirmLabel = "删除",
+                dismissLabel = "取消",
+                onConfirm = { showDialog = false; toast.show("记录已删除") },
+                onDismiss = { showDialog = false },
+            )
 
-                GalleryFiveStates(
-                    state = state,
-                    onSelect = { state = it },
-                    toast = toast,
-                    modifier = Modifier.onGloballyPositioned { statesTop = it.positionInParent().y.roundToInt() },
-                )
-                if (state == FiveState.POPULATED) {
-                    GalleryDots()
-                    GalleryMotion(toast)
-                    GalleryOverlays(
-                        onDialog = { showDialog = true },
-                        onSheet = { showSheet = true },
-                        onToast = { toast.show("已保存 · 1.6s 后自动消失") },
-                    )
-                }
-                Spacer(Modifier.height(t.space6))
-            }
-        }
-
-        AppToast(
-            message = toast.message,
-            onDismiss = { toast.clear() },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = t.space12),
-        )
-
-        // 删除确认：统一走 ConfirmDialog（窗口级浮层基元 WindowOverlay），不再自绘遮罩 + 卡片
-        ConfirmDialog(
-            visible = showDialog,
-            modifier = Modifier.testTag("s12-dialog"),
-            title = "删除这条记录？",
-            message = "删除后无法恢复，本地统计会在下次汇总时更新。",
-            confirmLabel = "删除",
-            dismissLabel = "取消",
-            onConfirm = { showDialog = false; toast.show("记录已删除") },
-            onDismiss = { showDialog = false },
-        )
-
-        if (showSheet) {
-            // 遮罩由 BottomSheet 的窗口级全屏浮层承担（页内遮罩盖不住状态栏/手势条，且会叠成两层）
-            Box(Modifier.fillMaxSize()) {
-                Column(Modifier.align(Alignment.BottomCenter)) {
-                    BottomSheetCard(
-                        onDismiss = { showSheet = false },
-                        onConfirm = { types -> showSheet = false; toast.show(sheetConfirmToast(types)) },
-                    )
+            if (showSheet) {
+                // 遮罩由 BottomSheet 的窗口级全屏浮层承担（页内遮罩盖不住状态栏/手势条，且会叠成两层）
+                Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.align(Alignment.BottomCenter)) {
+                        BottomSheetCard(
+                            onDismiss = { showSheet = false },
+                            onConfirm = { types -> showSheet = false; toast.show(sheetConfirmToast(types)) },
+                        )
+                    }
                 }
             }
+        },
+    ) {
+        // 块间距由各块自己带（原型 = .stack gap 12 + .demo margin-bottom 16 = 28，
+        // 首页头那块 8 = .content 的 padding-top）。不用 spacedBy：调试未解锁时
+        // StateSwitchRow 高度为 0，spacedBy 仍会多算一个间距，整页就整体偏 28。
+        StateSwitchRow(state = state, onSelect = { state = it })
+
+        if (state == FiveState.POPULATED) {
+            GalleryButtons(toast)
+            GalleryChipsAndSegments(chipIndex, { chipIndex = it }, segIndex, { segIndex = it }, toast)
+            GallerySwitchesAndBadges(switchOn, { switchOn = it }, switchOff, { switchOff = it }, toast)
+            GalleryRows(toast)
+            GalleryProgress()
+            GalleryChartRamp()
+            GalleryCharts()
         }
+
+        GalleryFiveStates(
+            state = state,
+            onSelect = { state = it },
+            toast = toast,
+            modifier = Modifier.onGloballyPositioned { statesTop = it.positionInParent().y.roundToInt() },
+        )
+        if (state == FiveState.POPULATED) {
+            GalleryDots()
+            GalleryMotion(toast)
+            GalleryOverlays(
+                onDialog = { showDialog = true },
+                onSheet = { showSheet = true },
+                onToast = { toast.show("已保存 · 1.6s 后自动消失") },
+            )
+        }
+        Spacer(Modifier.height(t.space6))
     }
 }
 
