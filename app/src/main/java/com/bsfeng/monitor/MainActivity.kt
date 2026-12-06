@@ -58,7 +58,6 @@ import com.bsfeng.monitor.finance.model.Transaction
 import com.bsfeng.monitor.finance.ui.AddTransactionScreen
 import com.bsfeng.monitor.finance.ui.BudgetScreen
 import com.bsfeng.monitor.finance.ui.FinanceMainScreen
-import com.bsfeng.monitor.finance.ui.FinanceStatsScreen
 import com.bsfeng.monitor.finance.ui.ImportScreen
 import com.bsfeng.monitor.finance.ui.FinanceViewModel as FinanceViewModel
 import com.bsfeng.monitor.ui.MainScreen
@@ -129,7 +128,6 @@ class MainActivity : ComponentActivity() {
         data object Main : FinanceRoute()
         data class AddTransaction(val fromMonth: String) : FinanceRoute()
         data class EditTransaction(val transaction: Transaction) : FinanceRoute()
-        data object Stats : FinanceRoute()
         data object Budget : FinanceRoute()
         data object Import : FinanceRoute()
     }
@@ -273,7 +271,6 @@ class MainActivity : ComponentActivity() {
                             date, dateTime, createdAt, updatedAt, source, sourceId,
                         )
                     }
-                    is FinanceRoute.Stats -> listOf("stats")
                     is FinanceRoute.Budget -> listOf("budget")
                     is FinanceRoute.Import -> listOf("import")
                 }
@@ -298,7 +295,6 @@ class MainActivity : ComponentActivity() {
                             sourceId = saved[13] as String,
                         )
                     )
-                    "stats" -> FinanceRoute.Stats
                     "budget" -> FinanceRoute.Budget
                     "import" -> FinanceRoute.Import
                     else -> FinanceRoute.Main

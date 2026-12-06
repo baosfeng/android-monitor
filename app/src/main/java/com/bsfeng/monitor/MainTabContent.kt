@@ -23,7 +23,6 @@ import com.bsfeng.monitor.feature.FeatureCatalog
 import com.bsfeng.monitor.finance.ui.AddTransactionScreen
 import com.bsfeng.monitor.finance.ui.BudgetScreen
 import com.bsfeng.monitor.finance.ui.FinanceMainScreen
-import com.bsfeng.monitor.finance.ui.FinanceStatsScreen
 import com.bsfeng.monitor.finance.ui.ImportScreen
 import com.bsfeng.monitor.finance.ui.RowFocusAfterDelete
 import com.bsfeng.monitor.finance.ui.neighborRowIdAfterDelete
@@ -139,8 +138,9 @@ internal fun MainTabContent(
                     onEditClick = { tx ->
                         onFinanceRoute(FinanceRoute.EditTransaction(tx))
                     },
-                    onStatsClick = { onFinanceRoute(FinanceRoute.Stats) },
                     onBudgetClick = { onFinanceRoute(FinanceRoute.Budget) },
+                    // 抽屉第三行「应用设置」：切到设置 Tab（不做二级页，用户自己继续选）
+                    onOpenAppSettings = { onSelectTab(AppTab.SETTINGS) },
                     modifier = Modifier.fillMaxSize()
                 )
                 // 返回延迟的作用域挂在本路由分支上：路由离开（成功返回 / 用户取消）即取消协程，
@@ -229,18 +229,6 @@ internal fun MainTabContent(
                         onEditMate = { mate -> onFinanceRoute(FinanceRoute.EditTransaction(mate)) },
                     )
                 }
-                is FinanceRoute.Stats -> FinanceStatsScreen(
-                    currentMonth = fvm.currentMonth.collectAsState().value,
-                    onPreviousMonth = { fvm.previousMonth() },
-                    onNextMonth = { fvm.nextMonth() },
-                    // s07-empty-add：空态「新增一笔」跳到新增表单，浏览月按当前统计月带过去；
-                    // 登记来源 = 统计页，表单取消 / 返回键都回到这张空态卡（不是记账主页）
-                    onAddClick = { onOpenAddTransaction(fvm.currentMonth.value, true) },
-                    // 从表单返回时恢复空态 CTA 的焦点（锚点 s07-empty-add · 移除后）
-                    returnFocusTick = statsReturnTick,
-                    onBack = onBackToFinanceMain,
-                    modifier = Modifier.fillMaxSize()
-                )
                 is FinanceRoute.Budget -> BudgetScreen(
                     viewModel = fvm,
                     onBack = onBackToFinanceMain,

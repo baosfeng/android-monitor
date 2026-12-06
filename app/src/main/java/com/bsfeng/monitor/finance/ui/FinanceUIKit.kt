@@ -11,3 +11,9 @@ package com.bsfeng.monitor.finance.ui
  * 全部取值来自 [com.bsfeng.monitor.ui.theme.LocalDesignTokens]，本组文件不含任何色值 / 字号 / 间距字面量；
  * 动效一律走 [com.bsfeng.monitor.ui.components.springOf] 的 token 配方。
  */
+/**
+ * 数值缺失时的占位符（原定义随 `FinancePeriodSection.kt` 一起下线，移到共用基座）。
+ *
+ * 用长破折号而不是 0：统计卡里「还没算出来」与「真的是 0」是两件事。
+ */
+internal const val PLACEHOLDER_AMOUNT: String = "—"

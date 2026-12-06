@@ -30,7 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,20 +64,20 @@ import com.bsfeng.monitor.ui.theme.fgFade
 private const val MONTH_LABEL_BUMP_FROM = 0.86f
 
 /**
- * 页头右侧「数据导入」圆形图标按钮（锚点 s04-import）。
+ * 页头右侧「记账设置」圆形图标按钮（锚点 s04-settings）。
  *
- * 44×44（tap-min）、accent 下载箭头、按下走共享基元 [pressFeedback]（0.96 / --dur-press，精简档自动省略）
- * + LIGHT 触觉。口径写的 0.94 与基建唯一取值 0.96 的差记在交接文档。
+ * 44×44（tap-min）、accent 齿轮、按下走共享基元 [pressFeedback]（0.96 / --dur-press，精简档自动省略）
+ * + LIGHT 触觉。数据导入与预算设置都收进它打开的抽屉里，页头只留一个入口。
  */
 @Composable
-internal fun S04ImportButton(onClick: () -> Unit) {
+internal fun S04SettingsButton(onClick: () -> Unit) {
     val t = LocalDesignTokens.current
     val haptic = rememberHaptic()
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(t.radiusPill)
     Box(
         modifier = Modifier
-            .testTag("s04-import")
+            .testTag("s04-settings")
             .size(t.tapMin)
             .pressFeedback(interaction)
             .clip(shape)
@@ -91,8 +91,8 @@ internal fun S04ImportButton(onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            Icons.Filled.Download,
-            contentDescription = "数据导入",
+            Icons.Filled.Settings,
+            contentDescription = "记账设置",
             tint = t.accent,
             modifier = Modifier.size(t.iconSize),
         )
@@ -110,8 +110,10 @@ internal fun S04MonthBar(
     monthText: String,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onMonthNow: () -> Unit,
 ) {
     val t = LocalDesignTokens.current
+    val haptic = rememberHaptic()
     val bump = remember { Animatable(1f) }
     LaunchedEffect(monthText) {
         bump.snapTo(MONTH_LABEL_BUMP_FROM)
@@ -139,16 +141,36 @@ internal fun S04MonthBar(
                 modifier = Modifier.size(t.iconSize),
             )
         }
-        Text(
-            monthText,
-            style = MaterialTheme.typography.titleLarge,
-            color = t.fg,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.graphicsLayer {
-                scaleX = bump.value
-                scaleY = bump.value
-            },
-        )
+        // 月份文字本身就是「回到本月」（锚点 s04-month-now）：页头是唯一的月份控制点，
+        // 统计汇总子 Tab 不再放第二个月份条（原型已删 s07-monthbar 一系列）
+        val monthInteraction = remember { MutableInteractionSource() }
+        Box(
+            modifier = Modifier
+                .testTag("s04-month-now")
+                .pressFeedback(monthInteraction)
+                .clip(RoundedCornerShape(t.radiusPill))
+                .clickable(
+                    interactionSource = monthInteraction,
+                    indication = LocalIndication.current,
+                    onClickLabel = "回到本月",
+                ) {
+                    haptic(HapticTone.LIGHT)
+                    onMonthNow()
+                }
+                .padding(horizontal = t.space2)
+                .graphicsLayer {
+                    scaleX = bump.value
+                    scaleY = bump.value
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                monthText,
+                style = MaterialTheme.typography.titleLarge,
+                color = t.fg,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         S04MonthArrow(tag = "s04-next", description = "下个月", onClick = onNext) { label ->
             Icon(
                 Icons.Filled.ChevronRight,
@@ -190,191 +212,7 @@ private fun S04MonthArrow(
     ) { content(description) }
 }
 
-/**
- * KPI 卡 + 今日一行摘要（锚点 s04-kpis / s04-ring）。
- *
- * 卡片与圆环都不可点（口径：无按下反馈、点击不跳转），锚点只做定位用。
- * 金额走 [animatedAmount] 做滚动数字；预算进度用 accent（与 BudgetScreen 同一口径）。
- *
- * @param budgetEnabled 「预算与预警」开关（[com.bsfeng.monitor.ui.foundation.FinanceUiToggle.BUDGET]）：
- *   默认关。关掉时 s04-ring（预算环 + 环心「预算」字样）整个不渲染，KPI 三行独占整卡宽度；
- *   卡片底部的「预算使用 X%」也随之换成笔数口径，不留半句预算文案。
- */
-@Composable
-internal fun FinanceMainKpiSection(
-    stats: FinanceStats,
-    today: Pair<Double, Double>,
-    currentMonth: String,
-    transactionCount: Int,
-    budgetEnabled: Boolean,
-) {
-    val t = LocalDesignTokens.current
-    Column(Modifier.padding(horizontal = t.space4, vertical = t.space2)) {
-        GlassCard(modifier = Modifier.testTag("s04-kpis")) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(t.space2),
-                ) {
-                    KpiLine(
-                        label = "本月支出",
-                        value = yen(animatedAmount(stats.totalExpense.toFloat()).toDouble(), 0),
-                        color = t.expenseText,
-                    )
-                    KpiLine(
-                        label = "本月收入",
-                        value = yen(animatedAmount(stats.totalIncome.toFloat()).toDouble(), 0),
-                        color = t.incomeText,
-                    )
-                    KpiLine(
-                        label = "本月结余",
-                        // 负结余走「¥-512」口径：yen() 的 %,.2f 本身不带括号
-                        value = yen(animatedAmount(stats.balance.toFloat()).toDouble(), 0),
-                        color = t.fg,
-                    )
-                }
-                // 开关关掉时连 Spacer 一起不渲染：否则三行 KPI 右侧会留一段没有内容的空隙
-                if (budgetEnabled) {
-                    Spacer(Modifier.width(t.space3))
-                    Box(Modifier.testTag("s04-ring")) {
-                        FinanceRingGauge(
-                            // 口径：无预算 0% / 超 100% 环描满一圈、环心仍显示真实值
-                            fraction = stats.budgetProgress,
-                            big = ((stats.budgetProgress * 100).toInt()).toString() + "%",
-                            small = "预算",
-                            // 预算进度 = accent（蓝）：原型 s04/s06 circle.chart-gauge 实测
-                            // stroke rgb(0,113,227) = --accent（设计规范 §2.4），与 BudgetScreen 同一口径
-                            color = t.accent,
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(t.space3))
-        Text(
-            if (isCurrentMonth(currentMonth)) {
-                "今日 支出 " + yen(today.first, 0) +
-                    " · 收入 " + yen(today.second, 0) +
-                    " · 结余 " + yen(today.second - today.first, 0)
-            } else if (budgetEnabled) {
-                "共 " + transactionCount + " 笔 · 预算使用 " +
-                    (stats.budgetProgress * 100).toInt() + "%"
-            } else {
-                // 预算关着时这行不留「预算使用 X%」：环都没有了，再报一个百分比会让人找不到出处
-                "共 " + transactionCount + " 笔"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = t.meta,
-        )
-    }
-}
 
-/**
- * 双入口卡：统计分析 / 预算设置（锚点 s04-entries / s04-entry-stats / s04-entry-budget）。
- *
- * 两卡之间 12dp 间隙（space-3）不属于任何卡，点击无反馈；整卡按下 [pressFeedback] + LIGHT。
- */
-@Composable
-internal fun FinanceMainEntrySection(
-    overallBudget: Budget?,
-    onStatsClick: () -> Unit,
-    onBudgetClick: () -> Unit,
-) {
-    val t = LocalDesignTokens.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("s04-entries")
-            .padding(horizontal = t.space4, vertical = t.space2),
-        horizontalArrangement = Arrangement.spacedBy(t.space3),
-    ) {
-        S04EntryCard(
-            title = "统计分析",
-            subtitle = "分类占比 · 近 7 天",
-            modifier = Modifier
-                .weight(1f)
-                .testTag("s04-entry-stats"),
-            onClick = onStatsClick,
-            icon = {
-                Icon(
-                    Icons.Filled.BarChart,
-                    contentDescription = null,
-                    tint = t.fg2,
-                    // 原型 .s04-entry-ic svg = 19px，取就近图标 token（IconSize.md = 20dp）
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-        )
-        S04EntryCard(
-            title = "预算设置",
-            subtitle = if (overallBudget != null && overallBudget.budgetAmount > 0) {
-                "已用 " + yen(overallBudget.spentAmount, 0) + " / " + yen(overallBudget.budgetAmount, 0)
-            } else {
-                "尚未设置本月预算"
-            },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("s04-entry-budget"),
-            onClick = onBudgetClick,
-            icon = {
-                Icon(
-                    Icons.Filled.Savings,
-                    contentDescription = null,
-                    tint = t.fg2,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-        )
-    }
-}
-
-/**
- * 双入口单卡：视觉沿用 [AppCard]，点击与按下反馈由本层持有（[AppCard] 内部的 clickable
- * 用自建 interactionSource，外部无法共用 → 收不到 Press 事件）。整卡命中、按下 0.96 + LIGHT。
- */
-@Composable
-private fun S04EntryCard(
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    icon: @Composable () -> Unit,
-) {
-    val t = LocalDesignTokens.current
-    val haptic = rememberHaptic()
-    val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(t.radiusLg)
-    AppCard(
-        modifier = modifier
-            // 原型 .s04-entry：min-height 104px；窄屏下两卡并排不换行
-            .heightIn(min = 104.dp)
-            .clip(shape)
-            .pressFeedback(interaction)
-            .clickable(interactionSource = interaction, indication = LocalIndication.current) {
-                haptic(HapticTone.LIGHT)
-                onClick()
-            },
-        padding = t.space4,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(t.radiusMd))
-                .background(t.fgFade(6)),
-            contentAlignment = Alignment.Center,
-        ) { icon() }
-        Spacer(Modifier.height(t.space2))
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            color = t.fg,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.testTag("card.entry"),
-        )
-        Spacer(Modifier.height(t.space1))
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = t.muted)
-    }
-}
 
 /**
  * 明细标题行（锚点 s04-list）：左「交易明细」+ 右「最近 3 天 · X 笔 / 共 X 笔 / 暂无记录」。

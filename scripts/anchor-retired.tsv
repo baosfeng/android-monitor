@@ -75,4 +75,7 @@ s27-import-dialog	s27-验证器	待实现	s27-验证器 · 备份与导入屏（
 s27-import-err	s27-验证器	待实现	s27-验证器 · 备份与导入屏（加密导出 / Aegis / 2FAS 导入 / 不支持格式报错）：屏已接线 screen-s27，内容级锚点未打
 s27-import-cancel	s27-验证器	待实现	s27-验证器 · 备份与导入屏（加密导出 / Aegis / 2FAS 导入 / 不支持格式报错）：屏已接线 screen-s27，内容级锚点未打
 s27-import-confirm	s27-验证器	待实现	s27-验证器 · 备份与导入屏（加密导出 / Aegis / 2FAS 导入 / 不支持格式报错）：屏已接线 screen-s27，内容级锚点未打
-s07-metric-week	s07-统计分析	待实现	实现任务 task-4 跟进：本周档指标分段沿用原型新增锚点，Kotlin 侧未打 tag
+s07-metric-week	s04-记账	待实现	实现任务 task-4 跟进：本周档指标分段沿用原型新增锚点，Kotlin 侧未打 tag
+# 2026-12-06 统计汇总并入 s04（原 s07 页退役）：新增的设置入口与预算卡，实现侧尚未打 testTag
+
+card.entry	s12a-组件级锚点登记	作废	双入口卡已随统计汇总改版下线；可点卡片统一由 AppCard(onClick) 承担，不再单列组件锚点

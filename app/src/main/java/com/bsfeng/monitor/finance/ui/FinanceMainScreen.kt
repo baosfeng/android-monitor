@@ -65,8 +65,9 @@ fun FinanceMainScreen(
     onImportClick: () -> Unit,
     modifier: Modifier = Modifier,
     onEditClick: (Transaction) -> Unit = {},
-    onStatsClick: () -> Unit = {},
     onBudgetClick: () -> Unit = {},
+    /** 抽屉第三行「应用设置」：切到设置 Tab；未接线时该行不跳转（保留在抽屉里也不误导）。 */
+    onOpenAppSettings: () -> Unit = {},
     /** 每次进入本屏（Tab 切回来 / 路由返回）自增，用于把列表滚回顶部。 */
     entryKey: Int = 0,
     /**
@@ -90,6 +91,8 @@ fun FinanceMainScreen(
     val loading by viewModel.loading.collectAsState()
     val loadFailed by viewModel.loadFailed.collectAsState()
     val monthNotice by viewModel.monthNotice.collectAsState()
+    // 右上角齿轮打开的「记账设置」抽屉（锚点 s04-settings-sheet）
+    var showSettings by remember { mutableStateOf(false) }
     val actionNotice by viewModel.actionNotice.collectAsState()
 
     // 记账界面「按需开启」开关的两个消费点（设置页随时可改，改完本屏立即重组）：
@@ -293,7 +296,8 @@ fun FinanceMainScreen(
                         longPressTimeoutMillis = 600L,
                         // 锚点 s04-import：44dp 圆形图标按钮，按下 0.96 + LIGHT（共享壳件无 interaction 入口，
                         // 故导入按钮由本页部件提供，锚点落在按钮自身）
-                        trailing = { S04ImportButton(onClick = onImportClick) },
+                        // 锚点 s04-settings：齿轮打开「记账设置」抽屉（预算 / 导入 / 应用设置）
+                        trailing = { S04SettingsButton(onClick = { showSettings = true }) },
                     )
                 }
             }
@@ -305,6 +309,8 @@ fun FinanceMainScreen(
                         monthText = monthDisplay,
                         onPrevious = { viewModel.previousMonth() },
                         onNext = { viewModel.nextMonth() },
+                        // 锚点 s04-month-now：点月份文字回到当月（统计汇总不再有自己的月份条）
+                        onMonthNow = { viewModel.goToCurrentMonth() },
                     )
                     // 原型 s04:108-113：子 Tab 条包在 .pad 里（.pad{padding-inline:var(--space-4)}），
                     // 左右各 16dp 才能与上面月份条、下面「交易明细」标题左边缘对齐。
@@ -317,23 +323,22 @@ fun FinanceMainScreen(
             }
 
             if (subTab == FINANCE_SUBTAB_STATS) {
-                statsPane(
-                    allPeriodStats = allPeriodStats,
-                    activePeriodStats = activePeriodStats,
-                    selectedPeriod = selectedPeriod,
-                    stats = stats,
-                    overallBudget = overallBudget,
-                    onPeriodSelect = { viewModel.selectPeriod(it) },
-                    onStatsClick = onStatsClick,
-                    onBudgetClick = onBudgetClick,
-                    // 五态联动：KPI / 多周期 / 双入口只在有数据态出现（原型 s04:227/242/259）
-                    state = state,
-                    periodBarEnabled = periodBarEnabled,
-                    budgetEnabled = budgetEnabled,
-                    kpiToday = today,
-                    currentMonth = currentMonth,
-                    transactionCount = transactions.size,
-                )
+                // 统计汇总子 Tab = 原「统计分析」整页内容（s07 push 页已退役，图表全部搬进来）：
+                // 五档条 / KPI / 每档主图 + 累计 + 日历 + 分类构成 + 排行 + 本月预算卡。
+                item(key = "stats") {
+                    FinanceStatsTab(
+                        viewModel = viewModel,
+                        currentMonth = currentMonth,
+                        transactions = transactions,
+                        listState = listState,
+                        periodBarEnabled = periodBarEnabled,
+                        onAddClick = onAddClick,
+                        returnFocusTick = 0,
+                        onReturnFocusConsumed = {},
+                        toast = toast,
+                        control = control,
+                    )
+                }
             } else {
                 // 原型 s04:115-175：交易明细 pane 是**纯列表** —— 页头 → 月份条 → 子 Tab 条 →
                 // 「交易明细」标题 → 日期分组行。KPI 三值卡（227-240）、多周期总花费（241-256）、
@@ -397,6 +402,15 @@ fun FinanceMainScreen(
                 .align(Alignment.BottomEnd)
                 // 锚点 s04-fab：距右、距下各 16dp；固定右下、不随滚动移动
                 .padding(t.space4),
+        )
+
+        // 记账设置抽屉：预算设置 / 数据导入 / 应用设置（锚点 s04-settings-sheet）
+        FinanceSettingsSheet(
+            visible = showSettings,
+            onDismiss = { showSettings = false },
+            onBudget = onBudgetClick,
+            onImport = onImportClick,
+            onAppSettings = onOpenAppSettings,
         )
 
         FinanceStateBar(

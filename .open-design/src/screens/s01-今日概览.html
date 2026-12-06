@@ -149,6 +149,9 @@
 #s01 .s01-fs-plot svg{width:100%;height:auto}
 #s01 .s01-fs-plot .s01-ringrow{grid-template-columns:1fr;justify-items:center}
 
+/* 今日设备摘要卡：大数值 + 较昨日 delta + 7 日迷你柱 + 三格（入口从快捷按钮上移为卡片本身） */
+#s01 .s01-devbig{font-size:var(--text-xl);font-weight:700;font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+
 /* 开屏未结束时先不播入场，等开屏收起再播（:has 不支持时自动退回「立即播」） */
 .device-screen:has(#odSplash:not([hidden])) #s01 *{animation:none}
 </style>
@@ -394,14 +397,31 @@
           </button>
         </div>
 
+      <div class="pad mt-3 stg od-d6" data-od-id="s01-device">
+        <div class="card glass">
+          <div class="row-between">
+            <h2 class="h2">设备使用</h2>
+            <span class="meta">今日 · 屏幕时长</span>
+          </div>
+          <div class="row-between mt-2">
+            <span class="s01-devbig num" data-od-id="s01-device-screen">5 时 12 分</span>
+            <span class="badge" data-od-id="s01-device-delta">较昨日 +18 分</span>
+          </div>
+          <p class="meta mt-3">近 7 日每日屏幕时长</p>
+          <div class="kpi-spark mt-1" data-od-id="s01-device-trend" data-chart="spark" data-chart-values="3.8,5.1,4.2,6.0,4.6,4.9,5.2" data-chart-label="近 7 日屏幕时长走势"></div>
+          <div class="grid-3 mt-3" data-od-id="s01-device-kpis">
+            <div class="kpi"><span class="kpi-label">充电</span><span class="s04-amt num">4 时 58 分</span></div>
+            <div class="kpi"><span class="kpi-label">流量</span><span class="s04-amt num">7.9 GB</span></div>
+            <div class="kpi"><span class="kpi-label">解锁</span><span class="s04-amt num">38 次</span></div>
+          </div>
+          <button class="btn btn-ghost btn-block mt-3" type="button" data-goto="s29" data-od-id="s01-device-open">查看设备使用 · 趋势与应用排行</button>
+        </div>
+      </div>
+
         <div class="stack stg od-d6 mt-3" data-od-id="s01-quick">
           <button class="btn btn-block" type="button" data-goto="s02" data-od-id="s01-quick-live">
             <svg viewBox="0 0 24 24" aria-hidden><path d="M3 12h3.6l2-6.2 3 12.4 2.4-8.4 1.4 2.2H21"/></svg>
             <span>去实时事件流</span>
-          </button>
-          <button class="btn btn-ghost btn-block" type="button" data-goto="s29" data-od-id="s01-quick-device">
-            <svg viewBox="0 0 24 24" aria-hidden><rect x="3.5" y="5.5" width="17" height="12" rx="2.5"/><path d="M8 20.5h8"/></svg>
-            <span>设备使用 · 今日屏幕 6 时 12 分</span>
           </button>
           <button class="btn btn-ghost btn-block" type="button" data-goto="s04" data-od-id="s01-quick-finance">
             <svg viewBox="0 0 24 24" aria-hidden><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 11h18"/><circle cx="12" cy="14.6" r="1.6"/></svg>

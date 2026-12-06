@@ -25,7 +25,6 @@ import com.bsfeng.monitor.ui.components.ChartFrameKind
 import com.bsfeng.monitor.ui.components.ChartFullscreenState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import com.bsfeng.monitor.ui.device.DeviceUsageQuickButton
 import com.bsfeng.monitor.ui.hoursMinutes
 import com.bsfeng.monitor.ui.thousands
 import com.bsfeng.monitor.ui.overview.OverviewCumulativeCard
@@ -111,7 +110,8 @@ internal fun LazyListScope.todayPaneS01(
     }
     ringItemsS01(ctx, ringTag = "s01-ring", legendTag = "s01-ring-legend", readoutTag = "s01-ring-readout")
     item(key = "card-recent") { RecentCardS01(state, onOpenLive, onOpenLiveEvent, onHaptic) }
-    item(key = "quick") { QuickActionsS01(state, onOpenLive, onOpenFinance, onOpenDevice) }
+    item(key = "card-device") { OverviewDeviceCard(onOpenDevice = onOpenDevice) }
+    item(key = "quick") { QuickActionsS01(state, onOpenLive, onOpenFinance) }
 }
 
 /** 近 7 天档（锚点 s01-pane-7d）：7 个日桶 + 累计曲线 + 类型环 + 跳过最多。 */
@@ -435,7 +435,6 @@ internal fun QuickActionsS01(
     state: OverviewState,
     onOpenLive: () -> Unit,
     onOpenFinance: () -> Unit,
-    onOpenDevice: () -> Unit = {},
 ) {
     val t = LocalDesignTokens.current
     Column(
@@ -446,11 +445,6 @@ internal fun QuickActionsS01(
             text = "去实时事件流",
             modifier = Modifier.testTag("s01-quick-live"),
             onClick = onOpenLive,
-        )
-        // 设备使用（push 屏）：文案带今天的屏幕时长，值由设备使用页自己的读取入口给出
-        DeviceUsageQuickButton(
-            onClick = onOpenDevice,
-            modifier = Modifier.testTag("s01-quick-device"),
         )
         GhostTextButton(
             text = "记账 · 本月支出 ¥" + money(state.monthExpense) +

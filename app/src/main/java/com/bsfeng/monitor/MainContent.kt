@@ -60,7 +60,6 @@ import com.bsfeng.monitor.finance.ui.BudgetScreen
 import com.bsfeng.monitor.finance.ui.FINANCE_SUBTAB_DETAIL
 import com.bsfeng.monitor.finance.ui.FINANCE_SUBTAB_STATS
 import com.bsfeng.monitor.finance.ui.FinanceMainScreen
-import com.bsfeng.monitor.finance.ui.FinanceStatsScreen
 import com.bsfeng.monitor.finance.ui.FinanceViewModel as FinanceViewModel
 import com.bsfeng.monitor.finance.ui.ImportScreen
 import com.bsfeng.monitor.transfer.service.TransferService
@@ -164,15 +163,12 @@ internal fun MainContent(
              * 统计页整屏卸载，返回后是重新组合的一屏，焦点与滚动都不会自动回来。
              */
             fun backToFinanceSource() {
-                if (financeRoute is FinanceRoute.AddTransaction && addReturnsToStats) {
-                    financeRoute = FinanceRoute.Stats
-                    statsReturnTick++
-                } else {
-                    financeRoute = FinanceRoute.Main
-                    financeEntryKey++
-                    // 回主页 = 离开统计页：清掉一次性回焦信号，避免下次正常进统计页误抢焦点
-                    statsReturnTick = 0
-                }
+                // 统计汇总已经是记账页的子 Tab：从它的空态进表单再返回，落点还是同一屏同一个子 Tab
+                // （子 Tab 选择存在 ViewModel 里、不随路由重建），不需要单独的「回统计页」分支。
+                financeRoute = FinanceRoute.Main
+                financeEntryKey++
+                // 一次性的回焦信号到这里就失效，避免下次正常进来误抢焦点
+                statsReturnTick = 0
                 addReturnsToStats = false
             }
             // 覆盖层开关全部走 rememberSaveable：Activity 没锁方向，旋转会把整屏重组，
@@ -376,9 +372,8 @@ internal fun MainContent(
                             },
                             onFinanceRoute = { next ->
                                 financeRoute = next
-                                // 一次性信号（返回统计页回焦 CTA）只对「刚回来的那一屏」有效：
-                                // 任何不落在统计页的跳转都清掉它，否则下一次正常进统计页会误抢焦点。
-                                if (next !is FinanceRoute.Stats) statsReturnTick = 0
+                                // 一次性信号（返回统计页回焦 CTA）遇到任何跳转都失效
+                                statsReturnTick = 0
                                 // 「表单来源」由 openAddTransaction 登记；走别的路由说明这次表单已经结束
                                 if (next !is FinanceRoute.AddTransaction) addReturnsToStats = false
                             },

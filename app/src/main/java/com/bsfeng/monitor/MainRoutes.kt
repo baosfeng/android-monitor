@@ -12,7 +12,6 @@ internal sealed class FinanceRoute {
     data object Main : FinanceRoute()
     data class AddTransaction(val fromMonth: String) : FinanceRoute()
     data class EditTransaction(val transaction: Transaction) : FinanceRoute()
-    data object Stats : FinanceRoute()
     data object Budget : FinanceRoute()
     data object Import : FinanceRoute()
 }
@@ -29,7 +28,6 @@ internal val FinanceRouteSaver: Saver<FinanceRoute, Any> = listSaver(
                     date, dateTime, createdAt, updatedAt, source, sourceId, groupKey,
                 )
             }
-            is FinanceRoute.Stats -> listOf("stats")
             is FinanceRoute.Budget -> listOf("budget")
             is FinanceRoute.Import -> listOf("import")
         }
@@ -56,7 +54,6 @@ internal val FinanceRouteSaver: Saver<FinanceRoute, Any> = listSaver(
                     groupKey = saved.getOrNull(14) as? String ?: "",
                 )
             )
-            "stats" -> FinanceRoute.Stats
             "budget" -> FinanceRoute.Budget
             "import" -> FinanceRoute.Import
             else -> FinanceRoute.Main

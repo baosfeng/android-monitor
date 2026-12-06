@@ -155,7 +155,7 @@ fun OverviewScreen(
     onOpenTotp: (() -> Unit)? = null,
     /** s01-bell 的第二去向：通知记录开着时铃铛进通知历史。null = 未开启，铃铛仍弹今日提醒。 */
     onOpenNotification: (() -> Unit)? = null,
-    /** s01-quick-device：设备使用页（push 屏）。 */
+    /** s01-device-open：设备使用页（push 屏）；卡片本体的数值由 [OverviewDeviceCard] 自查。 */
     onOpenDeviceUsage: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
