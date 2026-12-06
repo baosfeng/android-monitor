@@ -81,10 +81,11 @@ fun recordTitle(record: Record): String {
     return if (suffix == null) base else base + suffix
 }
 
-/** 时长中文：<1 分钟写「不足 1 分钟」，整分钟写「12 分钟」，否则「12 分 04 秒」。 */
+/** 时长中文：<1 分钟写秒数（同详情抽屉），整分钟写「12 分钟」，否则「12 分 04 秒」。 */
 private fun minutesCn(ms: Long): String {
     val totalSec = (ms / 1000).toInt()
-    if (totalSec < 60) return "不足 1 分钟"
+    // 与详情抽屉的 formatDurationMs 同口径：同一事件在列表行与抽屉里都是「31 秒」
+    if (totalSec < 60) return totalSec.toString() + " 秒"
     val min = totalSec / 60
     val sec = totalSec % 60
     return if (sec == 0) min.toString() + " 分钟" else min.toString() + " 分 " + String.format(java.util.Locale.US, "%02d", sec) + " 秒"

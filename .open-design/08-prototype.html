@@ -3818,6 +3818,9 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
 
 /* 底部说明：口径一句话 */
 .s29-note{font-size:var(--text-xs);color:var(--muted);line-height:1.45;margin:var(--space-2) 0 0}
+
+/* 未授权态（卡内）：与上面的图例、排行互斥，提示 + 去授权同屏 */
+.s29-flow-need{display:grid;gap:var(--space-2);justify-items:start;margin-top:var(--space-2)}
 </style>
 
 </head>
@@ -12342,6 +12345,11 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
             <li><span class="s29-rank-name">B 站</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:11%"></i></span><span class="s29-rank-amt">110M</span></li>
           </ul>
           <p class="s29-note">按系统流量统计读取，含后台流量；移动数据与 WiFi 分开计，同一时段的双计已去重。</p>
+          <!-- 未授权态：整页空态只在一条记录都没有时出现，有使用记录却没授权时入口落在卡内 -->
+          <div class="s29-flow-need">
+            <p class="s29-note">需要「使用情况访问」授权后才能按应用拆分流量。</p>
+            <button class="btn btn-ghost" type="button" onclick="App.toast('已跳转系统「使用情况访问」设置')" data-od-id="s29-flow-grant">去授权</button>
+          </div>
         </div>
       </div>
 

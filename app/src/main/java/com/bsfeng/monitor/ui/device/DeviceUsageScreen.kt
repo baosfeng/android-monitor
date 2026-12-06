@@ -20,9 +20,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bsfeng.monitor.ui.ScreenHead
@@ -48,8 +52,18 @@ fun DeviceUsageScreen(
     val t = LocalDesignTokens.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    // 空态 CTA：系统「使用情况访问」页（没有这条系统页的机型上静默失败，不崩）
+    // 去系统「使用情况访问」页授权，回来后重读一次（不重读则流量卡会一直停在「待授权」）
+    var awaitingUsageAccessReturn by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        if (awaitingUsageAccessReturn) {
+            awaitingUsageAccessReturn = false
+            viewModel.refresh()
+        }
+        onPauseOrDispose { }
+    }
+    // 空态 CTA 与流量卡「去授权」共用：没有这条系统页的机型上静默失败，不崩
     val openUsageAccess: () -> Unit = {
+        awaitingUsageAccessReturn = true
         runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
         Unit
     }
@@ -87,14 +101,22 @@ fun DeviceUsageScreen(
                 actionModifier = Modifier.testTag("s29-empty-grant"),
             )
 
-            else -> DeviceUsageBody(state = state, onSelectPeriod = viewModel::setPeriod)
+            else -> DeviceUsageBody(
+                state = state,
+                onSelectPeriod = viewModel::setPeriod,
+                onGrantUsageAccess = openUsageAccess,
+            )
         }
     }
 }
 
 /** 正常态：档位条 + 该档的面板 + 固定近 7 日的电池卡。 */
 @Composable
-private fun DeviceUsageBody(state: DeviceUsageUiState, onSelectPeriod: (UsagePeriod) -> Unit) {
+private fun DeviceUsageBody(
+    state: DeviceUsageUiState,
+    onSelectPeriod: (UsagePeriod) -> Unit,
+    onGrantUsageAccess: () -> Unit,
+) {
     val t = LocalDesignTokens.current
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("s29-body"),
@@ -120,7 +142,11 @@ private fun DeviceUsageBody(state: DeviceUsageUiState, onSelectPeriod: (UsagePer
                 UsagePeriod.WEEK -> Modifier.testTag("s29-pane-week")
                 UsagePeriod.MONTH -> Modifier.testTag("s29-pane-month")
             }
-            UsagePeriodPane(state = state, modifier = paneTag)
+            UsagePeriodPane(
+                state = state,
+                modifier = paneTag,
+                onGrantUsageAccess = onGrantUsageAccess,
+            )
         }
         item(key = "battery") {
             BatteryCard(

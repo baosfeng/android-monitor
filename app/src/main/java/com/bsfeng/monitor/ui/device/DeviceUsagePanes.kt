@@ -38,6 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.device.AppTraffic
 import com.bsfeng.monitor.device.AppUsage
+import com.bsfeng.monitor.ui.AppButton
+import com.bsfeng.monitor.ui.AppButtonVariant
 import com.bsfeng.monitor.ui.components.AppCard
 import com.bsfeng.monitor.ui.components.EdgeState
 import com.bsfeng.monitor.ui.formatBytes
@@ -57,7 +59,11 @@ private val TRACK_H = 8.dp
 
 /** 一档的三格 KPI + 两张排行卡（电池卡不随档位变，挂在页面尾）。 */
 @Composable
-internal fun UsagePeriodPane(state: DeviceUsageUiState, modifier: Modifier) {
+internal fun UsagePeriodPane(
+    state: DeviceUsageUiState,
+    modifier: Modifier,
+    onGrantUsageAccess: (() -> Unit)? = null,
+) {
     val t = LocalDesignTokens.current
     val period = state.period
     val kpisTag = when (period) {
@@ -102,7 +108,12 @@ internal fun UsagePeriodPane(state: DeviceUsageUiState, modifier: Modifier) {
             chargeModifier = kpiChargeTag,
         )
         UsageRankCard(state = state, modifier = appsTag, rankModifier = appsRankTag)
-        TrafficRankCard(state = state, modifier = flowTag, rankModifier = flowRankTag)
+        TrafficRankCard(
+            state = state,
+            modifier = flowTag,
+            rankModifier = flowRankTag,
+            onGrantUsageAccess = onGrantUsageAccess,
+        )
     }
 }
 
@@ -124,10 +135,11 @@ private fun UsageKpis(
     // 近 7 / 30 日档给「日均」，今日档给总量 —— 与原型 s29 三档的 KPI 口径一致
     val screenMs = if (days == 1) state.totalUsageMs else state.totalUsageMs / days
     val screenLabel = if (days == 1) "屏幕时间" else "日均屏幕"
+    // 档位条已经写明是 7 日还是 30 日，说明里不再重复前缀，只留「共 …」
     val screenSub = when (state.period) {
         UsagePeriod.DAY -> "前台停留累计"
-        UsagePeriod.WEEK -> "近 7 日 " + formatUsageClock(state.totalUsageMs)
-        UsagePeriod.MONTH -> "30 日 " + formatUsageClock(state.totalUsageMs)
+        // 精确到分：折成「天」后 136 时 55 分与 136 时 30 分会同屏显示成「5 天 16 时」，读着像重复
+        UsagePeriod.WEEK, UsagePeriod.MONTH -> "共 " + formatUsageCompact(state.totalUsageMs)
     }
     val trafficTotal = state.trafficMobileBytes + state.trafficWifiBytes
     val trafficValue = if (trafficTotal > 0L) formatBytes(trafficTotal) else "—"
@@ -142,7 +154,7 @@ private fun UsageKpis(
     ) {
         UsageKpi(
             label = screenLabel,
-            value = formatUsageClock(screenMs),
+            value = formatDurationShort(screenMs),
             sub = screenSub,
             modifier = Modifier.weight(1f).then(screenModifier),
         )
@@ -154,9 +166,11 @@ private fun UsageKpis(
         )
         UsageKpi(
             label = "充电",
-            value = formatUsageClock(state.chargeDurationMs),
+            value = formatDurationShort(state.chargeDurationMs),
+            // 真机 KPI 格内可用宽约 268px（≈97dp），「12 次 · 1 段进行中」会被 ellipsis 吃掉；
+            // 同一时刻最多只有一段充电在进行，省掉数量不丢信息
             sub = if (state.chargeOpenCount > 0) {
-                state.chargeCount.toString() + " 次 · " + state.chargeOpenCount + " 段进行中"
+                state.chargeCount.toString() + " 次 · 进行中"
             } else {
                 state.chargeCount.toString() + " 次"
             },
@@ -317,42 +331,67 @@ private fun UsageRankRow(app: AppUsage, maxDurationMs: Long, modifier: Modifier)
 
 /** 分应用流量排行（原型 s29「分应用流量」卡）：同一根条里叠移动 + WiFi。 */
 @Composable
-private fun TrafficRankCard(state: DeviceUsageUiState, modifier: Modifier, rankModifier: Modifier) {
+private fun TrafficRankCard(
+    state: DeviceUsageUiState,
+    modifier: Modifier,
+    rankModifier: Modifier,
+    onGrantUsageAccess: (() -> Unit)? = null,
+) {
     val t = LocalDesignTokens.current
     val mobile = state.trafficMobileBytes
     val wifi = state.trafficWifiBytes
+    val granted = state.hasUsageAccess
     // 原型 .s29-flow-wifi: color-mix(chart-1 42%, transparent) —— 同一数据色的浅档，不引入第二种色
     val wifiColor = t.chart1.copy(alpha = 0.42f)
     AppCard(modifier = modifier) {
-        CardHeadRow(title = "分应用流量", meta = "合计 " + formatBytes(mobile + wifi))
-        Spacer(Modifier.height(t.space1))
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(t.space2),
-        ) {
-            LegendDot(t.chart1)
-            Text(
-                "移动 " + formatBytes(mobile),
-                style = MaterialTheme.typography.labelSmall,
-                color = t.muted,
-            )
-            Spacer(Modifier.width(t.space2))
-            LegendDot(wifiColor)
-            Text(
-                "WiFi " + formatBytes(wifi),
-                style = MaterialTheme.typography.labelSmall,
-                color = t.muted,
-            )
+        // 未授权时「合计 0 B」是假数字，改记「待授权」；图例同理不出（0 B 的图例读不出东西）
+        CardHeadRow(
+            title = "分应用流量",
+            meta = if (granted) "合计 " + formatBytes(mobile + wifi) else "待授权",
+        )
+        if (granted) {
+            Spacer(Modifier.height(t.space1))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(t.space2),
+            ) {
+                LegendDot(t.chart1)
+                Text(
+                    "移动 " + formatBytes(mobile),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = t.muted,
+                )
+                Spacer(Modifier.width(t.space2))
+                LegendDot(wifiColor)
+                Text(
+                    "WiFi " + formatBytes(wifi),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = t.muted,
+                )
+            }
         }
         Spacer(Modifier.height(t.space2))
-        if (state.traffic.isEmpty()) {
+        if (!granted) {
+            // 授权入口下沉到卡内：整页空态只在「一条记录都没有」时出现，
+            // 有使用记录却没授权时原先整页看不到任何可点的入口（真机复现）。
             Text(
-                if (state.hasUsageAccess) {
-                    "窗口内没有流量记录。"
-                } else {
-                    "需要「使用情况访问」授权后才能按应用拆分流量。"
-                },
+                "需要「使用情况访问」授权后才能按应用拆分流量。",
+                style = MaterialTheme.typography.bodySmall,
+                color = t.muted,
+            )
+            if (onGrantUsageAccess != null) {
+                Spacer(Modifier.height(t.space2))
+                AppButton(
+                    text = "去授权",
+                    onClick = onGrantUsageAccess,
+                    variant = AppButtonVariant.Ghost,
+                    modifier = Modifier.testTag("s29-flow-grant"),
+                )
+            }
+        } else if (state.traffic.isEmpty()) {
+            Text(
+                "窗口内没有流量记录。",
                 style = MaterialTheme.typography.bodySmall,
                 color = t.muted,
             )

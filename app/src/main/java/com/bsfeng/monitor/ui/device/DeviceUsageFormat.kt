@@ -39,6 +39,25 @@ internal fun formatUsageClock(ms: Long): String {
     }
 }
 
+/**
+ * 时长（KPI 值与说明）：≥24 小时折成「天 + 时」。
+ *
+ * 为什么不是一律小时：30 日档的充电时长会到「136 时 30 分」，而 KPI 格内可用宽约 97dp，
+ * 真机上被 ellipsis 截成「136 时 30…」；折成「5 天 16 时」既装得下，也比三位数小时好读。
+ */
+internal fun formatDurationShort(ms: Long): String {
+    if (ms <= 0L) return "0 分"
+    val totalMinutes = ms / 60_000L
+    val totalHours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return when {
+        totalHours >= 24L -> (totalHours / 24L).toString() + " 天 " + (totalHours % 24L) + " 时"
+        totalHours > 0L -> totalHours.toString() + " 时 " + minutes + " 分"
+        totalMinutes > 0L -> totalMinutes.toString() + " 分"
+        else -> "不足 1 分"
+    }
+}
+
 /** 时长（排行行）：紧凑写法，省掉两个空格给条宽。 */
 internal fun formatUsageCompact(ms: Long): String {
     if (ms <= 0L) return "0分"
