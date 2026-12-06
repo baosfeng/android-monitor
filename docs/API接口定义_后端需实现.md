@@ -1,6 +1,6 @@
 # Android Monitor — 后端 REST API 接口文档
 
-> 供后端实现，是**接口契约**不是实现状态。客户端当前**一个请求都不发**：`EventReporter.registerDevice()` 封装完整但无调用方（`ServiceContainer` 只 lazy 定义），`uploadBatch()` 是二期桩（恒返回 `Result.success(0)`），`heartbeat()` 也无调用方。
+> 供后端实现，是**接口契约**不是实现状态。客户端实现进度：事件批量上报 `/events` 已接入（`AlarmReceiver` 每分钟心跳触发 `uploadBatch`，仅在持有 Auth Token 时发请求）；`registerDevice()` 与 `heartbeat()` 的调用侧封装完整，但当前没有调用点。
 > Base URL 由构建配置 `SERVER_BASE_URL` 指定（末尾自动补 `/`）；`Content-Type: application/json`；UTF-8；除设备注册外均需 `Authorization: Bearer <token>`。
 
 统一响应体：
@@ -14,7 +14,7 @@
 | # | 方法 | 路径 | 认证 | 用途 |
 |---|---|---|---|---|
 | 1 | POST | `/devices` | 无 | 设备注册，获取 Token（**客户端已有封装，尚无调用方**） |
-| 2 | POST | `/events` | Bearer | 批量上报事件（**客户端二期桩，当前不发**） |
+| 2 | POST | `/events` | Bearer | 批量上报事件（**客户端已接入，需 Auth Token**） |
 | 3 | GET | `/heartbeat` | Bearer | 心跳保活，同步动态配置（**客户端无调用方**） |
 
 ## 1. 设备注册 `POST /devices`

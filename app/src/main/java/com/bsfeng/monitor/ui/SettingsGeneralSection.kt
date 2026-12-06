@@ -5,7 +5,7 @@ package com.bsfeng.monitor.ui
 //
 // 为什么这六项放一起：它们回答的是同一个问题——「采集到底在不在跑、跑的前提缺不缺」，
 // 与「开了哪个功能」（功能开关页）不是一件事。只读项用状态角标而不是开关：
-// UsageTracker 随无障碍服务无条件轮询、EventReporter.uploadBatch 是二期桩，
+// UsageTracker 随无障碍服务无条件轮询、上报由心跳自动触发（有 Token 才发），
 // 做成开关只会是「拨一下就弹回」的假开关（设计规范 §5.3）。
 
 import android.content.Intent
