@@ -24,9 +24,7 @@ class EventReporter(private val context: Context) {
      * 真机上这条链每分钟跑一次，是后台唤醒的固定成本。
      */
     suspend fun pendingCount(): Int = withContext(Dispatchers.IO) {
-        runCatching { db.readableDatabase.rawQuery(
-            "SELECT COUNT(*) FROM records WHERE uploaded = 0", null,
-        ).use { if (it.moveToFirst()) it.getInt(0) else 0 } }.getOrDefault(0)
+        runCatching { recordStore.unuploadedCount() }.getOrDefault(0)
     }
 
     suspend fun uploadBatch(): Result<Int> = withContext(Dispatchers.IO) {

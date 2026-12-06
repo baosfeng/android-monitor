@@ -9,6 +9,11 @@ import org.json.JSONObject
 
 class RecordStore(private val db: DatabaseHelper) {
 
+    private companion object {
+        /** 待传谓词：v7 之前的老行可能是 NULL，v7 迁移会把它们填 0；查询侧两处必须同口径。 */
+        const val UNUPLOADED_WHERE = "uploaded IS NULL OR uploaded = 0"
+    }
+
     fun insert(record: Record) {
         val cv = ContentValues().apply {
             put("id", record.id)
@@ -130,7 +135,7 @@ class RecordStore(private val db: DatabaseHelper) {
         val db = db.readableDatabase
         val list = mutableListOf<Record>()
         // SQL LIMIT 直接限制行数，避免大 backlog 时全表反序列化。
-        db.query("records", null, "uploaded IS NULL OR uploaded = 0", null, null, null, "timestamp ASC", capped.toString())
+        db.query("records", null, UNUPLOADED_WHERE, null, null, null, "timestamp ASC", capped.toString())
             .use { cursor ->
                 while (cursor.moveToNext()) {
                     list.add(mapRecord(cursor))
@@ -138,6 +143,14 @@ class RecordStore(private val db: DatabaseHelper) {
             }
         return list
     }
+
+    /**
+     * 待传条数（只读 COUNT，不读行）。
+     *
+     * 心跳每拍用它判「要不要建连接」；与 [getUnuploaded] 共用 [UNUPLOADED_WHERE]，
+     * 避免两处谓词各写一份（旧实现一处 `uploaded = 0`、一处 `IS NULL OR = 0`）。
+     */
+    fun unuploadedCount(): Int = countWhere(UNUPLOADED_WHERE, emptyArray())
 
     /**
      * 把 [ids] 对应的记录标记为已上传。上报成功后调用；失败路径绝不调用。

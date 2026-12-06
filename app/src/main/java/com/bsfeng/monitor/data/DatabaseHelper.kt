@@ -18,7 +18,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
     companion object {
         private const val DATABASE_NAME = "monitor.db"
         /** 公开给测试做「版本无关」断言（与 FinanceDatabaseHelper.DATABASE_VERSION 同口径）。 */
-        const val DATABASE_VERSION = 8
+        const val DATABASE_VERSION = 9
         private const val TABLE_RECORDS = "records"
 
         /** 局域网互传任务历史表（v4 新增）。 */
@@ -114,6 +114,15 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS idx_records_type_ts ON $TABLE_RECORDS(type, timestamp)",
         )
+        // 待传队列：心跳每拍一条 COUNT(*) WHERE uploaded = 0（EventReporter.pendingCount），
+        // 1.7 万行时全表扫。复合索引顺带支撑 getUnuploaded 的 ORDER BY timestamp。
+        // uploaded 列是 v7 才有的：极简老库没有该列时跳过，不能让启动崩。
+        if (hasColumn(db, TABLE_RECORDS, "uploaded")) {
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS idx_records_uploaded_ts " +
+                    "ON $TABLE_RECORDS(uploaded, timestamp)",
+            )
+        }
     }
 
     /** 互传任务历史表（幂等创建，onCreate / onUpgrade 共用）。 */
@@ -168,6 +177,10 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
         }
         if (oldVersion < 8) {
             // v8：补读路径复合索引（幂等；老库升级到这里会补建，不必等下次 onCreate）
+            createIndexes(db)
+        }
+        if (oldVersion < 9) {
+            // v9：待传队列索引（心跳每拍 COUNT(uploaded=0)，无索引就是全表扫）
             createIndexes(db)
         }
     }
