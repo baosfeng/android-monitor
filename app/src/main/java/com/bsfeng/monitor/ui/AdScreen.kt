@@ -34,7 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -153,18 +153,18 @@ fun AdScreen(
     adViewModel: AdViewModel = viewModel(),
     onOpenRules: (() -> Unit)? = null,
 ) {
-    val records by adViewModel.skipRecords.collectAsState()
-    val totalCount by adViewModel.totalCount.collectAsState()
-    val confirmedCount by adViewModel.confirmedCount.collectAsState()
-    val todayCount by adViewModel.todayCount.collectAsState()
-    val lastSkipAt by adViewModel.lastSkipAt.collectAsState()
-    val dailyCounts7 by adViewModel.dailyCounts7.collectAsState()
-    val isLoading by adViewModel.isLoading.collectAsState()
-    val loadError by adViewModel.loadError.collectAsState()
-    val windowStart by adViewModel.windowStart.collectAsState()
+    val records by adViewModel.skipRecords.collectAsStateWithLifecycle()
+    val totalCount by adViewModel.totalCount.collectAsStateWithLifecycle()
+    val confirmedCount by adViewModel.confirmedCount.collectAsStateWithLifecycle()
+    val todayCount by adViewModel.todayCount.collectAsStateWithLifecycle()
+    val lastSkipAt by adViewModel.lastSkipAt.collectAsStateWithLifecycle()
+    val dailyCounts7 by adViewModel.dailyCounts7.collectAsStateWithLifecycle()
+    val isLoading by adViewModel.isLoading.collectAsStateWithLifecycle()
+    val loadError by adViewModel.loadError.collectAsStateWithLifecycle()
+    val windowStart by adViewModel.windowStart.collectAsStateWithLifecycle()
     // 档位（今日 / 近 7 天 / 近 30 天）：VM 持有；三档统计一次取齐，切档零查库
-    val period by adViewModel.period.collectAsState()
-    val periodStatsSet by adViewModel.periodStats.collectAsState()
+    val period by adViewModel.period.collectAsStateWithLifecycle()
+    val periodStatsSet by adViewModel.periodStats.collectAsStateWithLifecycle()
     val currentStats = periodStatsSet.of(period)
     // 当前档的逐桶跳过次数（今日 24 小时 / 7·30 天逐日）
     val periodSeries = currentStats.events
@@ -186,7 +186,7 @@ fun AdScreen(
     var lastRowRequester by remember { mutableStateOf<FocusRequester?>(null) }
     val refreshRotation = remember { Animatable(0f) }
 
-    // 进屏不额外调 loadData()：VM 的订阅轮询在首个订阅者（下面的 collectAsState）到来时
+    // 进屏不额外调 loadData()：VM 的订阅轮询在首个订阅者（下面的 collectAsStateWithLifecycle）到来时
     // 立刻先跑一轮。两处都调会让进屏瞬间并发两次同样的查询（真机日志里是两条 query1），
     // 白付一次 30 天取数 + JSON 反序列化。
     // 骨架窗口：重试按钮已被骨架替换，窗口内不可连点；窗口结束按真实 loadError / 数据回落。
