@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -360,10 +361,16 @@ fun MainScreen(
         }
 
         selected?.let { record ->
+            // 抽屉里的「前后 5 分钟」：换一条就重查（key 用 id，不重算 timestamp）
+            val neighbors by produceState(emptyList<Record>(), record.id) {
+                value = viewModel.contextAround(record)
+            }
             EventDetailSheet(
                 record = record,
                 toast = toast,
                 onDismiss = { closeSheet() },
+                neighbors = neighbors,
+                onSelectNeighbor = { selected = it },
             )
         }
 

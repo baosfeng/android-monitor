@@ -8,6 +8,7 @@ import com.bsfeng.monitor.domain.model.Record
 import com.bsfeng.monitor.domain.model.RecordType
 import com.bsfeng.monitor.record.AppUsageStat
 import com.bsfeng.monitor.record.RecordAggregates
+import com.bsfeng.monitor.device.EventNeighborhood
 import com.bsfeng.monitor.record.RecordPageCursor
 import com.bsfeng.monitor.service.MonitorAccessibilityService
 import com.bsfeng.monitor.skip.SkipConfig
@@ -419,4 +420,18 @@ class MainViewModel : ViewModel() {
     }
 
     fun getDeviceId(): String = AppUtils.getDeviceId()
+
+    /**
+     * 抽屉打开时取「前后 5 分钟」的上下文事件（含当前条，按时间升序）。
+     *
+     * 走库而不是走当前列表：±5 分钟里的事件可能落在筛选之外、也可能还没分页加载，
+     * 用内存里的那几页算出来的上下文会缺条却看不出来。
+     */
+    suspend fun contextAround(record: Record): List<Record> = withContext(Dispatchers.IO) {
+        val half = EventNeighborhood.WINDOW_MS
+        val raw = runCatching {
+            store.queryByDate(record.timestamp - half, record.timestamp + half + 1)
+        }.getOrDefault(emptyList())
+        EventNeighborhood.around(raw, record)
+    }
 }

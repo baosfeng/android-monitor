@@ -21,14 +21,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import com.bsfeng.monitor.domain.model.Record
+import com.bsfeng.monitor.domain.model.RecordType
 import com.bsfeng.monitor.ui.components.Badge
 import com.bsfeng.monitor.ui.components.BottomSheet
 import com.bsfeng.monitor.ui.components.ToastHostState
 import com.bsfeng.monitor.ui.live.DetailRow
 import com.bsfeng.monitor.ui.live.PLACEHOLDER
 import com.bsfeng.monitor.ui.live.detailOr
+import com.bsfeng.monitor.ui.live.EventContextList
 import com.bsfeng.monitor.ui.live.formatClockSec
 import com.bsfeng.monitor.ui.live.formatDurationMs
+import com.bsfeng.monitor.ui.live.recordTypeLabel
 import com.bsfeng.monitor.ui.live.recordSubtitle
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 import org.json.JSONObject
@@ -69,6 +72,8 @@ fun EventDetailSheet(
     record: Record,
     toast: ToastHostState,
     onDismiss: () -> Unit,
+    neighbors: List<Record> = emptyList(),
+    onSelectNeighbor: (Record) -> Unit = {},
 ) {
     val t = LocalDesignTokens.current
     val clipboard = LocalClipboardManager.current
@@ -93,7 +98,13 @@ fun EventDetailSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Badge(if (isNotification) "NOTIFICATION" else "PAGE")
+                    Badge(
+                        when {
+                            isNotification -> "NOTIFICATION"
+                            record.isPageEvent() -> "PAGE"
+                            else -> RecordType.toString(record.type)
+                        },
+                    )
                 }
                 Spacer(Modifier.height(t.space3))
                 if (isNotification) {
@@ -105,7 +116,7 @@ fun EventDetailSheet(
                     DetailRow("来源", detailOrDash(record, "source").let {
                         if (it == PLACEHOLDER) recordSubtitle(record) else it
                     })
-                } else {
+                } else if (record.isPageEvent()) {
                     DetailRow("发生时间", formatClockSec(record.timestamp), first = true)
                     DetailRow("页面标题", detailOrDash(record, "page_title"))
                     DetailRow("页面指纹", detailOrDash(record, "page_fingerprint"))
@@ -115,6 +126,28 @@ fun EventDetailSheet(
                         detailOrDash(record, "clicks") + " / " + detailOrDash(record, "swipes"),
                     )
                     DetailRow("来源", recordSubtitle(record))
+                } else {
+                    // 其余类型（定位 / 充电 / 屏幕 / 应用使用 …）没有页面字段：
+                    // 强行套页面口径会显示一排「—」，把类型自身能说明的字段挤没了
+                    DetailRow("发生时间", formatClockSec(record.timestamp), first = true)
+                    DetailRow("事件类型", recordTypeLabel(record.type))
+                    DetailRow("动作", record.action)
+                    record.duration?.let { DetailRow("持续时长", formatDurationMs(it)) }
+                    record.detail?.get("package_name")?.takeIf { it.isNotBlank() }
+                        ?.let { DetailRow("包名", it) }
+                    record.detail?.get("level")?.takeIf { it.isNotBlank() }
+                        ?.let { DetailRow("电量", it + "%") }
+                    record.detail?.get("ssid")?.takeIf { it.isNotBlank() }
+                        ?.let { DetailRow("Wi-Fi", it) }
+                    DetailRow("来源", recordSubtitle(record))
+                }
+                if (neighbors.size > 1) {
+                    Spacer(Modifier.height(t.space3))
+                    EventContextList(
+                        neighbors = neighbors,
+                        currentId = record.id,
+                        onSelect = onSelectNeighbor,
+                    )
                 }
                 Spacer(Modifier.height(t.space4))
                 Row(horizontalArrangement = Arrangement.spacedBy(t.space3)) {
