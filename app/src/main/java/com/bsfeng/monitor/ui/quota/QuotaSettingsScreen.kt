@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -149,12 +150,16 @@ fun QuotaSettingsScreen(
                     title = "额度设置",
                     onBack = requestBack,
                     modifier = Modifier.focusRequester(titleFocus).focusable(),
+                    // 透明底：铺 surface 会把页面切成「白导航条 + 下面渐变」两段（验证器页同款）
+                    background = false,
                 )
             }
             Column(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    // 滚到底的「保存全部」不该被手势条压住：底色仍铺到屏幕底，内容上抬
+                    .navigationBarsPadding()
                     .testTag("s19-content")
                     .verticalScroll(rememberScrollState()),
             ) {
