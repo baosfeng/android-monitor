@@ -3763,7 +3763,7 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
 .screen.s29 :is(.meta,.row-sub,.row-tail,.chip,.st-desc,.group-label){font-size:max(var(--text-sm),14px)}
 .screen.s29 button:focus-visible{outline:var(--focus-ring);outline-offset:2px}
 
-/* 档位：隐藏 radio + label + :checked（与 s07 的 .s07-periodbar 同一写法） */
+/* 档位：隐藏 radio + label + :checked（与 s07 同一写法） */
 #s29 .od-ctl{display:none}
 #s29 .s29-periodbar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--space-1);padding:var(--space-1);border:1px solid var(--border-soft);border-radius:var(--radius-pill);background:color-mix(in srgb,var(--fg) 5%,transparent)}
 #s29 .s29-periodbar > label{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tap-min);border:0;border-radius:var(--radius-pill);background:transparent;color:var(--muted);font:inherit;font-size:var(--text-sm);cursor:pointer;transition:background var(--dur-state) var(--ease-standard),color var(--dur-state) var(--ease-standard)}
@@ -3771,56 +3771,91 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
 #s29-period-week:checked ~ .content .s29-periodbar > :nth-child(2),
 #s29-period-month:checked ~ .content .s29-periodbar > :nth-child(3){background:var(--surface);color:var(--fg);font-weight:600;box-shadow:var(--elev-1)}
 #s29 .s29-pane{display:none}
-#s29-period-day:checked ~ .content .s29-pane[data-unit="day"],
-#s29-period-week:checked ~ .content .s29-pane[data-unit="week"],
-#s29-period-month:checked ~ .content .s29-pane[data-unit="month"]{display:block}
+#s29-period-day:checked ~ .content .s29-pane[data-unit='day'],
+#s29-period-week:checked ~ .content .s29-pane[data-unit='week'],
+#s29-period-month:checked ~ .content .s29-pane[data-unit='month']{display:block}
 
-/* 三格 KPI：屏幕时间 / 流量 / 充电 */
-.s29-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2)}
-.s29-kpi{display:flex;flex-direction:column;gap:2px;padding:var(--space-3);border-radius:var(--radius-md);background:var(--surface);border:1px solid var(--border-soft);min-width:0}
-.s29-kpi-k{font-size:var(--text-xs);color:var(--muted);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.s29-kpi-v{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:var(--text-lg);font-weight:700;line-height:1.1;letter-spacing:-.02em;white-space:nowrap}
-.s29-kpi-v small{font-size:var(--text-xs);font-weight:400;color:var(--muted);margin-left:2px}
-.s29-kpi-s{font-size:var(--text-xs);color:var(--muted);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 主卡：大数字 + 对比徽标 + 趋势柱 */
+.s29-trend-top{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--space-3)}
+.s29-trend-label{font-size:var(--text-xs);color:var(--muted)}
+.s29-big{font-size:var(--text-xl);font-weight:600;letter-spacing:-.6px;line-height:1.1;margin-top:var(--space-1);font-variant-numeric:tabular-nums}
+.s29-big > small{font-size:var(--text-sm);font-weight:500;color:var(--fg-2);margin:0 2px 0 3px}
+.s29-delta{display:inline-flex;align-items:center;gap:var(--space-1);padding:5px var(--space-2);border-radius:var(--radius-pill);font-size:var(--text-xs);background:color-mix(in srgb,var(--chart-1) 14%,transparent);color:var(--chart-1-ink);white-space:nowrap}
+.s29-trend-meta{font-size:var(--text-xs);color:var(--muted);margin-top:var(--space-1);text-align:right}
 
-/* 排行条（复用 s07-rank 的形态，独立命名） */
-.s29-rank{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-1)}
-.s29-rank > li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--space-2);min-height:var(--tap-min);padding:0 var(--space-2);border-radius:var(--radius-md)}
-.s29-rank > li.is-on{background:color-mix(in srgb,var(--fg) 7%,transparent)}
-.s29-rank-name{display:inline-flex;align-items:center;gap:var(--space-2);font-size:var(--text-sm);color:var(--fg-2);white-space:nowrap;max-width:112px;overflow:hidden;text-overflow:ellipsis}
+/* 趋势柱：24 根（今日）/ 7 根 / 30 根，高度由 --h 给 */
+.s29-bars{display:flex;align-items:flex-end;gap:3px;height:calc(var(--space-8) * 3 - var(--space-2));margin-top:var(--space-3)}
+.s29-bars > i{flex:1;display:block;height:var(--h,0%);border-radius:var(--radius-sm) var(--radius-sm) 1px 1px;background:color-mix(in srgb,var(--chart-1) 30%,transparent)}
+.s29-bars > i.is-now{background:linear-gradient(180deg,color-mix(in srgb,var(--chart-1) 62%,var(--surface)),var(--chart-1))}
+.s29-bars-x{display:flex;justify-content:space-between;margin-top:var(--space-1);font-size:var(--text-xs);color:var(--muted)}
+
+/* 三格指标（流量 / 充电 / 放电）：卡片 14 圆角、无边界 */
+.s29-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2);margin-top:var(--space-3)}
+.s29-kpi{border-radius:var(--radius-lg);background:var(--surface);border:1px solid var(--border-soft);padding:var(--space-3)}
+.s29-kpi-k{display:inline-flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);color:var(--muted)}
+.s29-kpi-k[data-tone='flow']{color:var(--chart-2-ink)}
+.s29-kpi-k[data-tone='charge']{color:var(--chart-4-ink)}
+.s29-kpi-k[data-tone='drain']{color:var(--chart-6-ink)}
+.s29-kpi-v{font-size:var(--text-base);font-weight:600;margin-top:var(--space-1);font-variant-numeric:tabular-nums}
+.s29-kpi-s{font-size:var(--text-xs);color:var(--muted);margin-top:2px}
+.s29-kpi-split{display:flex;height:5px;border-radius:var(--radius-pill);overflow:hidden;margin-top:var(--space-1);background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.s29-kpi-split > i{display:block;height:100%}
+.s29-kpi-split > i:first-child{background:var(--chart-2)}
+.s29-kpi-split > i:last-child{background:color-mix(in srgb,var(--chart-2) 42%,transparent)}
+
+/* 应用图标：身份色压暗档 + 白字（原色上白字过不了 4.5:1） */
+.s29-ico{width:var(--space-6);height:var(--space-6);border-radius:var(--radius-sm);display:grid;place-items:center;font-size:var(--text-xs);font-weight:600;color:var(--app-on);flex:0 0 auto;background:var(--chart-1-ink)}
+.s29-ico[data-app='douyin']{background:var(--app-douyin-ink)}
+.s29-ico[data-app='xhs']{background:var(--app-xhs-ink)}
+.s29-ico[data-app='wechat']{background:var(--app-wechat-ink)}
+.s29-ico[data-app='quark']{background:var(--chart-2-ink)}
+.s29-ico[data-app='fly']{background:var(--chart-4-ink)}
+
+/* 时段热条：24 格，透明度由 --a 给 */
+.s29-heat{display:flex;gap:2px;margin-top:var(--space-2)}
+.s29-heat > i{flex:1;display:block;height:calc(var(--space-8) - 2px);border-radius:var(--radius-sm);background:color-mix(in srgb,var(--chart-1) calc(var(--a,12) * 1%),transparent)}
+.s29-heat-sum{display:flex;justify-content:space-between;margin-top:var(--space-2);font-size:var(--text-xs);color:var(--muted)}
+
+/* 排行行：名称 96 / 条自适应 / 数值 64 右对齐（数值列等宽，不随位数漂） */
+.s29-rank{list-style:none;margin:0;padding:0;display:grid}
+.s29-rank > li{display:grid;grid-template-columns:96px minmax(0,1fr) 64px;align-items:center;gap:var(--space-2);min-height:var(--tap-min);border-radius:var(--radius-md)}
+.s29-rank-name{display:inline-flex;align-items:center;gap:var(--space-2);min-width:0;font-size:var(--text-sm);color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .s29-rank-track{position:relative;height:var(--space-2);border-radius:var(--radius-pill);background:color-mix(in srgb,var(--fg) 8%,transparent)}
 .s29-rank-track > i{position:absolute;inset:0 auto 0 0;border-radius:var(--radius-pill);background:var(--chart-1)}
-.s29-rank-amt{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:var(--text-sm);font-weight:600;color:var(--fg-2);white-space:nowrap}
+.s29-rank-amt{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:var(--text-xs);color:var(--fg-2);text-align:right;white-space:nowrap}
 
-/* 流量：同一根条里叠移动（实色）+ WiFi（浅色），右侧给合计 */
-.s29-flow-track{position:relative;height:var(--space-2);border-radius:var(--radius-pill);background:color-mix(in srgb,var(--fg) 8%,transparent);overflow:hidden}
-.s29-flow-track > i{position:absolute;inset:0 auto 0 0;border-radius:var(--radius-pill)}
-.s29-flow-mobile{background:var(--chart-1)}
-.s29-flow-wifi{background:color-mix(in srgb,var(--chart-1) 42%,transparent)}
+/* 流量条：同一根里叠移动（实色）+ WiFi（浅档），按最大应用归一 */
+.s29-flow{margin-top:var(--space-2)}
 .s29-flowlegend{display:flex;align-items:center;gap:var(--space-3);font-size:var(--text-xs);color:var(--muted)}
 .s29-flowlegend span{display:inline-flex;align-items:center;gap:var(--space-1)}
 .s29-dot{width:var(--space-2);height:var(--space-2);border-radius:var(--radius-pill);display:inline-block}
+.s29-flow-mobile{background:var(--chart-2)}
+.s29-flow-wifi{background:color-mix(in srgb,var(--chart-2) 42%,transparent)}
+.s29-flow-track{position:relative;height:var(--space-2);border-radius:var(--radius-pill);background:color-mix(in srgb,var(--fg) 8%,transparent);overflow:hidden;display:flex}
+.s29-flow-track > i{display:block;height:100%}
+.s29-flow-track > .m{background:var(--chart-2)}
+.s29-flow-track > .w{background:color-mix(in srgb,var(--chart-2) 42%,transparent)}
 
-/* 充电区间：一行一次，四段对齐 */
-.s29-charge{display:grid;gap:var(--space-2)}
-.s29-charge-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:var(--space-2);padding:var(--space-2) 0;border-top:1px solid var(--border-soft)}
-.s29-charge-row:first-child{border-top:0}
-.s29-charge-row > span:first-child{display:grid;gap:2px;min-width:0}
-.s29-charge-when{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:var(--text-sm);color:var(--fg-2)}
-.s29-charge-sub{font-size:var(--text-xs);color:var(--muted);line-height:1.3}
-.s29-charge-rate{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:var(--text-sm);font-weight:600;color:var(--fg-2);white-space:nowrap}
-
-/* 耗电两行：放电速率 / 最低电量 */
-.s29-drain{display:grid;gap:var(--space-2)}
-.s29-drain-row{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3)}
-.s29-drain-row b{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:var(--text-base)}
-.s29-drain-row span{font-size:var(--text-sm);color:var(--muted)}
-
-/* 底部说明：口径一句话 */
+/* 电池：7 日充电柱 + 充电段时间轴 */
+.s29-batt-sum{display:flex;gap:var(--space-5)}
+.s29-batt-sum > div > span{display:block;font-size:var(--text-xs);color:var(--muted)}
+.s29-batt-sum b{display:block;font-size:var(--text-base);font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.s29-charge-bars{display:flex;align-items:flex-end;gap:var(--space-2);height:calc(var(--space-8) * 2 - var(--space-1));margin-top:var(--space-3)}
+.s29-charge-bars > i{flex:1;display:block;height:var(--h,0%);border-radius:var(--radius-sm) var(--radius-sm) 1px 1px;background:color-mix(in srgb,var(--chart-4) 30%,transparent)}
+.s29-charge-bars > i.is-now{background:linear-gradient(180deg,color-mix(in srgb,var(--chart-4) 62%,var(--surface)),var(--chart-4))}
+.s29-seg{display:flex;gap:var(--space-1);margin-top:var(--space-2)}
+.s29-seg > i{display:block;height:var(--space-4);border-radius:var(--radius-sm);background:color-mix(in srgb,var(--chart-4) 45%,transparent)}
+.s29-seg > i.is-idle{background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.s29-seg > i.is-open{background:var(--chart-4)}
 .s29-note{font-size:var(--text-xs);color:var(--muted);line-height:1.45;margin:var(--space-2) 0 0}
 
-/* 未授权态（卡内）：与上面的图例、排行互斥，提示 + 去授权同屏 */
+/* 未授权态（卡内）：与图例、排行互斥 */
 .s29-flow-need{display:grid;gap:var(--space-2);justify-items:start;margin-top:var(--space-2)}
+/* 卡片之间：档位栏与首卡、卡与卡 */
+.s29-pane > .card:first-child,.s29-gap{margin-top:var(--space-3)}
+.s29-pane > .card + .card{margin-top:var(--space-3)}
+.s29-more{min-height:var(--tap-min);margin-top:var(--space-1)}
+.s29-rank.mt-2{margin-top:var(--space-2)}
 </style>
 
 </head>
@@ -12245,27 +12280,17 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
 </section>
 
 <section class="screen s29" data-screen="s29" data-title="设备使用" id="s29" data-od-id="screen-s29">
-  <!-- 档位主控（照 s07）：默认「今日」 -->
   <input class="od-ctl" type="radio" name="s29-period" id="s29-period-day" checked />
   <input class="od-ctl" type="radio" name="s29-period" id="s29-period-week" />
   <input class="od-ctl" type="radio" name="s29-period" id="s29-period-month" />
 
   <div class="content pad" data-od-id="s29-content">
 
-    <!-- 加载态 -->
     <div class="st-loading" data-state-when="loading" data-od-id="s29-loading">
-      <div class="card">
-        <div class="sk w-60 tall"></div>
-        <div class="sk w-100"></div>
-        <div class="sk w-80"></div>
-      </div>
-      <div class="card mt-3">
-        <div class="sk w-100 tall"></div>
-        <div class="sk w-60"></div>
-      </div>
+      <div class="card"><div class="sk w-60 tall"></div><div class="sk w-100"></div><div class="sk w-80"></div></div>
+      <div class="card mt-2"><div class="sk w-100 tall"></div><div class="sk w-60"></div></div>
     </div>
 
-    <!-- 空态 -->
     <div class="st-empty" data-state-when="empty" data-od-id="s29-empty">
       <span class="st-icon" aria-hidden><svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="12" rx="2.5"/><path d="M8 20.5h8"/></svg></span>
       <p class="st-title">还没有使用记录</p>
@@ -12273,7 +12298,6 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
       <button class="btn" type="button" onclick="App.toast('正在打开系统「使用情况访问」…')" data-od-id="s29-empty-grant">开启使用情况访问</button>
     </div>
 
-    <!-- 错误态 -->
     <div class="st-error" data-state-when="error" data-od-id="s29-error">
       <span class="st-icon" aria-hidden><svg viewBox="0 0 24 24"><path d="M12 3.6 21 19.4H3z"/><path d="M12 9.6v4.2"/><path d="M12 16.6v.6"/></svg></span>
       <p class="st-title">设备数据读取失败</p>
@@ -12281,230 +12305,187 @@ button.row,button.list-row,a.row,a.list-row{font:inherit;font-size:var(--text-ba
       <button class="btn btn-ghost" type="button" onclick="App.toast('正在重新读取…')" data-od-id="s29-error-retry">重试</button>
     </div>
 
-    <!-- 正常态 -->
     <div data-state-hide="loading empty error" data-od-id="s29-body">
-
       <div class="s29-periodbar" role="tablist" aria-label="统计档位" data-od-id="s29-periodbar">
         <label for="s29-period-day" data-od-id="s29-period-day">今日</label>
         <label for="s29-period-week" data-od-id="s29-period-week">近 7 日</label>
         <label for="s29-period-month" data-od-id="s29-period-month">近 30 日</label>
       </div>
 
-      <!-- ═══ 今日 ═══ -->
-      <div class="s29-pane" data-unit="day" data-od-id="s29-pane-day">
-        <div class="s29-kpis mt-3" data-od-id="s29-kpis-day">
-          <div class="s29-kpi" data-od-id="s29-kpi-screen">
-            <span class="s29-kpi-k">屏幕时间</span>
-            <span class="s29-kpi-v">6<small>时</small>12<small>分</small></span>
-            <span class="s29-kpi-s">比昨天多 48 分</span>
-          </div>
-          <div class="s29-kpi" data-od-id="s29-kpi-flow">
-            <span class="s29-kpi-k">流量</span>
-            <span class="s29-kpi-v">1.5<small>GB</small></span>
-            <span class="s29-kpi-s">移动 640 MB</span>
-          </div>
-          <div class="s29-kpi" data-od-id="s29-kpi-charge">
-            <span class="s29-kpi-k">充电</span>
-            <span class="s29-kpi-v">71<small>分</small></span>
-            <span class="s29-kpi-s">2 次</span>
-          </div>
-        </div>
+<div class="s29-pane" data-unit="day" data-od-id="s29-pane-day">
+  <div class="card" data-od-id="s29-trend-day">
+    <div class="s29-trend-top">
+      <div><div class="s29-trend-label">屏幕时间</div><div class="s29-big">5<small>时</small>0<small>分</small></div></div>
+      <div><span class="s29-delta">+58 分</span><div class="s29-trend-meta">较 7 日均值</div></div>
+    </div>
+    <div class="s29-bars"><i style="--h:0%"></i><i style="--h:0%"></i><i style="--h:0%"></i><i style="--h:0%"></i><i style="--h:0%"></i><i style="--h:7%"></i><i style="--h:17%"></i><i style="--h:28%"></i><i style="--h:39%"></i><i style="--h:46%"></i><i style="--h:43%"></i><i style="--h:35%"></i><i style="--h:20%"></i><i style="--h:33%"></i><i style="--h:39%"></i><i style="--h:43%"></i><i style="--h:100%" class="is-now"></i><i style="--h:61%"></i><i style="--h:46%"></i><i style="--h:35%"></i><i style="--h:28%"></i><i style="--h:17%"></i><i style="--h:11%"></i><i style="--h:4%"></i></div>
+    <div class="s29-bars-x"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+  </div>
+  <div class="s29-kpis" data-od-id="s29-kpis-day">
+    <div class="s29-kpi" data-od-id="s29-kpi-flow">
+      <span class="s29-kpi-k" data-tone="flow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18.5h16"/><path d="M7 18.5v-5M12 18.5V8M17 18.5V4.5"/></svg>流量</span>
+      <div class="s29-kpi-v">7.8 GB</div>
+      <div class="s29-kpi-split"><i style="width:5%"></i><i style="width:95%"></i></div>
+      <div class="s29-kpi-s">移动 393 MB</div>
+    </div>
+    <div class="s29-kpi" data-od-id="s29-kpi-charge">
+      <span class="s29-kpi-k" data-tone="charge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2.5 5.5 13h5l-1.5 8.5L17.5 11h-5z"/></svg>充电</span>
+      <div class="s29-kpi-v">3 时 40 分</div>
+      <div class="s29-kpi-s">12 次 · 进行中</div>
+    </div>
+    <div class="s29-kpi" data-od-id="s29-kpi-drain">
+      <span class="s29-kpi-k" data-tone="drain"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3.5a8.5 8.5 0 108.5 8.5"/><path d="M12 7.5V12l3 2"/></svg>放电</span>
+      <div class="s29-kpi-v">2.2%/h</div>
+      <div class="s29-kpi-s">今日最低 31%</div>
+    </div>
+  </div>
+  <div class="card s29-gap" data-od-id="s29-apps-day">
+    <div class="row-between"><h2 class="h2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg> 应用时长</h2><span class="meta">共 5 时 0 分</span></div>
+    <p class="s29-note">按小时分布 · 每格 1 小时</p>
+    <div class="s29-heat" data-od-id="s29-apps-hours-day"><i style="--a:8"></i><i style="--a:8"></i><i style="--a:8"></i><i style="--a:8"></i><i style="--a:8"></i><i style="--a:21"></i><i style="--a:31"></i><i style="--a:40"></i><i style="--a:49"></i><i style="--a:54"></i><i style="--a:53"></i><i style="--a:45"></i><i style="--a:32"></i><i style="--a:43"></i><i style="--a:49"></i><i style="--a:53"></i><i style="--a:100"></i><i style="--a:67"></i><i style="--a:54"></i><i style="--a:45"></i><i style="--a:40"></i><i style="--a:31"></i><i style="--a:25"></i><i style="--a:20"></i></div>
+    <div class="s29-heat-sum"><span>上午 1 时 36 分</span><span>下午 2 时 16 分</span><span>晚上 1 时 5 分</span></div>
+    <ul class="s29-rank mt-2" data-od-id="s29-apps-rank-day"><li><span class="s29-rank-name"><i class="s29-ico" data-app="douyin">抖</i>抖音</span><span class="s29-rank-track"><i style="width:100%"></i></span><span class="s29-rank-amt">1时06分</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="xhs">小</i>小红书</span><span class="s29-rank-track"><i style="width:97%"></i></span><span class="s29-rank-amt">1时04分</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="wechat">微</i>微信</span><span class="s29-rank-track"><i style="width:79%"></i></span><span class="s29-rank-amt">52分</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="other">行</i>行为记录</span><span class="s29-rank-track"><i style="width:76%"></i></span><span class="s29-rank-amt">50分</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="quark">夸</i>夸克</span><span class="s29-rank-track"><i style="width:38%"></i></span><span class="s29-rank-amt">25分</span></li></ul>
+    <div class="row-between s29-more" data-od-id="s29-apps-more-day">
+      <span class="row-sub">其余 15 个应用 · 43 分</span>
+      <button class="btn btn-ghost" type="button" onclick="App.toast('展开其余应用')">展开</button>
+    </div>
+  </div>
+  <div class="card s29-gap" data-od-id="s29-flow-day">
+    <div class="row-between"><h2 class="h2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18.5h16"/><path d="M7 18.5v-5M12 18.5V8M17 18.5V4.5"/></svg> 分应用流量</h2><span class="meta">合计 7.8 GB</span></div>
+    <div class="s29-flowlegend mt-1">
+      <span><i class="s29-dot s29-flow-mobile"></i>移动 393 MB</span>
+      <span><i class="s29-dot s29-flow-wifi"></i>WiFi 7.4 GB</span>
+    </div>
+    <ul class="s29-rank mt-2 s29-flow" data-od-id="s29-flow-rank-day"><li><span class="s29-rank-name"><i class="s29-ico" data-app="quark">夸</i>夸克</span><span class="s29-flow-track"><i class="m" style="width:8.0%"></i><i class="w" style="width:92.0%"></i></span><span class="s29-rank-amt">6.2 GB</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="douyin">抖</i>抖音</span><span class="s29-flow-track"><i class="m" style="width:7.4%"></i><i class="w" style="width:2.6%"></i></span><span class="s29-rank-amt">596 MB</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="xhs">小</i>小红书</span><span class="s29-flow-track"><i class="m" style="width:4.3%"></i><i class="w" style="width:2.7%"></i></span><span class="s29-rank-amt">398 MB</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="wechat">微</i>微信</span><span class="s29-flow-track"><i class="m" style="width:1.2%"></i><i class="w" style="width:1.8%"></i></span><span class="s29-rank-amt">161 MB</span></li></ul>
+    <div class="s29-flow-need">
+      <p class="s29-note">需要「使用情况访问」授权后才能按应用拆分流量。</p>
+      <button class="btn btn-ghost" type="button" onclick="App.toast('已跳转系统「使用情况访问」设置')" data-od-id="s29-flow-grant">去授权</button>
+    </div>
+    <p class="s29-note">条形按最大应用归一 · 含后台流量；移动与 WiFi 分开计、不互相抵减。</p>
+  </div>
+</div>
 
-        <div class="card mt-3" data-od-id="s29-apps-day">
-          <div class="row-between">
-            <h2 class="h2">应用时长</h2>
-            <span class="meta">Top 8 · 共 6 时 12 分</span>
-          </div>
-          <ul class="s29-rank mt-2" data-od-id="s29-apps-rank-day">
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>微信</span><span class="s29-rank-track"><i style="width:100%"></i></span><span class="s29-rank-amt">1时42分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>小红书</span><span class="s29-rank-track"><i style="width:57%"></i></span><span class="s29-rank-amt">58分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>Chrome</span><span class="s29-rank-track"><i style="width:45%"></i></span><span class="s29-rank-amt">46分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>抖音</span><span class="s29-rank-track"><i style="width:37%"></i></span><span class="s29-rank-amt">38分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>支付宝</span><span class="s29-rank-track"><i style="width:25%"></i></span><span class="s29-rank-amt">26分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>企业微信</span><span class="s29-rank-track"><i style="width:22%"></i></span><span class="s29-rank-amt">22分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>高德地图</span><span class="s29-rank-track"><i style="width:18%"></i></span><span class="s29-rank-amt">18分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>设置</span><span class="s29-rank-track"><i style="width:12%"></i></span><span class="s29-rank-amt">12分</span></li>
-          </ul>
-          <p class="s29-note">其余 12 个应用合计 30 分。时长按前台停留累计，同一 App 息屏后重新计时。</p>
-        </div>
+<div class="s29-pane" data-unit="week" data-od-id="s29-pane-week">
+  <div class="card" data-od-id="s29-trend-week">
+    <div class="s29-trend-top">
+      <div><div class="s29-trend-label">日均屏幕</div><div class="s29-big">4<small>时</small>2<small>分</small></div></div>
+      <div><span class="s29-delta">共 28 时 15 分</span><div class="s29-trend-meta">最高 今天 · 5 时 0 分</div></div>
+    </div>
+    <div class="s29-bars"><i style="--h:72%"></i><i style="--h:80%"></i><i style="--h:68%"></i><i style="--h:76%"></i><i style="--h:82%"></i><i style="--h:87%"></i><i style="--h:100%" class="is-now"></i></div>
+    <div class="s29-bars-x"><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span><span>今天</span></div>
+  </div>
+  <div class="s29-kpis" data-od-id="s29-kpis-week">
+    <div class="s29-kpi">
+      <span class="s29-kpi-k" data-tone="flow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18.5h16"/><path d="M7 18.5v-5M12 18.5V8M17 18.5V4.5"/></svg>流量</span>
+      <div class="s29-kpi-v">46.5 GB</div>
+      <div class="s29-kpi-split"><i style="width:7%"></i><i style="width:93%"></i></div>
+      <div class="s29-kpi-s">移动 3.1 GB</div>
+    </div>
+    <div class="s29-kpi">
+      <span class="s29-kpi-k" data-tone="charge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2.5 5.5 13h5l-1.5 8.5L17.5 11h-5z"/></svg>充电</span>
+      <div class="s29-kpi-v">1 天 8 时</div>
+      <div class="s29-kpi-s">25 次 · 进行中</div>
+    </div>
+    <div class="s29-kpi">
+      <span class="s29-kpi-k" data-tone="drain"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3.5a8.5 8.5 0 108.5 8.5"/><path d="M12 7.5V12l3 2"/></svg>放电</span>
+      <div class="s29-kpi-v">2.2%/h</div>
+      <div class="s29-kpi-s">7 日最低 29%</div>
+    </div>
+  </div>
+  <div class="card s29-gap" data-od-id="s29-apps-week">
+    <div class="row-between"><h2 class="h2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg> 应用时长</h2><span class="meta">共 28 时 15 分</span></div>
+    <p class="s29-note">按小时分布 · 每格 1 小时（7 日累计）</p>
+    <div class="s29-heat" data-od-id="s29-apps-hours-week"><i style="--a:8"></i><i style="--a:8"></i><i style="--a:8"></i><i style="--a:8"></i><i style="--a:8"></i><i style="--a:8"></i><i style="--a:61"></i><i style="--a:77"></i><i style="--a:68"></i><i style="--a:74"></i><i style="--a:71"></i><i style="--a:81"></i><i style="--a:77"></i><i style="--a:87"></i><i style="--a:94"></i><i style="--a:84"></i><i style="--a:100"></i><i style="--a:94"></i><i style="--a:81"></i><i style="--a:74"></i><i style="--a:71"></i><i style="--a:68"></i><i style="--a:61"></i><i style="--a:61"></i></div>
+    <div class="s29-heat-sum"><span>上午 8 时 40 分</span><span>下午 11 时 20 分</span><span>晚上 8 时 15 分</span></div>
+    <ul class="s29-rank mt-2" data-od-id="s29-apps-rank-week"><li><span class="s29-rank-name"><i class="s29-ico" data-app="xhs">小</i>小红书</span><span class="s29-rank-track"><i style="width:100%"></i></span><span class="s29-rank-amt">8时31分</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="douyin">抖</i>抖音</span><span class="s29-rank-track"><i style="width:96%"></i></span><span class="s29-rank-amt">8时11分</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="wechat">微</i>微信</span><span class="s29-rank-track"><i style="width:43%"></i></span><span class="s29-rank-amt">3时39分</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="other">行</i>行为记录</span><span class="s29-rank-track"><i style="width:20%"></i></span><span class="s29-rank-amt">1时40分</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="quark">夸</i>夸克</span><span class="s29-rank-track"><i style="width:14%"></i></span><span class="s29-rank-amt">1时13分</span></li></ul>
+    <div class="row-between s29-more" data-od-id="s29-apps-more-week">
+      <span class="row-sub">其余 59 个应用 · 5 时 1 分</span>
+      <button class="btn btn-ghost" type="button" onclick="App.toast('展开其余应用')">展开</button>
+    </div>
+  </div>
+  <div class="card s29-gap" data-od-id="s29-flow-week">
+    <div class="row-between"><h2 class="h2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18.5h16"/><path d="M7 18.5v-5M12 18.5V8M17 18.5V4.5"/></svg> 分应用流量</h2><span class="meta">合计 46.5 GB</span></div>
+    <div class="s29-flowlegend mt-1">
+      <span><i class="s29-dot s29-flow-mobile"></i>移动 3.1 GB</span>
+      <span><i class="s29-dot s29-flow-wifi"></i>WiFi 43.4 GB</span>
+    </div>
+    <ul class="s29-rank mt-2 s29-flow" data-od-id="s29-flow-rank-week"><li><span class="s29-rank-name"><i class="s29-ico" data-app="quark">夸</i>夸克</span><span class="s29-flow-track"><i class="m" style="width:4.0%"></i><i class="w" style="width:96.0%"></i></span><span class="s29-rank-amt">27.1 GB</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="douyin">抖</i>抖音</span><span class="s29-flow-track"><i class="m" style="width:4.7%"></i><i class="w" style="width:10.8%"></i></span><span class="s29-rank-amt">4.2 GB</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="xhs">小</i>小红书</span><span class="s29-flow-track"><i class="m" style="width:2.5%"></i><i class="w" style="width:8.9%"></i></span><span class="s29-rank-amt">3.1 GB</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="wechat">微</i>微信</span><span class="s29-flow-track"><i class="m" style="width:3.0%"></i><i class="w" style="width:3.6%"></i></span><span class="s29-rank-amt">1.8 GB</span></li></ul>
+    <div class="s29-flow-need">
+      <p class="s29-note">需要「使用情况访问」授权后才能按应用拆分流量。</p>
+      <button class="btn btn-ghost" type="button" onclick="App.toast('已跳转系统「使用情况访问」设置')" >去授权</button>
+    </div>
+    <p class="s29-note">条形按最大应用归一 · 含后台流量；移动与 WiFi 分开计、不互相抵减。</p>
+  </div>
+</div>
 
-        <div class="card mt-3" data-od-id="s29-flow-day">
-          <div class="row-between">
-            <h2 class="h2">分应用流量</h2>
-            <span class="meta">合计 1.5 GB</span>
-          </div>
-          <div class="s29-flowlegend mt-1">
-            <span><i class="s29-dot s29-flow-mobile"></i>移动 640 MB</span>
-            <span><i class="s29-dot s29-flow-wifi"></i>WiFi 860 MB</span>
-          </div>
-          <ul class="s29-rank mt-2" data-od-id="s29-flow-rank-day">
-            <li><span class="s29-rank-name">抖音</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:30%"></i><i class="s29-flow-wifi" style="left:30%;width:11%"></i></span><span class="s29-rank-amt">440M</span></li>
-            <li><span class="s29-rank-name">小红书</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:17%"></i><i class="s29-flow-wifi" style="left:17%;width:22%"></i></span><span class="s29-rank-amt">420M</span></li>
-            <li><span class="s29-rank-name">Chrome</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:6%"></i><i class="s29-flow-wifi" style="left:6%;width:35%"></i></span><span class="s29-rank-amt">410M</span></li>
-            <li><span class="s29-rank-name">微信</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:4%"></i><i class="s29-flow-wifi" style="left:4%;width:8%"></i></span><span class="s29-rank-amt">120M</span></li>
-            <li><span class="s29-rank-name">B 站</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:11%"></i></span><span class="s29-rank-amt">110M</span></li>
-          </ul>
-          <p class="s29-note">按系统流量统计读取，含后台流量；移动数据与 WiFi 分开计，同一时段的双计已去重。</p>
-          <!-- 未授权态：整页空态只在一条记录都没有时出现，有使用记录却没授权时入口落在卡内 -->
-          <div class="s29-flow-need">
-            <p class="s29-note">需要「使用情况访问」授权后才能按应用拆分流量。</p>
-            <button class="btn btn-ghost" type="button" onclick="App.toast('已跳转系统「使用情况访问」设置')" data-od-id="s29-flow-grant">去授权</button>
-          </div>
-        </div>
-      </div>
+<div class="s29-pane" data-unit="month" data-od-id="s29-pane-month">
+  <div class="card" data-od-id="s29-trend-month">
+    <div class="s29-trend-top">
+      <div><div class="s29-trend-label">日均屏幕</div><div class="s29-big">4<small>时</small>33<small>分</small></div></div>
+      <div><span class="s29-delta">共 136 时 55 分</span><div class="s29-trend-meta">最高 11 月 18 日 · 8 时 12 分</div></div>
+    </div>
+    <div class="s29-bars"><i style="--h:51%"></i><i style="--h:45%"></i><i style="--h:78%"></i><i style="--h:65%"></i><i style="--h:60%"></i><i style="--h:93%"></i><i style="--h:100%"></i><i style="--h:71%"></i><i style="--h:68%"></i><i style="--h:60%"></i><i style="--h:50%"></i><i style="--h:57%"></i><i style="--h:70%"></i><i style="--h:74%"></i><i style="--h:65%"></i><i style="--h:60%"></i><i style="--h:83%"></i><i style="--h:90%"></i><i style="--h:73%"></i><i style="--h:63%"></i><i style="--h:55%"></i><i style="--h:50%"></i><i style="--h:65%"></i><i style="--h:71%"></i><i style="--h:70%"></i><i style="--h:80%"></i><i style="--h:88%"></i><i style="--h:76%"></i><i style="--h:65%"></i><i style="--h:60%" class="is-now"></i></div>
+    <div class="s29-bars-x"><span>11/7</span><span>11/21</span><span>12/6</span></div>
+  </div>
+  <div class="s29-kpis" data-od-id="s29-kpis-month">
+    <div class="s29-kpi">
+      <span class="s29-kpi-k" data-tone="flow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18.5h16"/><path d="M7 18.5v-5M12 18.5V8M17 18.5V4.5"/></svg>流量</span>
+      <div class="s29-kpi-v">127.4 GB</div>
+      <div class="s29-kpi-split"><i style="width:11%"></i><i style="width:89%"></i></div>
+      <div class="s29-kpi-s">移动 14.6 GB</div>
+    </div>
+    <div class="s29-kpi">
+      <span class="s29-kpi-k" data-tone="charge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2.5 5.5 13h5l-1.5 8.5L17.5 11h-5z"/></svg>充电</span>
+      <div class="s29-kpi-v">5 天 16 时</div>
+      <div class="s29-kpi-s">224 次 · 进行中</div>
+    </div>
+    <div class="s29-kpi">
+      <span class="s29-kpi-k" data-tone="drain"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3.5a8.5 8.5 0 108.5 8.5"/><path d="M12 7.5V12l3 2"/></svg>放电</span>
+      <div class="s29-kpi-v">2.2%/h</div>
+      <div class="s29-kpi-s">30 日最低 21%</div>
+    </div>
+  </div>
+  <div class="card s29-gap" data-od-id="s29-apps-month">
+    <div class="row-between"><h2 class="h2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg> 应用时长</h2><span class="meta">共 136 时 55 分</span></div>
+    <p class="s29-note">按小时分布 · 每格 1 小时（30 日累计）</p>
+    <div class="s29-heat" data-od-id="s29-apps-hours-month"><i style="--a:32"></i><i style="--a:27"></i><i style="--a:21"></i><i style="--a:19"></i><i style="--a:19"></i><i style="--a:24"></i><i style="--a:65"></i><i style="--a:81"></i><i style="--a:86"></i><i style="--a:92"></i><i style="--a:89"></i><i style="--a:84"></i><i style="--a:81"></i><i style="--a:86"></i><i style="--a:92"></i><i style="--a:95"></i><i style="--a:100"></i><i style="--a:97"></i><i style="--a:92"></i><i style="--a:86"></i><i style="--a:81"></i><i style="--a:73"></i><i style="--a:59"></i><i style="--a:46"></i></div>
+    <div class="s29-heat-sum"><span>上午 45 时</span><span>下午 52 时</span><span>晚上 39 时 55 分</span></div>
+    <ul class="s29-rank mt-2" data-od-id="s29-apps-rank-month"><li><span class="s29-rank-name"><i class="s29-ico" data-app="douyin">抖</i>抖音</span><span class="s29-rank-track"><i style="width:100%"></i></span><span class="s29-rank-amt">36时40分</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="xhs">小</i>小红书</span><span class="s29-rank-track"><i style="width:98%"></i></span><span class="s29-rank-amt">36时</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="other">行</i>行为记录</span><span class="s29-rank-track"><i style="width:49%"></i></span><span class="s29-rank-amt">17时48分</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="wechat">微</i>微信</span><span class="s29-rank-track"><i style="width:37%"></i></span><span class="s29-rank-amt">13时24分</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="quark">夸</i>夸克</span><span class="s29-rank-track"><i style="width:13%"></i></span><span class="s29-rank-amt">4时44分</span></li></ul>
+    <div class="row-between s29-more" data-od-id="s29-apps-more-month">
+      <span class="row-sub">其余 77 个应用 · 28 时 19 分</span>
+      <button class="btn btn-ghost" type="button" onclick="App.toast('展开其余应用')">展开</button>
+    </div>
+  </div>
+  <div class="card s29-gap" data-od-id="s29-flow-month">
+    <div class="row-between"><h2 class="h2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18.5h16"/><path d="M7 18.5v-5M12 18.5V8M17 18.5V4.5"/></svg> 分应用流量</h2><span class="meta">合计 127.4 GB</span></div>
+    <div class="s29-flowlegend mt-1">
+      <span><i class="s29-dot s29-flow-mobile"></i>移动 14.6 GB</span>
+      <span><i class="s29-dot s29-flow-wifi"></i>WiFi 112.8 GB</span>
+    </div>
+    <ul class="s29-rank mt-2 s29-flow" data-od-id="s29-flow-rank-month"><li><span class="s29-rank-name"><i class="s29-ico" data-app="quark">夸</i>夸克</span><span class="s29-flow-track"><i class="m" style="width:3.0%"></i><i class="w" style="width:97.0%"></i></span><span class="s29-rank-amt">68.1 GB</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="douyin">抖</i>抖音</span><span class="s29-flow-track"><i class="m" style="width:8.6%"></i><i class="w" style="width:24.4%"></i></span><span class="s29-rank-amt">22.4 GB</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="xhs">小</i>小红书</span><span class="s29-flow-track"><i class="m" style="width:4.2%"></i><i class="w" style="width:17.8%"></i></span><span class="s29-rank-amt">15.2 GB</span></li><li><span class="s29-rank-name"><i class="s29-ico" data-app="wechat">微</i>微信</span><span class="s29-flow-track"><i class="m" style="width:5.5%"></i><i class="w" style="width:7.5%"></i></span><span class="s29-rank-amt">8.6 GB</span></li></ul>
+    <div class="s29-flow-need">
+      <p class="s29-note">需要「使用情况访问」授权后才能按应用拆分流量。</p>
+      <button class="btn btn-ghost" type="button" onclick="App.toast('已跳转系统「使用情况访问」设置')" >去授权</button>
+    </div>
+    <p class="s29-note">条形按最大应用归一 · 含后台流量；移动与 WiFi 分开计、不互相抵减。</p>
+  </div>
+</div>
 
-      <!-- ═══ 近 7 日 ═══ -->
-      <div class="s29-pane" data-unit="week" data-od-id="s29-pane-week">
-        <div class="s29-kpis mt-3" data-od-id="s29-kpis-week">
-          <div class="s29-kpi">
-            <span class="s29-kpi-k">日均屏幕</span>
-            <span class="s29-kpi-v">5<small>时</small>38<small>分</small></span>
-            <span class="s29-kpi-s">本周 39 时 26 分</span>
-          </div>
-          <div class="s29-kpi">
-            <span class="s29-kpi-k">流量</span>
-            <span class="s29-kpi-v">7.8<small>GB</small></span>
-            <span class="s29-kpi-s">移动 2.1 GB · 日均 1.1 GB</span>
-          </div>
-          <div class="s29-kpi">
-            <span class="s29-kpi-k">充电</span>
-            <span class="s29-kpi-v">6<small>时</small>04<small>分</small></span>
-            <span class="s29-kpi-s">11 次 · 78%/h</span>
-          </div>
-        </div>
-
-        <div class="card mt-3" data-od-id="s29-apps-week">
-          <div class="row-between">
-            <h2 class="h2">应用时长</h2>
-            <span class="meta">Top 8 · 共 39 时 26 分</span>
-          </div>
-          <ul class="s29-rank mt-2" data-od-id="s29-apps-rank-week">
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>微信</span><span class="s29-rank-track"><i style="width:100%"></i></span><span class="s29-rank-amt">9时18分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>抖音</span><span class="s29-rank-track"><i style="width:71%"></i></span><span class="s29-rank-amt">6时36分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>小红书</span><span class="s29-rank-track"><i style="width:58%"></i></span><span class="s29-rank-amt">5时24分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>Chrome</span><span class="s29-rank-track"><i style="width:39%"></i></span><span class="s29-rank-amt">3时38分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>支付宝</span><span class="s29-rank-track"><i style="width:22%"></i></span><span class="s29-rank-amt">2时02分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>企业微信</span><span class="s29-rank-track"><i style="width:19%"></i></span><span class="s29-rank-amt">1时46分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>高德地图</span><span class="s29-rank-track"><i style="width:14%"></i></span><span class="s29-rank-amt">1时20分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>设置</span><span class="s29-rank-track"><i style="width:8%"></i></span><span class="s29-rank-amt">46分</span></li>
-          </ul>
-          <p class="s29-note">其余 23 个应用合计 8 时 36 分。日均口径已扣除无记录的日子。</p>
-        </div>
-
-        <div class="card mt-3" data-od-id="s29-flow-week">
-          <div class="row-between">
-            <h2 class="h2">分应用流量</h2>
-            <span class="meta">合计 7.8 GB</span>
-          </div>
-          <div class="s29-flowlegend mt-1">
-            <span><i class="s29-dot s29-flow-mobile"></i>移动 2.1 GB</span>
-            <span><i class="s29-dot s29-flow-wifi"></i>WiFi 5.7 GB</span>
-          </div>
-          <ul class="s29-rank mt-2" data-od-id="s29-flow-rank-week">
-            <li><span class="s29-rank-name">抖音</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:19%"></i><i class="s29-flow-wifi" style="left:19%;width:27%"></i></span><span class="s29-rank-amt">3.6G</span></li>
-            <li><span class="s29-rank-name">小红书</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:9%"></i><i class="s29-flow-wifi" style="left:9%;width:17%"></i></span><span class="s29-rank-amt">2.0G</span></li>
-            <li><span class="s29-rank-name">Chrome</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:3%"></i><i class="s29-flow-wifi" style="left:3%;width:13%"></i></span><span class="s29-rank-amt">1.2G</span></li>
-            <li><span class="s29-rank-name">微信</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:2%"></i><i class="s29-flow-wifi" style="left:2%;width:6%"></i></span><span class="s29-rank-amt">620M</span></li>
-            <li><span class="s29-rank-name">B 站</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:2%"></i></span><span class="s29-rank-amt">180M</span></li>
-          </ul>
-          <p class="s29-note">按周汇总后按应用降序；系统更新一类无归属流量记在「其他」。</p>
-        </div>
-      </div>
-
-      <!-- ═══ 近 30 日 ═══ -->
-      <div class="s29-pane" data-unit="month" data-od-id="s29-pane-month">
-        <div class="s29-kpis mt-3" data-od-id="s29-kpis-month">
-          <div class="s29-kpi">
-            <span class="s29-kpi-k">日均屏幕</span>
-            <span class="s29-kpi-v">5<small>时</small>02<small>分</small></span>
-            <span class="s29-kpi-s">30 日 151 时 12 分</span>
-          </div>
-          <div class="s29-kpi">
-            <span class="s29-kpi-k">流量</span>
-            <span class="s29-kpi-v">31.4<small>GB</small></span>
-            <span class="s29-kpi-s">移动 8.6 GB</span>
-          </div>
-          <div class="s29-kpi">
-            <span class="s29-kpi-k">充电</span>
-            <span class="s29-kpi-v">25<small>时</small>71<small>分</small></span>
-            <span class="s29-kpi-s">47 次 · 76%/h</span>
-          </div>
-        </div>
-
-        <div class="card mt-3" data-od-id="s29-apps-month">
-          <div class="row-between">
-            <h2 class="h2">应用时长</h2>
-            <span class="meta">Top 8 · 共 151 时 12 分</span>
-          </div>
-          <ul class="s29-rank mt-2" data-od-id="s29-apps-rank-month">
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>微信</span><span class="s29-rank-track"><i style="width:100%"></i></span><span class="s29-rank-amt">38时42分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>抖音</span><span class="s29-rank-track"><i style="width:68%"></i></span><span class="s29-rank-amt">26时18分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>小红书</span><span class="s29-rank-track"><i style="width:52%"></i></span><span class="s29-rank-amt">20时06分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>Chrome</span><span class="s29-rank-track"><i style="width:33%"></i></span><span class="s29-rank-amt">12时48分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>支付宝</span><span class="s29-rank-track"><i style="width:18%"></i></span><span class="s29-rank-amt">6时58分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>企业微信</span><span class="s29-rank-track"><i style="width:15%"></i></span><span class="s29-rank-amt">5时48分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>高德地图</span><span class="s29-rank-track"><i style="width:10%"></i></span><span class="s29-rank-amt">3时52分</span></li>
-            <li><span class="s29-rank-name"><i class="s29-dot"></i>设置</span><span class="s29-rank-track"><i style="width:6%"></i></span><span class="s29-rank-amt">2时18分</span></li>
-          </ul>
-          <p class="s29-note">其余 31 个应用合计 34 时 22 分。跨月的记录只计落在窗口内的部分。</p>
-        </div>
-
-        <div class="card mt-3" data-od-id="s29-flow-month">
-          <div class="row-between">
-            <h2 class="h2">分应用流量</h2>
-            <span class="meta">合计 31.4 GB</span>
-          </div>
-          <div class="s29-flowlegend mt-1">
-            <span><i class="s29-dot s29-flow-mobile"></i>移动 8.6 GB</span>
-            <span><i class="s29-dot s29-flow-wifi"></i>WiFi 22.8 GB</span>
-          </div>
-          <ul class="s29-rank mt-2" data-od-id="s29-flow-rank-month">
-            <li><span class="s29-rank-name">抖音</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:17%"></i><i class="s29-flow-wifi" style="left:17%;width:30%"></i></span><span class="s29-rank-amt">14.8G</span></li>
-            <li><span class="s29-rank-name">小红书</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:6%"></i><i class="s29-flow-wifi" style="left:6%;width:15%"></i></span><span class="s29-rank-amt">6.6G</span></li>
-            <li><span class="s29-rank-name">Chrome</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:2%"></i><i class="s29-flow-wifi" style="left:2%;width:12%"></i></span><span class="s29-rank-amt">4.4G</span></li>
-            <li><span class="s29-rank-name">微信</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:1%"></i><i class="s29-flow-wifi" style="left:1%;width:5%"></i></span><span class="s29-rank-amt">1.9G</span></li>
-            <li><span class="s29-rank-name">B 站</span><span class="s29-flow-track"><i class="s29-flow-mobile" style="width:2%"></i><i class="s29-flow-wifi" style="left:2%;width:2%"></i></span><span class="s29-rank-amt">1.3G</span></li>
-          </ul>
-          <p class="s29-note">30 日窗口按自然日切，首尾两天只统计落在窗口内的采样。</p>
-        </div>
-      </div>
-
-      <!-- ═══ 电池：固定近 7 日口径（电是跨天连续量） ═══ -->
-      <div class="card mt-3" data-od-id="s29-battery">
-        <div class="row-between">
-          <h2 class="h2">充电与耗电</h2>
-          <span class="meta">近 7 日</span>
-        </div>
-        <div class="s29-charge mt-2" data-od-id="s29-charge-list">
-          <div class="s29-charge-row" data-od-id="s29-charge-1">
-            <span>
-              <span class="s29-charge-when">07:12 → 07:58</span>
-              <span class="s29-charge-sub">今天 · 24% → 86% · 46 分钟</span>
-            </span>
-            <span class="s29-charge-rate">81%/h</span>
-          </div>
-          <div class="s29-charge-row" data-od-id="s29-charge-2">
-            <span>
-              <span class="s29-charge-when">21:40 → 22:05</span>
-              <span class="s29-charge-sub">今天 · 58% → 92% · 25 分钟</span>
-            </span>
-            <span class="s29-charge-rate">82%/h</span>
-          </div>
-          <div class="s29-charge-row" data-od-id="s29-charge-3">
-            <span>
-              <span class="s29-charge-when">23:18 → 06:42</span>
-              <span class="s29-charge-sub">昨天夜里 · 12% → 100% · 7 时 24 分</span>
-            </span>
-            <span class="s29-charge-rate">12%/h</span>
-          </div>
-        </div>
-        <div class="s29-drain mt-3">
-          <div class="s29-drain-row"><span>放电速率</span><b>9.4%/h</b></div>
-          <div class="s29-drain-row"><span>近 7 日均</span><b>8.7%/h</b></div>
-          <div class="s29-drain-row"><span>最低电量</span><b>18%</b><span>周四 19:42</span></div>
-        </div>
-        <p class="s29-note">区间由「开始充电 / 停止充电」事件配对得到；跨零点的一段不拆开，速率按实际时长折算。</p>
-      </div>
+<div class="card s29-gap" data-od-id="s29-battery">
+  <div class="row-between"><h2 class="h2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2.5" y="7.5" width="16" height="9" rx="2.5"/><path d="M21.5 10.8v2.4"/></svg> 充电与耗电</h2><span class="meta">近 7 日</span></div>
+  <div class="s29-batt-sum mt-2">
+    <div><span>7 日合计</span><b>32 时 41 分</b></div>
+    <div><span>放电速率</span><b>2.2%/h</b></div>
+    <div><span>最低电量</span><b>29%</b></div>
+  </div>
+  <div class="s29-charge-bars" data-od-id="s29-batt-bars"><i style="--h:68%"></i><i style="--h:52%"></i><i style="--h:90%"></i><i style="--h:79%"></i><i style="--h:86%"></i><i style="--h:100%"></i><i style="--h:60%" class="is-now"></i></div>
+  <div class="s29-bars-x"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>今天</span></div>
+  <div class="row-between s29-more"><span class="row-sub">最近充电段</span><span class="meta">共 12 段 · 1 段进行中</span></div>
+  <div class="s29-seg" data-od-id="s29-batt-seg">
+    <i style="flex:0 0 30%"></i><i class="is-idle" style="flex:1"></i><i style="flex:0 0 12%"></i><i class="is-open" style="flex:0 0 18%"></i>
+  </div>
+  <div class="s29-bars-x"><span>19:19</span><span>19:35</span><span>22:11 至今</span></div>
+</div>
 
     </div>
   </div>
