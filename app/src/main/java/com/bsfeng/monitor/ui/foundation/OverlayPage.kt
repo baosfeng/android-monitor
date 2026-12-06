@@ -5,6 +5,7 @@ package com.bsfeng.monitor.ui.foundation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +28,9 @@ import androidx.compose.ui.platform.testTag
  * - 页头放在 [head]，骨架负责 `statusBarsPadding()`；页头保持透明（渐变透出）就是沉浸式，
  *   想铺色的页头自己铺，骨架不加底色；
  * - 内容放在 [content]，骨架负责 `navigationBarsPadding()`，滚到底的按钮不会被手势条压住；
- * - [contentModifier] 接页面自己的 padding / verticalScroll / testTag（锚点仍挂在内容上）。
+ * - [contentModifier] 接页面自己的 padding / verticalScroll / testTag（锚点仍挂在内容上）；
+ * - [overlay] 放浮在整屏之上的东西（toast / 确认框），拿到 BoxScope 才对齐得了
+ *   （toast 默认贴底居中，页内内容列里没有这个对齐能力）。
  */
 @Composable
 fun OverlayPage(
@@ -36,6 +39,8 @@ fun OverlayPage(
     contentModifier: Modifier = Modifier,
     contentArrangement: Arrangement.Vertical = Arrangement.Top,
     head: @Composable () -> Unit,
+    // overlay 放在 content 之前：content 是尾随 lambda，必须是最后一个参数。
+    overlay: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
@@ -56,5 +61,6 @@ fun OverlayPage(
                 content = content,
             )
         }
+        if (overlay != null) overlay()
     }
 }
