@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,7 +73,6 @@ internal fun TripHead(
         modifier
             .fillMaxWidth()
             .testTag("s16-head")
-            .statusBarsPadding()
             .padding(start = t.space4, end = t.space4, top = t.space2, bottom = t.space3),
         verticalAlignment = Alignment.Top,
     ) {

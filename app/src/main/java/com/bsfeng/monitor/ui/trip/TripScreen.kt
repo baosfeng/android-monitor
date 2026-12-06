@@ -22,7 +22,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,7 +63,7 @@ import com.bsfeng.monitor.ui.components.ErrorState
 import com.bsfeng.monitor.ui.components.StateSkeleton
 import com.bsfeng.monitor.ui.components.rememberToastHostState
 import com.bsfeng.monitor.ui.foundation.HapticTone
-import com.bsfeng.monitor.ui.foundation.pageBackdrop
+import com.bsfeng.monitor.ui.foundation.OverlayPage
 import com.bsfeng.monitor.ui.foundation.rememberHaptic
 import com.bsfeng.monitor.ui.live.formatFullDate
 import com.bsfeng.monitor.ui.maps.MapEntryCard
@@ -219,14 +218,10 @@ fun TripScreen(
     }
 
     // 整屏容器：不可聚焦、不进 Tab 序，点按空白无高亮无 toast（锚点 screen-s16）
-    Box(
-        modifier
-            .fillMaxSize()
-            .pageBackdrop()
-            .testTag("screen-s16"),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            // 页头常驻不随内容滚出；页头文字不可点，只有前后箭头可点（锚点 s16-head / s16-prev / s16-next）
+    OverlayPage(
+        modifier = modifier,
+        screenTag = "screen-s16",
+        head = {
             TripHead(
                 dayStart = dayStart,
                 now = now,
@@ -240,120 +235,121 @@ fun TripScreen(
                     viewModel.selectDay(TripDays.next(dayStart, now))
                 },
             )
-            // 内容区：只有这一块跟手滚动，页头与日期条不动（锚点 s16-content）
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                when {
-                    state.error != null -> ErrorState(
-                        text = state.error ?: DEFAULT_ERROR_TEXT,
-                        modifier = Modifier.fillMaxWidth(),
-                        onRetry = { viewModel.refresh() },
-                    )
-                    state.isLoading && timeline == null -> StateSkeleton(
-                        modifier = Modifier.padding(t.space4),
-                        rows = 6,
-                    )
-                    !populated -> EmptyState(
-                        text = EMPTY_TEXT,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("s16-empty"),
-                        title = EMPTY_TITLE,
-                        icon = Icons.Outlined.LocationOn,
-                        actionLabel = if (emptyAction != null) EMPTY_CTA else null,
-                        onAction = emptyAction,
-                        actionModifier = Modifier.testTag("s16-empty-cta"),
-                    )
-                    else -> LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("s16-content"),
-                        contentPadding = PaddingValues(
-                            start = t.space4,
-                            end = t.space4,
-                            bottom = t.space6,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(t.space3),
-                    ) {
-                        item(key = "trip-summary") {
-                            TripSummaryCard(
-                                timeline = timeline,
-                                modifier = Modifier.testTag("s16-summary"),
+        },
+        overlay = {
+            selected?.let { stay ->
+                TripStaySheet(
+                    stay = stay,
+                    dayStart = state.dayStart,
+                    placeOrdinal = timeline?.let { placeOrdinal(it, stay) } ?: 0,
+                    onDismiss = { closeSheet() },
+                )
+            }
+
+            AppToast(
+                message = toast.message,
+                onDismiss = { toast.clear() },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = t.space12),
+            )
+        },
+    ) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when {
+                state.error != null -> ErrorState(
+                    text = state.error ?: DEFAULT_ERROR_TEXT,
+                    modifier = Modifier.fillMaxWidth(),
+                    onRetry = { viewModel.refresh() },
+                )
+                state.isLoading && timeline == null -> StateSkeleton(
+                    modifier = Modifier.padding(t.space4),
+                    rows = 6,
+                )
+                !populated -> EmptyState(
+                    text = EMPTY_TEXT,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("s16-empty"),
+                    title = EMPTY_TITLE,
+                    icon = Icons.Outlined.LocationOn,
+                    actionLabel = if (emptyAction != null) EMPTY_CTA else null,
+                    onAction = emptyAction,
+                    actionModifier = Modifier.testTag("s16-empty-cta"),
+                )
+                else -> LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("s16-content"),
+                    contentPadding = PaddingValues(
+                        start = t.space4,
+                        end = t.space4,
+                        bottom = t.space6,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(t.space3),
+                ) {
+                    item(key = "trip-summary") {
+                        TripSummaryCard(
+                            timeline = timeline,
+                            modifier = Modifier.testTag("s16-summary"),
+                        )
+                    }
+                    item(key = "trip-map") {
+                        // 同一批 records 算出的轨迹采样；坐标投影在卡的 drawScope 里按画布尺寸做
+                        TripMapCard(
+                            timeline = timeline,
+                            samples = state.trace,
+                            isToday = isToday,
+                            exporting = exporting,
+                            onExport = { exportTrace() },
+                            basemapEnabled = basemap,
+                            onToggleBasemap = {
+                                val next = !basemap
+                                basemap = next
+                                TripBasemap.setEnabled(context, next)
+                                haptic(HapticTone.LIGHT)
+                            },
+                            coverage = coverage?.window,
+                            gaps = coverage?.gaps.orEmpty(),
+                        )
+                    }
+                    // 「在地图中查看」：只有当天有坐标才渲染（没坐标就没有可看的位置）
+                    if (mapPoint != null) {
+                        item(key = "trip-map-entry") {
+                            MapEntryCard(
+                                point = mapPoint,
+                                label = mapLabel,
+                                onMessage = { toast.show(it) },
                             )
                         }
-                        item(key = "trip-map") {
-                            // 同一批 records 算出的轨迹采样；坐标投影在卡的 drawScope 里按画布尺寸做
-                            TripMapCard(
-                                timeline = timeline,
-                                samples = state.trace,
-                                isToday = isToday,
-                                exporting = exporting,
-                                onExport = { exportTrace() },
-                                basemapEnabled = basemap,
-                                onToggleBasemap = {
-                                    val next = !basemap
-                                    basemap = next
-                                    TripBasemap.setEnabled(context, next)
-                                    haptic(HapticTone.LIGHT)
-                                },
-                                coverage = coverage?.window,
-                                gaps = coverage?.gaps.orEmpty(),
-                            )
-                        }
-                        // 「在地图中查看」：只有当天有坐标才渲染（没坐标就没有可看的位置）
-                        if (mapPoint != null) {
-                            item(key = "trip-map-entry") {
-                                MapEntryCard(
-                                    point = mapPoint,
-                                    label = mapLabel,
-                                    onMessage = { toast.show(it) },
-                                )
-                            }
-                        }
-                        item(key = "trip-timeline") {
-                            TripTimelineCard(
-                                timeline = timeline,
-                                dayStart = state.dayStart,
-                                onSelect = { stay, requester ->
-                                    lastRowRequester = requester
-                                    restoreRowFocus = false
-                                    selected = stay
-                                },
-                                modifier = Modifier.testTag("s16-timeline"),
-                            )
-                        }
-                        item(key = "trip-rules") {
-                            // 「开启定位后可显示距离与地址」是这张卡内的最后一行（原型 .s16-hint 在 .card 里），
-                            // 不是在下面另起一块 —— 拆出去会让 s16-rules 矮一整行、提示行落到卡外
-                            TripRulesCard(
-                                basis = timeline.basis,
-                                modifier = Modifier.testTag("s16-rules"),
-                                // 提示行只在「按设备活动推算」时才有意义（有定位时地点名与距离本来就有）
-                                onOpenLocationSettings = onOpenLocationSettings
-                                    ?.takeIf { timeline.basis == Basis.DEVICE },
-                            )
-                        }
+                    }
+                    item(key = "trip-timeline") {
+                        TripTimelineCard(
+                            timeline = timeline,
+                            dayStart = state.dayStart,
+                            onSelect = { stay, requester ->
+                                lastRowRequester = requester
+                                restoreRowFocus = false
+                                selected = stay
+                            },
+                            modifier = Modifier.testTag("s16-timeline"),
+                        )
+                    }
+                    item(key = "trip-rules") {
+                        // 「开启定位后可显示距离与地址」是这张卡内的最后一行（原型 .s16-hint 在 .card 里），
+                        // 不是在下面另起一块 —— 拆出去会让 s16-rules 矮一整行、提示行落到卡外
+                        TripRulesCard(
+                            basis = timeline.basis,
+                            modifier = Modifier.testTag("s16-rules"),
+                            // 提示行只在「按设备活动推算」时才有意义（有定位时地点名与距离本来就有）
+                            onOpenLocationSettings = onOpenLocationSettings
+                                ?.takeIf { timeline.basis == Basis.DEVICE },
+                        )
                     }
                 }
             }
         }
-
-        selected?.let { stay ->
-            TripStaySheet(
-                stay = stay,
-                dayStart = state.dayStart,
-                placeOrdinal = timeline?.let { placeOrdinal(it, stay) } ?: 0,
-                onDismiss = { closeSheet() },
-            )
-        }
-
-        AppToast(
-            message = toast.message,
-            onDismiss = { toast.clear() },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = t.space12),
-        )
     }
 }
 
