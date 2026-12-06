@@ -11,6 +11,7 @@
 #   scripts/debug-cli.sh reset all              # 清空全表（所有类型、所有日期）
 #   scripts/debug-cli.sh open <trip|settings|live|overview>
 #   scripts/debug-cli.sh crash                  # 上次未捕获异常的原文（files/crash/last.txt）
+#   scripts/debug-cli.sh stats [n]              # 最近 n 条「事件丢弃汇总」（只读，来自 logcat MonitorDebug）
 #   scripts/debug-cli.sh db tables              # 表名 + 行数 + user_version（只读）
 #   scripts/debug-cli.sh db schema <表名>       # 列定义（只读）
 #   scripts/debug-cli.sh db query "<sql>" [limit]   # 单条 select/with，默认 50 行、上限 200
@@ -299,6 +300,18 @@ case "$cmd" in
         exit 2
         ;;
     esac
+    ;;
+  stats)
+    # 只读通道：DebugCommandReceiver 读不到进程内存里的 DiagnosticCounters（那是内存态，
+    # run-as 只给文件），所以「事件为什么没落库」只能走 RecordCollector 每 60 秒汇总的那条日志。
+    # 没开调试模式 / 窗口还没满时没有汇总行 —— 回 1 而不是空行，免得被读成「零丢弃」。
+    out=$(adb_run logcat -d -s MonitorDebug:I 2>/dev/null | grep -F '事件丢弃汇总' | tail -n "${1:-10}")
+    if [ -z "$out" ]; then
+      echo "debug-cli: 还没有丢弃汇总（先开设置里的「调试模式」，首条汇总要等满 60 秒窗口）" >&2
+      exit 1
+    fi
+    printf '%s\n' "$out"
+    exit 0
     ;;
   shot)
     take_shot "${1:-shot}"

@@ -3,6 +3,8 @@ package com.bsfeng.monitor.record
 import com.bsfeng.monitor.MonitorApp
 import com.bsfeng.monitor.domain.model.Record
 import com.bsfeng.monitor.domain.model.RecordType
+import com.bsfeng.monitor.util.DebugConfig
+import com.bsfeng.monitor.util.DiagnosticCounters
 import java.util.UUID
 
 /**
@@ -39,6 +41,14 @@ class RecordCollector(
     private companion object {
         private const val WIFI_DEBOUNCE_MS = 30_000L
 
+        /**
+         * 丢弃汇总的窗口长度。
+         *
+         * 逐条打日志会把真原因淹掉（定位采样 / 电量广播本身就密集），而汇总一分钟一条
+         * 既能在真机上回答「这一分钟为什么没有记录」，又不会让 logcat 变成流水账。
+         */
+        private const val DROP_REPORT_WINDOW_MS = 60_000L
+
         /** 进程单例；构造过早（单测 / 无 Application）时降级为「不解析地址」。 */
         fun defaultGeocoder(): LocationReverseGeocoder? =
             runCatching { LocationReverseGeocoder.get(MonitorApp.instance) }.getOrNull()
@@ -50,6 +60,12 @@ class RecordCollector(
     /** 未充电时的电量缓存 — 避免 ACTION_BATTERY_CHANGED 粘性广播重复触发 */
     private var lastBatteryLevel: Int? = null
 
+    /** 丢弃汇总的锁与窗口状态（见 [noteDropped]） */
+    private val dropLock = Any()
+    private var dropWindowStartMs: Long = 0L
+    private var dropWindowPaused: Int = 0
+    private var dropWindowInvalid: Int = 0
+
     /**
      * 落库前的暂停闸门（锚点 s09-monitor「暂停后停止写新事件、实时流不再增长」）。
      *
@@ -58,8 +74,16 @@ class RecordCollector(
      * 「清库 / 还原备份」这类系统写操作混在一起。
      */
     private fun emit(type: RecordType, action: String, timestamp: Long, duration: Long? = null, detail: Map<String, String>? = null) {
-        if (MonitorPauseGate.isPaused) return
-        if (!handlerRegistry.validate(type, action, detail)) return
+        // 两处静默丢弃都留计数（第三处 RecordStore.insert 的 CONFLICT_IGNORE 吞行读不到返回值，
+        // 见 .open-design/impl-notes/agent-impl-observe-handoff.md 的风险条目）。
+        if (MonitorPauseGate.isPaused) {
+            noteDropped(paused = true)
+            return
+        }
+        if (!handlerRegistry.validate(type, action, detail)) {
+            noteDropped(paused = false)
+            return
+        }
         val label = handlerRegistry.createLabel(type, action, detail)
         store.insert(Record(
             id = UUID.randomUUID().toString(),
@@ -76,6 +100,7 @@ class RecordCollector(
         // 暂停中连「熄屏 flush」一起跳过：UsageTracker 的回调绕过 emit 直接写库，
         // 这里不拦就会出现「暂停期间实时流还在长」——正是 s09-monitor 要修的那个假反馈。
         if (MonitorPauseGate.isPaused) {
+            noteDropped(paused = true)
             discardUsageSession()
             return
         }
@@ -98,6 +123,8 @@ class RecordCollector(
      */
     fun onTick(packageName: String?, appName: String?, timestamp: Long) {
         // [UsageTracker] 的落库回调不经 emit，闸门必须在这里单独拦一次。
+        // 这里不计入 emitDroppedPaused：tick 每秒一次，算进去会把真正的事件丢弃数淹成噪声；
+        // 暂停期间用量不落库另有「恢复后只落一段」的用例守着（MonitorPauseGateTest）。
         if (MonitorPauseGate.isPaused) {
             discardUsageSession()
             return
@@ -112,6 +139,36 @@ class RecordCollector(
      * 于是「暂停了 10 分钟」被记成「这个 App 用了 10 分钟」。
      */
     private fun discardUsageSession() = usageTracker.discard()
+
+    /**
+     * 记一次「事件被拦下」：累加诊断计数，窗口到点才写一条 logcat 汇总。
+     *
+     * 为什么要锁：emit 会被无障碍线程与广播线程并发调用，计数与窗口边界必须成对更新，
+     * 否则同一事件既可能重复计数、也可能漏掉一条汇总。
+     * 为什么走 DebugConfig.log：release 包恒静默，且它是日志开关的唯一出口（见 DebugConfig）。
+     */
+    private fun noteDropped(paused: Boolean) {
+        synchronized(dropLock) {
+            if (paused) {
+                DiagnosticCounters.emitDroppedPaused++
+                dropWindowPaused++
+            } else {
+                DiagnosticCounters.emitDroppedInvalid++
+                dropWindowInvalid++
+            }
+            val now = System.currentTimeMillis()
+            if (dropWindowStartMs == 0L) dropWindowStartMs = now
+            val elapsed = now - dropWindowStartMs
+            if (elapsed < DROP_REPORT_WINDOW_MS) return
+            DebugConfig.log(
+                "事件丢弃汇总：近 ${elapsed / 1000} 秒 暂停 $dropWindowPaused / 无效 $dropWindowInvalid" +
+                    "（累计 暂停 ${DiagnosticCounters.emitDroppedPaused} / 无效 ${DiagnosticCounters.emitDroppedInvalid}）"
+            )
+            dropWindowStartMs = now
+            dropWindowPaused = 0
+            dropWindowInvalid = 0
+        }
+    }
 
     fun onWifiChanged(action: String, ssid: String?, timestamp: Long) {
         // 去重1：相同 action 跳过

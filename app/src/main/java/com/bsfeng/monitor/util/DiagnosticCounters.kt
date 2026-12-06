@@ -1,11 +1,15 @@
 package com.bsfeng.monitor.util
 
 /**
- * 应用内诊断计数器 — 用于在无 adb/logcat 环境下排查数据流问题
- * 所有字段使用 @Volatile 确保跨线程可见性
+ * 进程内诊断计数器：回答「事件为什么没落库」「上报为什么没发出去」。
+ *
+ * 只保留**真的有写入方**的字段（2026-12 清理：11 个全仓无写入方的字段连同无人调用的
+ * snapshot()/reset() 一并删除 —— 死计数器最坏的地方是让人以为读到了信号）。
+ *
+ * 全部 @Volatile：写方在无障碍服务线程 / 上传协程，读方在任意线程。
  */
 object DiagnosticCounters {
-    // ========== 环节 1: 无障碍服务 ==========
+    // ========== 环节 1: 无障碍服务（写：service/MonitorAccessibilityService）==========
     @Volatile
     var accessibilityEventCount: Int = 0          // onAccessibilityEvent 被调用次数
     @Volatile
@@ -15,31 +19,15 @@ object DiagnosticCounters {
     @Volatile
     var accessibilityFilteredCount: Int = 0       // 被 isSystemUi 过滤的次数
 
-    // ========== 环节 2: EventCollector ==========
+    // ========== 环节 2: 采集入口丢弃（写：record/RecordCollector）==========
+    /** 暂停闸拦下的事件数（用户暂停监控后「实时流不再增长」的分子）。 */
     @Volatile
-    var emitCalledCount: Int = 0                  // emit 被调用次数
+    var emitDroppedPaused: Int = 0
+    /** handlerRegistry.validate 拒收的事件数（采集源传了非法 action / 缺字段）。 */
     @Volatile
-    var lastEmittedEventType: String = ""          // 最后一次发射的事件类型
-    @Volatile
-    var emitSuccessCount: Int = 0                  // 协程内 insert 成功的次数
-    @Volatile
-    var emitFailCount: Int = 0                     // 协程内 insert 失败的次数
-    @Volatile
-    var lastErrorMessage: String = ""              // 最后一次异常信息
+    var emitDroppedInvalid: Int = 0
 
-    // ========== 环节 3: DatabaseHelper ==========
-    @Volatile
-    var dbInsertCalledCount: Int = 0               // insert 被调用次数
-    @Volatile
-    var dbInsertSuccessCount: Int = 0              // insert 成功(rowId >= 0)次数
-    @Volatile
-    var dbInsertConflictCount: Int = 0             // 主键冲突(rowId == -1)次数
-    @Volatile
-    var dbInsertFailCount: Int = 0                 // insert 抛异常次数
-    @Volatile
-    var dbLastException: String = ""               // 最后一次异常信息
-
-    // ========== 环节 4: 上报 ==========
+    // ========== 环节 3: 上报（写：network/EventReporter）==========
     @Volatile
     var uploadAttemptCount: Int = 0                // uploadBatch 被执行次数
     @Volatile
@@ -54,76 +42,4 @@ object DiagnosticCounters {
     var isTokenAvailable: Boolean = false          // 是否有 Token
     @Volatile
     var uploadEventCount: Int = 0                  // 上次上传的事件数量
-
-    // ========== 总览 ==========
-    @Volatile
-    var lastRefreshTimestamp: Long = 0L            // 最后一次刷新时间
-
-    fun reset() {
-        accessibilityEventCount = 0
-        lastAccessibilityEventType = ""
-        lastAccessibilityPackage = ""
-        accessibilityFilteredCount = 0
-        emitCalledCount = 0
-        lastEmittedEventType = ""
-        emitSuccessCount = 0
-        emitFailCount = 0
-        lastErrorMessage = ""
-        dbInsertCalledCount = 0
-        dbInsertSuccessCount = 0
-        dbInsertConflictCount = 0
-        dbInsertFailCount = 0
-        dbLastException = ""
-        uploadAttemptCount = 0
-        uploadSuccessCount = 0
-        uploadFailCount = 0
-        lastUploadResult = ""
-        lastUploadError = ""
-        isTokenAvailable = false
-        uploadEventCount = 0
-    }
-
-    fun snapshot(): String = buildString {
-        appendLine("=== 诊断报告 ===")
-        appendLine("")
-        appendLine("【无障碍服务】")
-        appendLine("  onAccessibilityEvent 调用: $accessibilityEventCount 次")
-        appendLine("  最后一次事件类型: $lastAccessibilityEventType")
-        appendLine("  最后一次包名: $lastAccessibilityPackage")
-        appendLine("  被系统UI过滤: $accessibilityFilteredCount 次")
-        appendLine("")
-        appendLine("【EventCollector】")
-        appendLine("  emit 被调用: $emitCalledCount 次")
-        appendLine("  最后一次事件类型: $lastEmittedEventType")
-        appendLine("  写入成功: $emitSuccessCount 次")
-        appendLine("  写入失败: $emitFailCount 次")
-        if (lastErrorMessage.isNotBlank()) {
-            appendLine("  最近异常: $lastErrorMessage")
-        }
-        appendLine("")
-        appendLine("【DatabaseHelper】")
-        appendLine("  insert 被调用: $dbInsertCalledCount 次")
-        appendLine("  写入成功: $dbInsertSuccessCount 次")
-        appendLine("  主键冲突: $dbInsertConflictCount 次")
-        appendLine("  写入失败: $dbInsertFailCount 次")
-        if (dbLastException.isNotBlank()) {
-            appendLine("  最近异常: $dbLastException")
-        }
-        appendLine("")
-        appendLine("【上传到服务器】")
-        appendLine("  上传尝试: $uploadAttemptCount 次")
-        appendLine("  成功: $uploadSuccessCount  失败: $uploadFailCount")
-        if (uploadSuccessCount > 0 || uploadEventCount > 0) {
-            appendLine("  上次上传事件数: $uploadEventCount")
-        }
-        if (lastUploadResult.isNotBlank()) {
-            appendLine("  上次结果: $lastUploadResult")
-        }
-        if (lastUploadError.isNotBlank()) {
-            appendLine("  上次错误: $lastUploadError")
-        }
-        appendLine("  有 Token: $isTokenAvailable")
-    }
-
-    override fun toString(): String = snapshot()
 }
