@@ -10,12 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.hardware.Sensor
 import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import android.hardware.TriggerEvent
-import android.hardware.TriggerEventListener
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -86,66 +81,14 @@ class LocationForegroundService : Service() {
     /** 点位落库协程宿主：onDestroy 统一取消，避免服务停掉后仍在写库。 */
     private val ioWork = IoWorkScope()
 
-    private val sensorManager: SensorManager? by lazy {
-        runCatching { getSystemService(Context.SENSOR_SERVICE) as? SensorManager }.getOrNull()
-    }
-
-    private val accelerometer: Sensor? by lazy {
-        runCatching { sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) }.getOrNull()
-    }
-
-    /** 显著运动：一次性硬件触发，功耗≈0；有它就不用加速度计常开。 */
-    private val significantMotionSensor: Sensor? by lazy {
-        runCatching { sensorManager?.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION) }.getOrNull()
-    }
-
-    /** 硬件累计步数：远行证据最便宜、最准的一项。 */
-    private val stepCounterSensor: Sensor? by lazy {
-        runCatching { sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) }.getOrNull()
-    }
-
-    /**
-     * 硬件运动检测（API 29，一次性触发）：设备从静止变为移动。
-     *
-     * 跑在 sensor hub 上、功耗≈0，只在**状态变化**时触发 —— 用它替代「每 180 秒定时探测」
-     * 是这轮省电改造的核心（见 MotionGate.onMotionDetect 的 KDoc）。
-     */
-    private val motionDetectSensor: Sensor? by lazy {
-        runCatching { sensorManager?.getDefaultSensor(Sensor.TYPE_MOTION_DETECT) }.getOrNull()
-    }
-
-    /** 硬件静止检测（API 29，一次性触发）：设备从移动变为静止，触发后门禁直接回 SLEEPING。 */
-    private val stationaryDetectSensor: Sensor? by lazy {
-        runCatching { sensorManager?.getDefaultSensor(Sensor.TYPE_STATIONARY_DETECT) }.getOrNull()
-    }
-
     /** 运动判定：只作为门禁的「静止 / 步态」证据与诊断（见 [MotionDetector] 的 KDoc）。 */
     private val motion = MotionDetector()
 
     /** 定位功耗门禁：三态 + 升级/降级判据（见 [MotionGate] 的 KDoc）。 */
     private val gate = MotionGate()
 
-    /** 三种加速度计注册形态：不注册 / 观察窗（16Hz）/ 退化常开（batching）。 */
-    private enum class AccelMode { NONE, WINDOW, BATCHED }
-
-    private var accelMode = AccelMode.NONE
-    private var stepCounterRegistered = false
-    private var significantRegistered = false
-    private var motionDetectRegistered = false
-    private var stationaryDetectRegistered = false
-
     /** 最近一次处理「运动 / 静止」硬件事件的时间：30 秒内的重复事件只认一次。 */
     private var lastMotionEventAtMs = 0L
-
-    /** 运动 / 静止检测不可用的日志只打一次（syncSensors 每 30 秒跑一次）。 */
-    private var motionDetectFailureLogged = false
-    private var stationaryDetectFailureLogged = false
-
-    /** 显著运动失败日志只打一次：syncSensors 每 30 秒跑一次，重复打会刷屏。 */
-    private var significantFailureLogged = false
-
-    /** 步数计失败日志同样只打一次。 */
-    private var stepCounterFailureLogged = false
 
     /** 已经应用到采集器的门禁态；用于去重，避免每条传感器样本都重配订阅。 */
     @Volatile
@@ -234,116 +177,6 @@ class LocationForegroundService : Service() {
 
     /** 门禁证据日志的节流时刻（每 5 分钟一条）。 */
     private var lastEvidenceLogAt = 0L
-
-    private val accelerometerListener = object : SensorEventListener {
-        override fun onSensorChanged(event: SensorEvent) {
-            if (event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
-            runCatching { onAccelerometerSample(event) }
-                .onFailure { Log.w(TAG, "运动判定异常", it) }
-        }
-
-        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-    }
-
-    private val stepCounterListener = object : SensorEventListener {
-        override fun onSensorChanged(event: SensorEvent) {
-            if (event.sensor.type != Sensor.TYPE_STEP_COUNTER) return
-            val total = event.values.getOrElse(0) { 0f }.toLong()
-            val now = System.currentTimeMillis()
-            // 硬件步数优先：先标记，门禁会立刻关掉软件步数，避免同一次走路被两份计数各算一遍
-            gate.markHardwareStepsAvailable()
-            val state = gate.onStepCounter(total, now)
-            applyGateState(state)
-            syncSensors(now)
-        }
-
-        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-    }
-
-    /**
-     * 显著运动是 **trigger 类型**传感器：只能用 requestTriggerSensor，registerListener 会被框架拒绝
-     * （真机日志：E/SensorManager: Trigger Sensors should use the requestTriggerSensor）。
-     * 一次性触发后系统自动摘除，必须重新 request 才能再次唤醒 —— 所以回调末尾要重注册。
-     */
-    private val significantMotionTriggerListener = object : TriggerEventListener() {
-        override fun onTrigger(event: TriggerEvent) {
-            if (event.sensor.type != Sensor.TYPE_SIGNIFICANT_MOTION) return
-            significantRegistered = false
-            val now = System.currentTimeMillis()
-            // 显著运动只开观察窗（16Hz 加速度计），**不改门禁态**：拿起手机就会触发，
-            // 把它当活动证据会让「无步数无位移 5 分钟降级」永远不到点（见 MotionGate 的 KDoc）
-            val state = gate.onSignificantMotion(now)
-            val windowOpened = applyObservationHint(now)
-            applyGateState(state)
-            syncSensors(now)
-            Log.i(
-                TAG,
-                "门禁传感器：显著运动触发，" +
-                    if (windowOpened) "开 " + (OBSERVE_WINDOW_MS / 1000) + "s 观察窗" else "观察窗仍在冷却",
-            )
-            // 重新待命：不重注册的话，这个人再走一整天也不会再有下一次唤醒
-            requestSignificantMotion()
-        }
-    }
-
-    /**
-     * 硬件运动 / 静止检测（一次性触发，API 29）：触发即代表「状态换了」，门禁据此启停定时探测。
-     *
-     * 与显著运动的分工：显著运动只说明「手机被拿起来了」，不改门禁态；这两条是真正的
-     * 「开始移动 / 已经静止」，可以直接当门禁证据。
-     */
-    private val motionDetectListener = object : TriggerEventListener() {
-        override fun onTrigger(event: TriggerEvent) {
-            if (event.sensor.type != Sensor.TYPE_MOTION_DETECT) return
-            motionDetectRegistered = false
-            val now = System.currentTimeMillis()
-            // 30 秒节流：传感器的误触发会让门禁在 PROBING/SLEEPING 之间来回切，
-            // 每次切换都要重排 ticker、重配传感器。真状态变化不会 30 秒内来回两次。
-            //
-            // **节流期内不能立刻重注册**：motion_detect 的触发条件是「设备不再静止」，
-            // 只要人还在动，重注册后系统下一轮扫描就再触发一次 —— 真机 sensorservice
-            // 实测就是这么 5 秒一轮（20:29–20:33 共 20 次 / 2 分钟），每轮都要唤醒 CPU。
-            // 正确做法是等节流窗结束再补注册，把「在动期间」的重注册压到 30 秒一次。
-            if (now - lastMotionEventAtMs < MOTION_EVENT_MIN_GAP_MS) {
-                scheduleTriggerResync(MOTION_EVENT_MIN_GAP_MS - (now - lastMotionEventAtMs))
-                return
-            }
-            lastMotionEventAtMs = now
-            // 只开观察窗、不改门禁态：与显著运动同源（「设备不再静止」），拿起手机就会触发。
-            // 判出 GAIT / 拿到步数增量 / 探测出位移才升级，见 MotionGate 的 KDoc。
-            val state = gate.onMotionDetect(now)
-            val windowOpened = applyObservationHint(now)
-            applyGateState(state)
-            syncSensors(now)
-            Log.i(
-                TAG,
-                "门禁传感器：硬件运动检测，" +
-                    if (windowOpened) "开 " + (OBSERVE_WINDOW_MS / 1000) + "s 观察窗" else "观察窗仍在冷却" +
-                    "（门禁 " + state + "）",
-            )
-            // 不在这里直接重注册：由 syncTriggerSensors 按新态决定「该等哪一个」，
-            // 否则静止态下会 5 秒一轮自触发（真机实测过这个循环）。
-            syncTriggerSensors()
-        }
-    }
-
-    private val stationaryDetectListener = object : TriggerEventListener() {
-        override fun onTrigger(event: TriggerEvent) {
-            if (event.sensor.type != Sensor.TYPE_STATIONARY_DETECT) return
-            stationaryDetectRegistered = false
-            val now = System.currentTimeMillis()
-            if (now - lastMotionEventAtMs < MOTION_EVENT_MIN_GAP_MS) {
-                scheduleTriggerResync(MOTION_EVENT_MIN_GAP_MS - (now - lastMotionEventAtMs))
-                return
-            }
-            lastMotionEventAtMs = now
-            val state = gate.onStationaryDetect(now)
-            applyGateState(state)
-            syncSensors(now)
-            Log.i(TAG, "门禁传感器：硬件静止检测 → " + state + "（定时探测停摆，只剩兜底与被动点）")
-            syncTriggerSensors()
-        }
-    }
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -444,7 +277,7 @@ class LocationForegroundService : Service() {
         if (!enterForeground()) return START_NOT_STICKY
         // 已进入前台，此时注册传感器才不会被系统拒绝
         val now = System.currentTimeMillis()
-        syncSensors(now)
+        sensors.sync(now)
         startTicker()
         // 首次进入必须强制应用一次门禁态：默认 SLEEPING 是「不定位」，
         // 不强制应用的话订阅会按采集器默认的 30s 一直跑（玩手机照样烧定位）
@@ -464,7 +297,8 @@ class LocationForegroundService : Service() {
             .onFailure { Log.w(TAG, "释放被动定位失败", it) }
         // 先取消落库协程：服务已经不在，再往库里写就是「幽灵写入」（还原 / 备份期间还会撞锁）
         ioWork.cancel()
-        releaseSensors()
+        sensors.release()
+        observationWindow.clear(System.currentTimeMillis())
         runCatching { LocationCollector.get(this).stopSubscription() }
             .onFailure { Log.w(TAG, "释放位置订阅失败", it) }
         // 服务停了就没有门禁判断了：写回 null 让心跳恢复原行为，避免服务没跑时又漏采
@@ -475,287 +309,91 @@ class LocationForegroundService : Service() {
         super.onDestroy()
     }
 
-    // ===== 传感器编排（按能力降级）=====
+    // ===== 传感器编排（计划 / 槽位 / 注册都在 SensorController）=====
 
     /**
-     * 按当前门禁态同步传感器注册：观察窗内开加速度计（16Hz）+ 步数计；
-     * 否则优先只留显著运动（一次性硬件触发）；没有显著运动才退化为加速度计常开 + batching。
-     *
-     * 为什么必须在「无显著运动传感器」时 batching：加速度计常开是本设计里唯一无法避免的唤醒源，
-     * `maxReportLatencyUs=30s` 让传感器 hub 攒样本、不再每条样本唤醒 CPU。
+     * 传感器执行器：门禁态、观察窗、[MotionDetector] 仍归服务，注册与注销只看 [SensorPlan]。
+     * lazy 构造：onCreate 时还没有前台优先级，部分 ROM（HyperOS 实测）会拒绝传感器注册且不报错。
      */
-    private fun syncSensors(nowMs: Long) {
-        val moving = appliedGateState == MotionGate.State.MOVING
-        val probing = appliedGateState == MotionGate.State.PROBING
-        // PROBING / MOVING 期间加速度计常开（不是「窗」）：这两个态的降级判据本身就要
-        // 加速度证据（静止满 5 分钟 / 步态），关掉就永远判不出来。它们已经是确认在跟行程的状态，
-        // 常开的代价是必要的；真正要治的是「SLEEPING 下被拿起手机骗出 90 秒窗」那条路径。
-        val windowActive = moving || probing || observingUntilMs > nowMs
-        if (!windowActive) observationWindow.onExpired(nowMs)
-
-        val significantReady = if (!windowActive) ensureSignificantMotion() else false
-        val desiredAccel = when {
-            windowActive -> AccelMode.WINDOW
-            significantReady -> AccelMode.NONE
-            else -> AccelMode.BATCHED
-        }
-        setAccelMode(desiredAccel)
-        // 步数计**常驻**注册（不看门禁态）：它是唯一「只在你真的走路才产生数据」的硬件证据源。
-        // 传感器本身是 on-change 计数 + 30s batching（功耗远低于定位，sensor hub 维护累计值），
-        // 而它的价值是反向的 —— 没有它，门禁无法区分「拿起手机」与「真的走了 500m」，
-        // 只能靠加速度峰值软件计步（会被抖动污染，且要 16Hz 常开）。没权限时注册失败，
-        // 服务日志说明原因并退回软件步数，不阻断定位。
-        setStepCounterActive(true)
-        syncTriggerSensors()
-    }
+    private val sensors: SensorController by lazy { SensorController(this, handler, SensorHostImpl(), TAG) }
 
     /**
-     * 运动 / 静止检测**互斥待命**：静止态只等「开始移动」，移动态只等「停下来」。
-     *
-     * 为什么必须互斥：两者都是一次性触发，触发条件在整个状态期间一直成立。
-     * 同时注册会 5 秒一轮自触发（真机实测：静止检测触发 → 立刻重注册 → 5 秒后再触发，
-     * 每次都要唤醒 CPU，比原来的定时探测更糟）。互斥后，每一次触发都必然对应一次真实状态变化。
+     * 传感器事件的门禁侧接线：执行器只负责注册与分派，怎么改门禁仍由服务决定。
      */
-    private fun syncTriggerSensors() {
-        val moving = appliedGateState != MotionGate.State.SLEEPING
-        if (moving) {
-            cancelMotionDetect()
-            requestStationaryDetect()
-        } else {
-            cancelStationaryDetect()
-            requestMotionDetect()
-        }
-    }
+    private inner class SensorHostImpl : SensorHost {
 
-    /**
-     * 节流窗内的重复触发：**延后**补注册，而不是立刻补。
-     *
-     * 一次性 trigger 传感器触发后系统自动摘除，不补注册就永远不再触发；但立刻补，
-     * 只要触发条件（这里 = 「设备不再静止」）还成立，下一轮扫描马上又触发 ——
-     * 真机 sensorservice 记录是 5 秒一轮，一小时几百次 CPU 唤醒，全部白烧。
-     * 推迟到节流窗末尾，等价于「在动的那个人最多 30 秒才被确认一次」，代价可忽略。
-     */
-    private fun scheduleTriggerResync(delayMs: Long) {
-        handler.removeCallbacks(triggerResync)
-        handler.postDelayed(triggerResync, delayMs.coerceAtLeast(1_000L))
-    }
+        override fun gateState(): MotionGate.State = appliedGateState
 
-    private val triggerResync = Runnable { syncTriggerSensors() }
+        override fun observationUntilMs(): Long = observingUntilMs
 
-    private fun cancelMotionDetect() {
-        if (!motionDetectRegistered) return
-        motionDetectRegistered = false
-        val sensor = motionDetectSensor ?: return
-        runCatching { sensorManager?.cancelTriggerSensor(motionDetectListener, sensor) }
-    }
+        override fun onWindowExpired(nowMs: Long) = observationWindow.onExpired(nowMs)
 
-    private fun cancelStationaryDetect() {
-        if (!stationaryDetectRegistered) return
-        stationaryDetectRegistered = false
-        val sensor = stationaryDetectSensor ?: return
-        runCatching { sensorManager?.cancelTriggerSensor(stationaryDetectListener, sensor) }
-    }
+        /** 观察窗重新打开：清掉上一次留存的静止 / 步态计时，否则第一帧就命中「持续静止 60 秒」。 */
+        override fun onMotionReset() = motion.reset()
 
-    private fun ensureSignificantMotion(): Boolean {
-        if (significantRegistered) return true
-        return requestSignificantMotion()
-    }
+        override fun onHardwareStepsAvailable() = gate.markHardwareStepsAvailable()
 
-    /**
-     * 注册显著运动 trigger 传感器。
-     *
-     * 为什么不用 registerListener：TYPE_SIGNIFICANT_MOTION 是 trigger 类，平台只接受
-     * requestTriggerSensor；用 registerListener 会静默失败（真机打 E/SensorManager 后返回 false）。
-     * 失败原因必须写日志 —— 这次就是静默失败让模拟器验收全绿、真机才发现。
-     */
-    private fun requestSignificantMotion(): Boolean {
-        val manager = sensorManager
-        val sensor = significantMotionSensor
-        if (manager == null || sensor == null) {
-            logSignificantFailureOnce("本机没有显著运动传感器（模拟器常见）")
-            return false
-        }
-        val ok = runCatching {
-            manager.requestTriggerSensor(significantMotionTriggerListener, sensor)
-        }.onFailure {
-            Log.w(
-                TAG,
-                "门禁传感器：显著运动注册异常（" + it.javaClass.simpleName + "：" + it.message + "）",
-            )
-        }.getOrDefault(false)
-        val wasRegistered = significantRegistered
-        significantRegistered = ok
-        if (ok) {
-            if (!wasRegistered) {
-                Log.i(TAG, "门禁传感器：显著运动已注册（" + sensor.name + "，一次性硬件触发）")
-            }
-        } else {
-            logSignificantFailureOnce("注册返回 false（" + sensor.name + "）")
-        }
-        return ok
-    }
+        override fun onAccelerometer(event: SensorEvent) = onAccelerometerSample(event)
 
-    /**
-     * 硬件运动检测常驻待命。
-     *
-     * 失败（ROM 裁剪 / 无该传感器）只打一次日志并退回原有定时探测：这只是省电增强，
-     * 不是功能前提。重复调用是幂等的（已注册直接返回）。
-     */
-    private fun requestMotionDetect(): Boolean {
-        if (motionDetectRegistered) return true
-        val manager = sensorManager ?: return false
-        val sensor = motionDetectSensor ?: return false
-        val ok = runCatching { manager.requestTriggerSensor(motionDetectListener, sensor) }
-            .onFailure { Log.w(TAG, "门禁传感器：运动检测注册异常（" + it.javaClass.simpleName + "）") }
-            .getOrDefault(false)
-        motionDetectRegistered = ok
-        if (ok) {
-            Log.i(TAG, "门禁传感器：运动检测已注册（" + sensor.name + "，一次性硬件触发）")
-        } else if (!motionDetectFailureLogged) {
-            motionDetectFailureLogged = true
-            Log.w(TAG, "门禁传感器：运动检测不可用，退回 180 秒定时探测")
-        }
-        return ok
-    }
-
-    /** 硬件静止检测常驻待命：触发即代表「人停下来了」，门禁直接回 SLEEPING。 */
-    private fun requestStationaryDetect(): Boolean {
-        if (stationaryDetectRegistered) return true
-        val manager = sensorManager ?: return false
-        val sensor = stationaryDetectSensor ?: return false
-        val ok = runCatching { manager.requestTriggerSensor(stationaryDetectListener, sensor) }
-            .onFailure { Log.w(TAG, "门禁传感器：静止检测注册异常（" + it.javaClass.simpleName + "）") }
-            .getOrDefault(false)
-        stationaryDetectRegistered = ok
-        if (ok) {
-            Log.i(TAG, "门禁传感器：静止检测已注册（" + sensor.name + "，一次性硬件触发）")
-        } else if (!stationaryDetectFailureLogged) {
-            stationaryDetectFailureLogged = true
-            Log.w(TAG, "门禁传感器：静止检测不可用，静止判定退回加速度计 5 分钟降级")
-        }
-        return ok
-    }
-
-    private fun logSignificantFailureOnce(detail: String) {
-        if (significantFailureLogged) return
-        significantFailureLogged = true
-        Log.w(
-            TAG,
-            "门禁传感器：显著运动不可用（" + detail + "），退化为加速度计常开（30s batching）",
-        )
-    }
-
-    private fun setAccelMode(mode: AccelMode) {
-        if (accelMode == mode) return
-        val manager = sensorManager
-        if (accelMode != AccelMode.NONE) {
-            runCatching { manager?.unregisterListener(accelerometerListener) }
-        }
-        accelMode = AccelMode.NONE
-        if (mode == AccelMode.NONE || manager == null) return
-        val sensor = accelerometer ?: return
-        val ok = runCatching {
-            if (mode == AccelMode.WINDOW) {
-                manager.registerListener(
-                    accelerometerListener,
-                    sensor,
-                    SensorManager.SENSOR_DELAY_UI,
-                    handler,
-                )
-            } else {
-                manager.registerListener(
-                    accelerometerListener,
-                    sensor,
-                    SensorManager.SENSOR_DELAY_NORMAL,
-                    BATCH_LATENCY_US,
-                    handler,
-                )
-            }
-        }.getOrDefault(false)
-        if (!ok) {
-            Log.w(TAG, "门禁传感器：加速度计注册失败（门禁保持当前状态）")
-            return
-        }
-        accelMode = mode
-        if (mode == AccelMode.WINDOW) {
-            // 观察窗重新打开：清掉上一次留存的静止/步态计时。观察窗之间可能隔着几十分钟，
-            // 旧计时会让第一帧样本就命中「持续静止 60 秒」，刚出门就被误判静止。
-            motion.reset()
-            Log.i(TAG, "门禁传感器：加速度计观察窗已开（约 16Hz）")
-        } else {
-            Log.i(TAG, "门禁传感器：加速度计常开 batched（30s 上报）")
-        }
-    }
-
-    private fun setStepCounterActive(active: Boolean) {
-        val manager = sensorManager ?: return
-        if (!active) {
-            if (stepCounterRegistered) {
-                stepCounterRegistered = false
-                runCatching { manager.unregisterListener(stepCounterListener) }
-            }
-            return
-        }
-        if (stepCounterRegistered) return
-        val sensor = stepCounterSensor ?: return
-        val ok = runCatching {
-            // 步数计是累计值，30s 一次上报就够（口径：PROBING 期间每 30s 读一次），
-            // 不需要每条事件唤醒 CPU
-            manager.registerListener(
-                stepCounterListener,
-                sensor,
-                SensorManager.SENSOR_DELAY_NORMAL,
-                BATCH_LATENCY_US,
-                handler,
-            )
-        }.onFailure {
-            Log.w(
-                TAG,
-                "门禁传感器：步数计注册异常（" + it.javaClass.simpleName + "：" + it.message + "）",
-            )
-        }.getOrDefault(false)
-        stepCounterRegistered = ok
-        if (ok) {
+        override fun onStepCounter(total: Long, nowMs: Long) {
+            // 硬件步数优先：先标记，门禁会立刻关掉软件步数，避免同一次走路被两份计数各算一遍
             gate.markHardwareStepsAvailable()
-        } else if (!stepCounterFailureLogged) {
-            // 23127PN0CC 实测：没有 ACTIVITY_RECOGNITION 权限时 step_counter 注册会失败。
-            // 不加新权限（用户没同意运动权限），失败就把原因写清楚，软件步数兜底。
-            stepCounterFailureLogged = true
-            Log.w(
+            applyGateState(gate.onStepCounter(total, nowMs))
+            sensors.sync(nowMs)
+        }
+
+        override fun onSignificantMotion(nowMs: Long) {
+            // 显著运动只开观察窗（16Hz 加速度计），**不改门禁态**：拿起手机就会触发，
+            // 把它当活动证据会让「无步数无位移 5 分钟降级」永远不到点（见 MotionGate 的 KDoc）
+            val state = gate.onSignificantMotion(nowMs)
+            val windowOpened = applyObservationHint(nowMs)
+            applyGateState(state)
+            // 一次性触发后系统已自动摘除，这一步的 sync 会按计划重新待命（见 TriggerSensorSlot）
+            sensors.sync(nowMs)
+            Log.i(
                 TAG,
-                "门禁传感器：步数计不可用（缺少 ACTIVITY_RECOGNITION 或硬件不支持），" +
-                    "改用加速度峰值软件步数",
+                "门禁传感器：显著运动触发，" +
+                    if (windowOpened) "开 " + (OBSERVE_WINDOW_MS / 1000) + "s 观察窗" else "观察窗仍在冷却",
             )
         }
-    }
 
-    private fun releaseSensors() {
-        handler.removeCallbacks(triggerResync)
-        val manager = sensorManager
-        runCatching { manager?.unregisterListener(accelerometerListener) }
-        runCatching { manager?.unregisterListener(stepCounterListener) }
-        // trigger 传感器必须用 cancelTriggerSensor 摘除（与 requestTriggerSensor 成对）
-        val triggerSensor = significantMotionSensor
-        if (significantRegistered && manager != null && triggerSensor != null) {
-            runCatching { manager.cancelTriggerSensor(significantMotionTriggerListener, triggerSensor) }
-        }
-        // 运动 / 静止检测同样是一次性 trigger：摘除也要成对，否则服务重启后会重复注册
-        motionDetectSensor?.let { sensor ->
-            if (motionDetectRegistered) {
-                runCatching { manager?.cancelTriggerSensor(motionDetectListener, sensor) }
+        override fun onMotionDetect(nowMs: Long) {
+            // 30 秒节流 + 延后补注册：motion_detect 的触发条件是「设备不再静止」，人还在动时
+            // 立刻重注册会 5 秒一轮自触发（真机 sensorservice 实测），把重注册压到 30 秒一次。
+            if (nowMs - lastMotionEventAtMs < MOTION_EVENT_MIN_GAP_MS) {
+                sensors.resyncIn(MOTION_EVENT_MIN_GAP_MS - (nowMs - lastMotionEventAtMs))
+                return
             }
+            lastMotionEventAtMs = nowMs
+            // 只开观察窗、不改门禁态：与显著运动同源（「设备不再静止」），拿起手机就会触发。
+            // 判出 GAIT / 拿到步数增量 / 探测出位移才升级，见 MotionGate 的 KDoc。
+            val state = gate.onMotionDetect(nowMs)
+            val windowOpened = applyObservationHint(nowMs)
+            applyGateState(state)
+            sensors.sync(nowMs)
+            Log.i(
+                TAG,
+                "门禁传感器：硬件运动检测，" +
+                    if (windowOpened) "开 " + (OBSERVE_WINDOW_MS / 1000) + "s 观察窗" else "观察窗仍在冷却" +
+                    "（门禁 " + state + "）",
+            )
+            // 不在这里直接重注册：由 syncTriggers 按新态决定「该等哪一个」，
+            // 否则静止态下会 5 秒一轮自触发（真机实测过这个循环）。
+            sensors.syncTriggers()
         }
-        stationaryDetectSensor?.let { sensor ->
-            if (stationaryDetectRegistered) {
-                runCatching { manager?.cancelTriggerSensor(stationaryDetectListener, sensor) }
+
+        override fun onStationaryDetect(nowMs: Long) {
+            if (nowMs - lastMotionEventAtMs < MOTION_EVENT_MIN_GAP_MS) {
+                sensors.resyncIn(MOTION_EVENT_MIN_GAP_MS - (nowMs - lastMotionEventAtMs))
+                return
             }
+            lastMotionEventAtMs = nowMs
+            val state = gate.onStationaryDetect(nowMs)
+            applyGateState(state)
+            sensors.sync(nowMs)
+            Log.i(TAG, "门禁传感器：硬件静止检测 → " + state + "（定时探测停摆，只剩兜底与被动点）")
+            sensors.syncTriggers()
         }
-        accelMode = AccelMode.NONE
-        stepCounterRegistered = false
-        significantRegistered = false
-        motionDetectRegistered = false
-        stationaryDetectRegistered = false
-        observationWindow.clear(System.currentTimeMillis())
     }
 
     private fun onAccelerometerSample(event: SensorEvent) {
@@ -778,10 +416,10 @@ class LocationForegroundService : Service() {
         // 抖动只是「可能有人在动」的提示：开 16Hz 观察窗让步态判据有机会跑起来，
         // 门禁是否升级仍只认 GAIT / 步数 / 位移。样本时刻取 event.timestamp：
         // batching 一次投递一批样本，调用时刻的墙钟不变，用它量「持续 5 秒」会永远不满足。
-        if (accelMode == AccelMode.BATCHED) {
+        if (sensors.currentAccelMode == AccelPlan.BATCHED) {
             gate.onShake(motion.lastStdDev, event.timestamp / 1_000_000L, wall)
-            // 开窗成功必须当场重配传感器：后面的 applyGateState 同态早退，不会再 syncSensors
-            if (applyObservationHint(wall)) syncSensors(wall)
+            // 开窗成功必须当场重配传感器：后面的 applyGateState 同态早退，不会再走 sensors.sync
+            if (applyObservationHint(wall)) sensors.sync(wall)
         }
         // 运动判定只当门禁的证据：手持抖动不刷新活动时间，玩手机 5 分钟无步数无位移就回 SLEEPING
         gate.onMotionState(motionState, wall)
@@ -791,11 +429,11 @@ class LocationForegroundService : Service() {
         val state = gate.onAccelerometer(x, y, z, wall)
         applyGateState(state)
         // 观察窗到期立刻关（不等 ticker 的慢拍子）：SLEEPING 不该留着 16Hz 加速度计
-        if (accelMode == AccelMode.WINDOW && observingUntilMs in 1 until wall &&
+        if (sensors.currentAccelMode == AccelPlan.WINDOW && observingUntilMs in 1 until wall &&
             appliedGateState == MotionGate.State.SLEEPING
         ) {
             observationWindow.onExpired(wall)
-            syncSensors(wall)
+            sensors.sync(wall)
         }
     }
 
@@ -808,15 +446,15 @@ class LocationForegroundService : Service() {
     // @CheckResult：返回 true = 新开了观察窗。调用方丢弃返回值时 lint 的 UnusedResult 会报，
     // 防止再写回「开了窗却不重配传感器」那种只在无显著运动机型上失效的 bug。
     @androidx.annotation.CheckResult(
-        suggest = "窗口是否真的打开：true 时调用方必须立刻 syncSensors"
+        suggest = "窗口是否真的打开：true 时调用方必须立刻 sensors.sync"
     )
     private fun applyObservationHint(nowMs: Long): Boolean {
         val hint = gate.observationHintAtMs
         if (hint <= appliedHintAtMs) return false
         appliedHintAtMs = hint
         // 开窗策略（冷却 / 不续期）在 [ObservationWindow] 里，单测钉住。
-        // 返回 true = 新开了一个观察窗，调用方必须立刻 syncSensors：BATCHED 分支之后的
-        // applyGateState 在同态时早退（它只同步探测间隔就 return），不会走到 syncSensors，
+        // 返回 true = 新开了一个观察窗，调用方必须立刻 sensors.sync：BATCHED 分支之后的
+        // applyGateState 在同态时早退（它只同步探测间隔就 return），不会走到 sensors.sync，
         // 16Hz 要等下一拍 ticker（SLEEPING 最长 5 分钟），而 90 秒观察窗那时已经过期。
         return observationWindow.onHint(nowMs)
     }
@@ -1001,11 +639,11 @@ class LocationForegroundService : Service() {
         }
         logEvidence()
         // 状态迁移必须**立刻**生效，不能等（可能已被排到 5 分钟后的）ticker：
-        // 1) syncSensors 真正反注册 / 打开 16Hz 加速度计 —— SLEEPING 分支只把 observingUntilMs 清零，
+        // 1) sensors.sync 真正反注册 / 打开 16Hz 加速度计 —— SLEEPING 分支只把 observingUntilMs 清零，
         //    不重配的话 16Hz 观察窗会跟着慢拍子多跑最多 5 分钟（SLEEPING 不该有 16Hz 加速度计）；
         // 2) ticker 立刻按新态重排 —— PROBING / MOVING 的 30 秒探测不能被 SLEEPING 的慢拍子拖后。
         // 本方法是门禁态的唯一应用出口（传感器 / 探测证据都会 post 到主线程再进来），同步执行即可。
-        syncSensors(System.currentTimeMillis())
+        sensors.sync(System.currentTimeMillis())
         tickerScheduler.onStateChanged()
     }
 
@@ -1044,7 +682,7 @@ class LocationForegroundService : Service() {
         val now = System.currentTimeMillis()
         val state = gate.onTick(now)
         applyGateState(state)
-        syncSensors(now)
+        sensors.sync(now)
         when (state) {
             MotionGate.State.SLEEPING -> {
                 // 兜底频率：手机放在车上/传送带上时加速度可能一直平稳（误判静止），没有兜底就会
@@ -1115,10 +753,7 @@ class LocationForegroundService : Service() {
                 // 不是失败，按它判会把兜底窗口永久锁在 5 分钟重试。
                 onResult?.invoke(sample != null || collector.lastFixAtMs() > fixBefore)
                 if (sample == null) return@collectThrottledAsync
-                ioWork.scope.launch {
-                    runCatching { serviceContainer.recordCollector.onLocation(sample) }
-                        .onFailure { Log.w(TAG, "探测点位落库失败", it) }
-                }
+                persistLocation(sample, "探测")
             }
         }.onFailure {
             Log.w(TAG, "门禁探测采样失败", it)
@@ -1183,27 +818,28 @@ class LocationForegroundService : Service() {
      * 失败（未授权 / provider 不可用）只记日志，链路退化回原有的探测与订阅。
      */
     private fun startPassiveTap() {
-        runCatching {
-            LocationCollector.get(this).startPassiveTap { sample ->
-                ioWork.scope.launch {
-                    runCatching { serviceContainer.recordCollector.onLocation(sample) }
-                        .onFailure { Log.w(TAG, "被动定位点位落库失败", it) }
-                }
-            }
-        }.onFailure { Log.w(TAG, "注册被动定位失败", it) }
+        runCatching { LocationCollector.get(this).startPassiveTap { sample -> persistLocation(sample, "被动定位") } }
+            .onFailure { Log.w(TAG, "注册被动定位失败", it) }
     }
 
-    /** 建立持续订阅（幂等）：采样回调直接落库，落库放 IO 协程。只在门禁 MOVING 时被调用。 */
+    /** 建立持续订阅（幂等）：采样回调直接落库。只在门禁 MOVING 时被调用。 */
     private fun startSubscription() {
-        runCatching {
-            LocationCollector.get(this).startSubscription { sample ->
-                // 订阅点位的门禁证据由采集器内部 offer（onSubscriptionSample），这里只落库
-                ioWork.scope.launch {
-                    runCatching { serviceContainer.recordCollector.onLocation(sample) }
-                        .onFailure { Log.w(TAG, "订阅点位落库失败", it) }
-                }
-            }
-        }.onFailure { Log.w(TAG, "建立位置订阅失败", it) }
+        // 订阅点位的门禁证据由采集器内部 offer（onSubscriptionSample），这里只落库
+        runCatching { LocationCollector.get(this).startSubscription { sample -> persistLocation(sample, "订阅") } }
+            .onFailure { Log.w(TAG, "建立位置订阅失败", it) }
+    }
+
+    /**
+     * 三条取点链路（探测 / 被动 / 订阅）的唯一落库出口。
+     *
+     * 放 ioWork（Dispatchers.IO）而不是回调线程：定位回调来自 Binder 线程、被动通道来自系统，
+     * 同步进 SQLite 会在备份 / 账单导入持写锁时卡住它们；onDestroy 统一取消，避免幽灵写入。
+     */
+    private fun persistLocation(sample: LocationSample, source: String) {
+        ioWork.scope.launch {
+            runCatching { serviceContainer.recordCollector.onLocation(sample) }
+                .onFailure { Log.w(TAG, source + "点位落库失败", it) }
+        }
     }
 
     /**
@@ -1215,7 +851,7 @@ class LocationForegroundService : Service() {
     private fun onGateEvidence(sample: LocationSample, fromProbe: Boolean = true) {
         val state = gate.onProbeSample(sample, fromProbe)
         applyGateState(state)
-        syncSensors(System.currentTimeMillis())
+        sensors.sync(System.currentTimeMillis())
     }
 
     // ===== 前台服务样板（通知 / 通道 / 生命周期）=====
