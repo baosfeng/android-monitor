@@ -71,8 +71,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun NotificationScreen(
     onBack: () -> Unit,
-    viewModel: NotificationViewModel = viewModel(),
     modifier: Modifier = Modifier,
+    viewModel: NotificationViewModel = viewModel(),
 ) {
     val t = LocalDesignTokens.current
     val state by viewModel.state.collectAsStateWithLifecycle()
