@@ -19,7 +19,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@25
 2. **再写代码**：遵循 [代码规范](docs/开发指南/代码规范.md)；
 3. **补测试**：新增类 / 方法必须附带单元测试，覆盖正常路径、边界与异常；
 4. **跑验证**：提交前执行 `./gradlew test assembleDebug`，全部通过；
-5. **提交**：按 [提交规范](docs/开发指南/提交规范.md)，格式为 `type: 中文描述`。
+5. **提交**：按 skill `devloop`（`.dsh/skills/devloop/SKILL.md`），格式为 `type: 中文描述`。
 
 ## 提交 PR
 

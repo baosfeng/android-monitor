@@ -63,4 +63,4 @@ OutlinedTextField(
 ## 相关文件
 
 - 订阅地址输入框：`app/src/main/java/com/bsfeng/monitor/ui/SkipRuleScreen.kt`
-- ADB 调试流程：`docs/开发指南/ADB调试指南.md`
+- ADB 调试流程：skill `devloop`（`.dsh/skills/devloop/SKILL.md`）

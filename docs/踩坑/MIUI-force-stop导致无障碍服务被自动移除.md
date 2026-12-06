@@ -95,5 +95,5 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@25
 ## 相关文件
 
 - 无障碍服务实现：`app/src/main/java/com/bsfeng/monitor/service/MonitorAccessibilityService.kt`
-- ADB 调试指南：`docs/开发指南/ADB调试指南.md`
+- ADB 调试流程：skill `devloop`（`.dsh/skills/devloop/SKILL.md`）
 - 后台服务概述：`docs/后台服务/概述.md`

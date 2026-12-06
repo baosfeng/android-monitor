@@ -1,6 +1,6 @@
 # android-monitor — Android 端行为监控 App
 
-> ⚠️ **先读文档，再动代码**：改代码→[代码规范](docs/开发指南/代码规范.md)｜改文档→[文档规范](docs/开发指南/文档规范.md)｜提交→[提交规范](docs/开发指南/提交规范.md)｜构建测试→[构建与测试](docs/开发指南/构建与测试.md)｜改 UI→[设计规范](docs/UI设计/设计规范.md)+[审查清单](docs/UI设计/审查清单.md)+[动效与触觉基建](docs/UI设计/动效与触觉基建.md)+[无障碍基线](docs/UI设计/无障碍基线.md)+[原型实现对齐台账](docs/UI设计/原型实现对齐台账.md)｜改互传→[互传协议](docs/网络通信/局域网互传协议.md)+[传送页锚点](docs/交互设计/锚点账本.md)｜改开屏跳过→[设计](docs/开屏跳过/设计.md)｜改自动记账→[自动记账](docs/记账/自动记账.md)｜改原型→[原型维护](docs/UI设计/原型维护.md)｜调试→[ADB 指南](docs/开发指南/ADB调试指南.md)｜找文件→[代码快速定位](docs/开发指南/代码快速定位.md)｜全量导航→[文档索引](docs/索引.md)
+> ⚠️ **先加载技能，再读文档**：构建 / 测试 / 装真机 / 调试 / 门禁 / 提交 / 发版→skill `devloop`｜改界面→skill `ui-impl`｜出异常→skill `pitfalls`｜改代码→[代码规范](docs/开发指南/代码规范.md)｜改文档→[文档规范](docs/开发指南/文档规范.md)｜环境与版本矩阵→[开发环境](docs/开发指南/开发环境.md)｜改 UI→[设计规范](docs/UI设计/设计规范.md)+[审查清单](docs/UI设计/审查清单.md)+[动效与触觉基建](docs/UI设计/动效与触觉基建.md)+[无障碍基线](docs/UI设计/无障碍基线.md)+[原型实现对齐台账](docs/UI设计/原型实现对齐台账.md)｜改互传→[互传协议](docs/网络通信/局域网互传协议.md)+[传送页锚点](docs/交互设计/锚点账本.md)｜改开屏跳过→[设计](docs/开屏跳过/设计.md)｜改自动记账→[自动记账](docs/记账/自动记账.md)｜改原型→[原型维护](docs/UI设计/原型维护.md)｜找文件→[代码快速定位](docs/开发指南/代码快速定位.md)｜全量导航→[文档索引](docs/索引.md)
 
 ## 隐私与数据安全（红线）
 
@@ -18,7 +18,7 @@
   && ~/android-platform-tools/adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-> adb 统一用全路径 `~/android-platform-tools/adb`；🚨 不用 `adb shell am force-stop`（会摘掉无障碍权限，见[踩坑](docs/踩坑/MIUI-force-stop导致无障碍服务被自动移除.md)）；手机未连接见 [ADB 指南](docs/开发指南/ADB调试指南.md)。
+> adb 统一用全路径 `~/android-platform-tools/adb`；🚨 不用 `adb shell am force-stop`（会摘掉无障碍权限，见[踩坑](docs/踩坑/MIUI-force-stop导致无障碍服务被自动移除.md)）；调试通道与手机未连接的处置见 skill `devloop`。
 
 ## 动手前必看的坑
 

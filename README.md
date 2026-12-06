@@ -34,7 +34,7 @@ Kotlin + Jetpack Compose，遵循「零第三方业务依赖」——数据库�
 export JAVA_HOME=/opt/homebrew/opt/openjdk@25
 # 可选：local.properties 指定后端地址（不入库） serverBaseUrl=http://<your-server>:<port>
 ./gradlew test assembleDebug      # 产物 app/build/outputs/apk/debug/app-debug.apk
-./gradlew assembleRelease         # 需签名配置，见 docs/开发指南/发布指南.md
+./gradlew assembleRelease         # 需签名配置，见 skill `devloop`
 ```
 
 > 仓库不含签名文件：存在 `app/debug.keystore` 时沿用自定义签名，否则用 AGP 默认 debug keystore。
@@ -44,7 +44,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@25
 - 应用内「检查更新 → 下载 → 安装」，版本清单 `updates/version.json`；更新源按序回退：私有自建源 → jsDelivr → GitHub 镜像（ghfast.top / gh-proxy.com / ghproxy.net）→ GitHub 直连。
 - 发版：`scripts/release.sh <x.y.z>` 递增版本并打 tag，CI 构建签名 APK、创建 Release、回写清单；公开 Release 的 APK 不含任何自建服务器地址，需要加速时本地构建私有版本注入地址。
 
-细节见 [更新检测](docs/更新检测/概述.md) 与 [发布指南](docs/开发指南/发布指南.md)。
+细节见 [更新检测](docs/更新检测/概述.md) 与 skill `devloop`。
 
 ## 项目结构
 
@@ -66,4 +66,4 @@ docs/     中文文档：架构、协议、设计规范、踩坑记录
 
 ## 贡献与许可
 
-Issue / PR 流程见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [提交规范](docs/开发指南/提交规范.md)。许可证 [MIT](LICENSE)。
+Issue / PR 流程见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 skill `devloop`。许可证 [MIT](LICENSE)。

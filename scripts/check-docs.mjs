@@ -26,8 +26,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LINE_LIMIT = 80;
-// .open-design/ 是过程取证、.github/ 是模板：都不是项目文档。
-const SKIP_PREFIXES = ['.open-design/', '.github/', 'node_modules/', 'build/'];
+// .open-design/ 是过程取证、.github/ 是模板、.dsh/ 是 agent 技能（按 SKILL.md 组织，不受 80 行文档规则约束）：都不是项目文档。
+const SKIP_PREFIXES = ['.open-design/', '.github/', '.dsh/', 'node_modules/', 'build/'];
 // 行数基线（ratchet）：key 是相对仓库根的路径，value 是**当前实测行数**，只允许下降。
 // 每改一篇就把它改到 ≤80 行并从本表删除；新增超限文档直接判红（不进基线）。
 // 其中 13 篇已超「参考类 ≤ 120 行」的硬上限：先把内容删减或拆成多篇，再谈出基线——
@@ -47,10 +47,8 @@ const LINE_BASELINE = {
   'docs/记账/微信支付页识别调研.md': 127,
   'docs/开屏跳过/后续计划.md': 125,
   'docs/开屏跳过/设计.md': 120,
-  'docs/开发指南/构建与测试.md': 119,
   'docs/事件采集/定位能力基线.md': 118,
   'docs/开发指南/代码快速定位.md': 114,
-  'docs/开发指南/发布指南.md': 114,
   'docs/开屏跳过/小程序广告调研.md': 113,
   'docs/踩坑/进程被系统冻结导致无障碍全部失效.md': 112,
   'docs/踩坑/MIUI-force-stop导致无障碍服务被自动移除.md': 99,
