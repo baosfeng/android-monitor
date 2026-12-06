@@ -140,9 +140,9 @@ internal object AutoBookFieldParse {
     private fun isCjkIdeograph(ch: Char): Boolean = ch.code in 0x4E00..0x9FFF
 
     internal fun isLabelLike(text: String): Boolean {
-        val labels = AutoBookPatterns.MERCHANT_LABELS + AutoBookPatterns.ACCOUNT_LABELS + AutoBookPatterns.TIME_LABELS + AutoBookPatterns.CATEGORY_LABELS + AutoBookPatterns.ORDER_LABELS +
+        val labels = AutoBookPatterns.MERCHANT_LABELS + AutoBookPatterns.ACCOUNT_LABELS + AutoBookPatterns.TIME_LABELS + AutoBookPatterns.CATEGORY_LABELS + AutoBookPatterns.ORDER_LABELS + AutoBookPatterns.PRODUCT_LABELS +
             listOf(
-                "账单管理", "商品说明", "支付奖励", "标签", "备注", "计入收支", "为您推荐",
+                "账单管理", "支付奖励", "标签", "备注", "计入收支", "为您推荐",
                 // 支付宝红包账单详情页（2026-10-17 真机）：这些是字段标签 / 求助入口，不是商户名
                 "红包说明", "对此订单有疑问"
             )
@@ -166,6 +166,10 @@ internal object AutoBookFieldParse {
         // （真机 2026-11-06 支付宝账单详情页：`收款方 **(个人)` 抢在页面大标题「某美业商户」前面当商户名）。
         // ⚠️ 只锚开头：`张三(***)` 这类「名字在前、掩码在括号里」的值是可用的转账对象，不能被否掉。
         Regex("^\\*{2,}"),
+        // 商家账单「收款详情」页的统计块尾巴（真机 2026-12-06）：`共1笔` 单独成行，
+        // 前面几行都带金额被排掉后，它成了兜底商户名；
+        // 两个统计块的同位置节点还会被视觉行合成 `共1笔 共1笔`，所以只锚开头、不锚结尾。
+        Regex("^共\\d+笔"),
     )
 
     internal fun isUsableMerchant(text: String): Boolean {
@@ -196,7 +200,11 @@ internal object AutoBookFieldParse {
             "微信红包", "支付宝红包",
             // 支付宝红包账单详情页的状态行（2026-10-17 真机）：`领取中` 不是商户名，
             // 详情页本身没有收款方字段，补全时应保留记账时的商户（如「张三」）。
-            "领取中", "已领取", "待领取", "未领取", "已退回", "已过期"
+            "领取中", "已领取", "待领取", "未领取", "已退回", "已过期",
+            // 支付宝商家账单「收款详情」页（2026-12-06 真机）：整页没有商户字段，
+            // 付款人被打码成 `**才`；兜底逻辑会把页头 / 按钮文案当商户名，这些都不是。
+            "商家账单", "收款详情", "收款金额", "实际到账", "收钱有奖",
+            "提现免费额度", "消费记录", "联系顾客", "在线帮助", "退款"
         )
         return noise.none { trimmed == it || trimmed.startsWith(it) }
     }

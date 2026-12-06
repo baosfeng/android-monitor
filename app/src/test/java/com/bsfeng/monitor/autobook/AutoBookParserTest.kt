@@ -1527,6 +1527,43 @@ class AutoBookParserTest {
         )
     }
 
+    /** 真机 dump 还原（2026-12-06）：支付宝商家账单「收款详情」页（收款 500 元）。 */
+    private fun alipayMerchantReceiptLines(): List<String> = listOf(
+        "商家账单 提供服务",
+        "收款详情",
+        "松开刷新",
+        "收款金额 ¥ 500.00",
+        "实际到账 ¥ 500.00",
+        "收钱有奖 立即领取10积分",
+        "提现免费额度 新增 500.00",
+        "交易说明 收钱码收款",
+        "更多",
+        "**某 消费记录",
+        "本月消费 ¥ 1500.00",
+        "累计消费 ¥ 1500.00",
+        "共3笔 共3笔",
+        "平均单价 ¥ 500.00",
+        "联系顾客",
+        "退款",
+        "在线帮助"
+    )
+
+    @Test
+    fun `支付宝商家账单收款详情页：识别成收入且商户留空`() {
+        // 页面只有标题「收款详情」+ 金额 + 交易说明，没有任何结果页锚点；
+        // 付款人被打码成 `**某`，整页没有可用的商户名。
+        val lines = alipayMerchantReceiptLines()
+        assertTrue("收款详情页要能过门禁", AutoBookParser.isBillPage(lines))
+        val draft = requireNotNull(AutoBookParser.parse(alipay, lines, 1_796_000_000_000L)) {
+            "商家账单收款详情页应当能识别出一笔账"
+        }
+        assertEquals(AutoBookDraft.TYPE_INCOME, draft.type)
+        assertEquals(500.0, draft.amount, 0.0001)
+        assertEquals("打码的付款人 / 页面按钮都不是商户名", "", draft.merchant)
+        assertEquals("收钱码收款", draft.productDesc)
+        assertEquals("支付宝", draft.accountName)
+    }
+
     @Test
     fun `历史默认分类与类型不同侧时忽略`() {
         val draft = draftWithCategory("其他")

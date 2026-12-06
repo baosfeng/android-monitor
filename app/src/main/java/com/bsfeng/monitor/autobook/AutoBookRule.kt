@@ -61,7 +61,12 @@ object AutoBookRules {
         packageName = ALIPAY_PACKAGE,
         channel = CHANNEL_ALIPAY,
         accountName = "支付宝",
-        pageMarkers = PAY_RESULT_MARKERS + listOf("付款给", "收款到账"),
+        pageMarkers = PAY_RESULT_MARKERS + listOf(
+            "付款给", "收款到账",
+            // 商家账单「收款详情」（真机 2026-12-06）：页面上没有「收款成功」这类结果页锚点，
+            // 只有标题「收款详情」+ 金额 + 交易说明；不加这一条，识别链路在门禁之前就返回了。
+            "收款详情",
+        ),
         excludeMarkers = COMMON_EXCLUDES
     )
 

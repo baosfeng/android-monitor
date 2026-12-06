@@ -97,7 +97,7 @@ internal object AutoBookGate {
 
     /** 详情页标题 / 状态锚点（消息摘要里带着金额的行不算，见 [hasDetailPageTitle] 的长度约束） */
     private val DETAIL_PAGE_TITLES = listOf(
-        "账单详情", "交易详情", "付款详情", "转账详情",
+        "账单详情", "交易详情", "付款详情", "转账详情", "收款详情",
         "交易成功", "支付成功", "付款成功", "转账成功", "已支付"
     )
 
