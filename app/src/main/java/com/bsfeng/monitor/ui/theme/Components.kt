@@ -200,16 +200,12 @@ fun IOSNavigationBar(
     onBack: (() -> Unit)? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
-    /**
-     * 是否铺导航栏底色。验证器这类「整屏渐变」页面传 false：底色会把页面切成
-     * 「白导航条 + 下面渐变」两段，沉浸感就没了；透明时渐变从状态栏一路连到底。
-     */
-    background: Boolean = true,
 ) {
+    // 导航栏只用于整屏覆盖页（OverlayPage 的页头槽位），底色一律透明：铺 surface 会把
+    // 页面切成「白导航条 + 下面渐变」两段，渐变要能从状态栏一路连到底。
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (background) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier)
             .padding(horizontal = Spacing.lg, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

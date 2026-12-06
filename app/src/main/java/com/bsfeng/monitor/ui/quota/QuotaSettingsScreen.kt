@@ -11,13 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,7 +49,7 @@ import com.bsfeng.monitor.ui.components.AppToast
 import com.bsfeng.monitor.ui.components.SegmentedControl
 import com.bsfeng.monitor.ui.components.rememberToastHostState
 import com.bsfeng.monitor.ui.foundation.HapticTone
-import com.bsfeng.monitor.ui.foundation.pageBackdrop
+import com.bsfeng.monitor.ui.foundation.OverlayPage
 import com.bsfeng.monitor.ui.foundation.pressFeedback
 import com.bsfeng.monitor.ui.foundation.rememberHaptic
 import com.bsfeng.monitor.ui.theme.IOSNavigationBar
@@ -142,123 +139,116 @@ fun QuotaSettingsScreen(
 
     val frontMinutes = viewModel.refreshMinutesFor(expandedId ?: providers.firstOrNull()?.instanceId.orEmpty())
 
-    Box(modifier.fillMaxSize().pageBackdrop()) {
-        Column(Modifier.fillMaxSize().testTag("screen-s19")) {
-            // 覆盖层整屏：状态栏避让只能页头自己来（与 ScreenHead 的 consumeTopInset 同一写法）
-            Column(Modifier.statusBarsPadding()) {
-                IOSNavigationBar(
-                    title = "额度设置",
-                    onBack = requestBack,
-                    modifier = Modifier.focusRequester(titleFocus).focusable(),
-                    // 透明底：铺 surface 会把页面切成「白导航条 + 下面渐变」两段（验证器页同款）
-                    background = false,
-                )
-            }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    // 滚到底的「保存全部」不该被手势条压住：底色仍铺到屏幕底，内容上抬
-                    .navigationBarsPadding()
-                    .testTag("s19-content")
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                IntroBlock()
-                AccountsGroup(
-                    providers = providers,
-                    states = states,
-                    nowEpochSecond = nowSeconds(),
-                    expandedId = expandedId,
-                    savingProviderId = savingProviderId,
-                    saveErrors = saveErrors,
-                    onToggle = { instanceId ->
-                        expandedId = if (expandedId == instanceId) null else instanceId
-                    },
-                    onAdd = { providerTypeId ->
-                        val created = viewModel.onAddAccount(providerTypeId)
-                        if (created != null) {
-                            expandedId = created
-                            toast.show("已添加账号 · 填写凭据后开始查询")
-                        } else {
-                            toast.show("添加失败 · 该 provider 未接入或账号已达上限")
-                        }
-                    },
-                    onSave = { instanceId, value ->
-                        pendingCollapseId = instanceId
-                        viewModel.onSaveCredentialsFor(instanceId, value, value)
-                    },
-                    onClear = { instanceId ->
-                        pendingClearId = instanceId
-                        viewModel.onClearCredentialsFor(instanceId)
-                    },
-                    onToast = toast::show,
-                )
-                Spacer(Modifier.height(t.space3))
-                RecoverGroup(
-                    alertEnabled = alertEnabled,
-                    lowCny = lowCny,
-                    lowUsd = lowUsd,
-                    lowBalanceFocus = lowBalanceFocus,
-                    onAlertChange = { enabled ->
-                        viewModel.onAlertEnabledChange(enabled)
-                        toast.show(if (enabled) "额度预警已开启" else "额度预警已关闭")
-                    },
-                    onRecoverChange = { enabled ->
-                        toast.show(if (enabled) "额度恢复提醒已开启" else "额度恢复提醒已关闭")
-                    },
-                    onThresholdClick = { thresholdOpen = true },
-                    onTestNotification = {
-                        postQuotaTestNotification(context)
-                        toast.show("已发送一条示例恢复通知")
-                    },
-                )
-                Spacer(Modifier.height(t.space3))
-                RefreshRhythmGroup(
-                    backgroundMinutes = backgroundMinutes,
-                    frontMinutes = frontMinutes,
-                    sleepSkip = sleepSkip,
-                    onSelect = { minutes ->
-                        // 点已选中项不重复写盘、不重排闹钟
-                        if (minutes != backgroundMinutes) viewModel.onRefreshHoursChange(minutes)
-                    },
-                    onSleepChange = { checked ->
-                        sleepSkip = checked
-                        settings.skipRefreshWhenScreenOff = checked
-                        toast.show(if (checked) "息屏后不再后台刷新" else "息屏后仍按后台间隔刷新")
-                    },
-                )
-                Spacer(Modifier.height(t.space3))
-                DisplayGroup(
-                    resetMode = resetMode,
-                    onResetModeChange = { next ->
-                        resetMode = next
-                        screenPrefs.resetMode = next
-                        toast.show(
-                            if (next == QuotaResetMode.ALL) {
-                                "每行都显示重置时刻"
-                            } else {
-                                "只给即将重置或快见底的行显示重置"
-                            },
-                        )
-                    },
-                )
-                Spacer(Modifier.height(t.space3))
-                FootNote()
-                SaveAllButton(
-                    onClick = {
-                        // 各档位已即时落盘；这里再显式重排一次，保证「保存全部」不是空动作
-                        viewModel.onRefreshHoursChange(backgroundMinutes)
-                        toast.show("已保存全部设置")
-                    },
-                )
-                Spacer(Modifier.height(t.space6))
-            }
-        }
-        AppToast(
-            message = toast.message,
-            onDismiss = toast::clear,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = t.space8),
+    OverlayPage(
+        modifier = modifier,
+        screenTag = "screen-s19",
+        contentModifier = Modifier
+            .testTag("s19-content")
+            .verticalScroll(rememberScrollState()),
+        head = {
+            IOSNavigationBar(
+                title = "额度设置",
+                onBack = requestBack,
+                modifier = Modifier.focusRequester(titleFocus).focusable(),
+            )
+        },
+        overlay = {
+            AppToast(
+                message = toast.message,
+                onDismiss = toast::clear,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = t.space8),
+            )
+        },
+    ) {
+        IntroBlock()
+        AccountsGroup(
+            providers = providers,
+            states = states,
+            nowEpochSecond = nowSeconds(),
+            expandedId = expandedId,
+            savingProviderId = savingProviderId,
+            saveErrors = saveErrors,
+            onToggle = { instanceId ->
+                expandedId = if (expandedId == instanceId) null else instanceId
+            },
+            onAdd = { providerTypeId ->
+                val created = viewModel.onAddAccount(providerTypeId)
+                if (created != null) {
+                    expandedId = created
+                    toast.show("已添加账号 · 填写凭据后开始查询")
+                } else {
+                    toast.show("添加失败 · 该 provider 未接入或账号已达上限")
+                }
+            },
+            onSave = { instanceId, value ->
+                pendingCollapseId = instanceId
+                viewModel.onSaveCredentialsFor(instanceId, value, value)
+            },
+            onClear = { instanceId ->
+                pendingClearId = instanceId
+                viewModel.onClearCredentialsFor(instanceId)
+            },
+            onToast = toast::show,
         )
+        Spacer(Modifier.height(t.space3))
+        RecoverGroup(
+            alertEnabled = alertEnabled,
+            lowCny = lowCny,
+            lowUsd = lowUsd,
+            lowBalanceFocus = lowBalanceFocus,
+            onAlertChange = { enabled ->
+                viewModel.onAlertEnabledChange(enabled)
+                toast.show(if (enabled) "额度预警已开启" else "额度预警已关闭")
+            },
+            onRecoverChange = { enabled ->
+                toast.show(if (enabled) "额度恢复提醒已开启" else "额度恢复提醒已关闭")
+            },
+            onThresholdClick = { thresholdOpen = true },
+            onTestNotification = {
+                postQuotaTestNotification(context)
+                toast.show("已发送一条示例恢复通知")
+            },
+        )
+        Spacer(Modifier.height(t.space3))
+        RefreshRhythmGroup(
+            backgroundMinutes = backgroundMinutes,
+            frontMinutes = frontMinutes,
+            sleepSkip = sleepSkip,
+            onSelect = { minutes ->
+                // 点已选中项不重复写盘、不重排闹钟
+                if (minutes != backgroundMinutes) viewModel.onRefreshHoursChange(minutes)
+            },
+            onSleepChange = { checked ->
+                sleepSkip = checked
+                settings.skipRefreshWhenScreenOff = checked
+                toast.show(if (checked) "息屏后不再后台刷新" else "息屏后仍按后台间隔刷新")
+            },
+        )
+        Spacer(Modifier.height(t.space3))
+        DisplayGroup(
+            resetMode = resetMode,
+            onResetModeChange = { next ->
+                resetMode = next
+                screenPrefs.resetMode = next
+                toast.show(
+                    if (next == QuotaResetMode.ALL) {
+                        "每行都显示重置时刻"
+                    } else {
+                        "只给即将重置或快见底的行显示重置"
+                    },
+                )
+            },
+        )
+        Spacer(Modifier.height(t.space3))
+        FootNote()
+        SaveAllButton(
+            onClick = {
+                // 各档位已即时落盘；这里再显式重排一次，保证「保存全部」不是空动作
+                viewModel.onRefreshHoursChange(backgroundMinutes)
+                toast.show("已保存全部设置")
+            },
+        )
+        Spacer(Modifier.height(t.space6))
     }
 
     if (thresholdOpen) {

@@ -104,7 +104,7 @@ fun TotpScaffold(
             .then(if (contentTag != null) Modifier.testTag(contentTag) else Modifier)
             .padding(horizontal = t.space4, vertical = t.space2),
         contentArrangement = Arrangement.spacedBy(t.space2),
-        head = { IOSNavigationBar(title = title, onBack = onBack, actions = actions, background = false) },
+        head = { IOSNavigationBar(title = title, onBack = onBack, actions = actions) },
         content = content,
     )
 }
