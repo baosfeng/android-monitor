@@ -40,10 +40,6 @@ object CrashRecorder {
         }
     }
 
-    /** 最近一次崩溃的原文（没有则 null）。UI / 调试命令按需读。 */
-    fun latest(context: Context): String? =
-        File(crashDir(context), LATEST).takeIf { it.isFile }?.readText()?.takeIf { it.isNotBlank() }
-
     internal fun record(context: Context, threadName: String, throwable: Throwable) {
         val dir = crashDir(context)
         dir.mkdirs()
@@ -57,28 +53,6 @@ object CrashRecorder {
                 .orEmpty(),
             KEEP,
         )
-    }
-
-    /**
-     * 一行摘要（时间 / 线程 / 异常类名），**不含 message 与调用栈**。
-     *
-     * 给调试命令与设置页用：崩溃文本里可能带包名 / 路径，摘要把业务文本挡在外面，
-     * 原文只留在本机文件里。
-     */
-    fun summary(context: Context): String? = summaryOf(latest(context))
-
-    internal fun summaryOf(text: String?): String? {
-        if (text.isNullOrBlank()) return null
-        val lines = text.lineSequence().take(4).toList()
-        val time = lines.getOrNull(0)?.removePrefix("时间: ")?.trim().orEmpty()
-        val thread = lines.getOrNull(1)?.removePrefix("线程: ")?.trim().orEmpty()
-        val exceptionClass = lines.getOrNull(3)
-            ?.removePrefix("异常: ")
-            ?.substringBefore(':')
-            ?.trim()
-            .orEmpty()
-        if (time.isEmpty() && exceptionClass.isEmpty()) return null
-        return listOf(time, thread, exceptionClass).filter { it.isNotEmpty() }.joinToString(" / ")
     }
 
     internal fun crashDir(context: Context): File = File(context.filesDir, DIR_NAME)

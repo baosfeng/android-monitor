@@ -40,29 +40,6 @@ class CrashRecorderTest {
     }
 
     @Test
-    fun `摘要是时间线程异常类名，不含 message 与栈`() {
-        val text = CrashRecorder.formatCrash(
-            1_700_000_000_000L,
-            "main",
-            IllegalStateException("商户=星巴克 金额=38"),
-            "1.3.0",
-        )
-        val summary = CrashRecorder.summaryOf(text)
-
-        assertTrue(summary != null)
-        assertTrue(summary!!, summary.contains("main"))
-        assertTrue(summary, summary.contains("java.lang.IllegalStateException"))
-        assertFalse("摘要不能带业务文本", summary.contains("星巴克"))
-        assertFalse("摘要不能带调用栈", summary.contains("at "))
-    }
-
-    @Test
-    fun `没有崩溃时摘要为 null`() {
-        assertEquals(null, CrashRecorder.summaryOf(null))
-        assertEquals(null, CrashRecorder.summaryOf("  "))
-    }
-
-    @Test
     fun `keep 为 0 时全部清空且不越界`() {
         val dir = Files.createTempDirectory("crash-recorder-zero").toFile()
         val files = (1..2).map { File(dir, "crash-$it.txt").apply { writeText("x") } }

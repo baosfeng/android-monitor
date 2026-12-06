@@ -10,6 +10,7 @@
 #   scripts/debug-cli.sh reset [TYPE]           # 删「当日」某类型（默认 SCREEN；别名 PAGE 已随类型表下线）
 #   scripts/debug-cli.sh reset all              # 清空全表（所有类型、所有日期）
 #   scripts/debug-cli.sh open <trip|settings|live|overview>
+#   scripts/debug-cli.sh crash                  # 上次未捕获异常的原文（files/crash/last.txt）
 #   scripts/debug-cli.sh db tables              # 表名 + 行数 + user_version（只读）
 #   scripts/debug-cli.sh db schema <表名>       # 列定义（只读）
 #   scripts/debug-cli.sh db query "<sql>" [limit]   # 单条 select/with，默认 50 行、上限 200
@@ -221,6 +222,12 @@ case "$cmd" in
       exit 2
     fi
     send --es cmd open --es screen "$1"
+    ;;
+  crash)
+    # 未捕获异常留痕（util/CrashRecorder）：最近 3 份文件名 + 最近一次原文。
+    # 走 run-as 读私有目录，不经过 receiver、不需要令牌；release 包 run-as 不可用是预期。
+    adb_run shell run-as com.bsfeng.monitor sh -c \
+      'ls -1 files/crash 2>/dev/null || echo "(没有崩溃记录)"; echo "--- last.txt ---"; tail -n 80 files/crash/last.txt 2>/dev/null'
     ;;
   db)
     op="${1:-}"

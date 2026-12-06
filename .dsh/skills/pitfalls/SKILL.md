@@ -9,7 +9,7 @@ description: android-monitor 里出现「功能不工作 / 没有日志 / 界面
 
 ## 速判顺序
 
-0. **先看有没有崩溃记录**：`adb shell run-as com.bsfeng.monitor cat files/crash/last.txt`，或 `scripts/debug-cli.sh state` 的 `lastCrash` 字段（时间 / 线程 / 异常类名）。有 → 按栈修，不必实时抓 logcat。常驻后台 App 崩了往往没有弹窗，只表现为「功能静默失效」。
+0. **先看有没有崩溃记录**：`scripts/debug-cli.sh crash`（读 `files/crash/last.txt`，含时间 / 线程 / 版本 / 完整栈）。有 → 按栈修，不必实时抓 logcat。常驻后台 App 崩了往往没有弹窗，只表现为「功能静默失效」。
 1. `logcat | grep MonitorDebug` **一条都没有** → 进程级问题，别读业务代码。
 2. 有日志但界面不对 → 取证动作本身有没有副作用（uiautomator / 悬浮窗）。
 3. 日志命中但点错地方 → 窗口包名校验。
