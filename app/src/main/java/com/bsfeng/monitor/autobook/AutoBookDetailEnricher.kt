@@ -58,7 +58,25 @@ internal object AutoBookDetailEnricher {
 
     /** 从候选记录里找这笔详情页对应的一条；找不到返回 null（调用方保持原来的弹窗行为）。 */
     fun findMatch(candidates: List<Transaction>, draft: AutoBookDraft, nowMs: Long): Transaction? {
-        val pool = candidates.filter { abs(it.amount - draft.amount) < AMOUNT_EPS }
+        val byAmount = candidates.filter { abs(it.amount - draft.amount) < AMOUNT_EPS }
+        if (byAmount.isEmpty()) return null
+
+        // **订单号是交易身份**：两边都有单号且不同，就是两笔不同的交易。
+        // 真机 2026-12-06（微信「全部账单」4 笔同额收款）：用户逐张点开详情页，4 个「付款单号」
+        // 各不相同，但详情时间只差几十秒 —— 旧逻辑只按时间窗匹配，把后面几笔全当成第一笔的
+        // 「详情补全」，订单号与交易时间被后一笔覆盖，账本里只剩一笔。
+        val detailOrderId = draft.orderId.trim()
+        if (detailOrderId.isNotEmpty()) {
+            // 单号完全一致 → 就是这一笔，不受时间窗影响（同一笔重进详情页也走这里）
+            byAmount.firstOrNull { it.orderId == detailOrderId }?.let { return it }
+        }
+        // 单号对不上的**已记单号**记录直接出局：它明确属于另一笔；
+        // 没单号的记录（结果页刚记的账）仍可参与时间匹配。
+        val pool = if (detailOrderId.isEmpty()) {
+            byAmount
+        } else {
+            byAmount.filter { it.orderId.isBlank() }
+        }
         if (pool.isEmpty()) return null
 
         // 详情页没给交易时间就**不猜**：金额相同不代表同一笔，宁可这次不补全。
@@ -115,8 +133,10 @@ internal object AutoBookDetailEnricher {
             changed = true
         }
 
+        // 订单号：已有单号时**不覆盖**。单号不同代表另一笔交易，覆盖等于把账改错；
+        // 正常补全路径下 [findMatch] 已把这类候选挡掉，这里是第二道防线。
         var orderId = existing.orderId
-        if (detail.orderId.isNotBlank() && detail.orderId != orderId) {
+        if (orderId.isBlank() && detail.orderId.isNotBlank()) {
             orderId = detail.orderId
             changed = true
         }

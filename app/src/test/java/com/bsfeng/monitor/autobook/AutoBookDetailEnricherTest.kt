@@ -198,6 +198,56 @@ class AutoBookDetailEnricherTest {
     }
 
     @Test
+    fun `同额不同付款单号的详情页不得互相补全`() {
+        // 真机 2026-12-06：微信「全部账单」里 4 笔 ¥200 收款，付款单号各不相同，
+        // 详情时间只差几十秒 —— 旧逻辑按时间窗把后几笔当成第一笔的「详情补全」，
+        // 账本里只剩一条，且单号被覆盖。
+        val first = booked(id = 20, amount = 200.0, date = "2026-11-26", dateTime = "2026-11-26 10:02:59")
+            .copy(tradeTime = "2026年11月26日 10:02:59", orderId = "1330000000000000000000000000000001")
+        val second = draft(
+            amount = 200.0,
+            timeText = "2026年11月26日 10:03:10",
+            orderId = "1330000000000000000000000000000002",
+        )
+        assertNull(AutoBookDetailEnricher.findMatch(listOf(first), second, 10_000L))
+    }
+
+    @Test
+    fun `付款单号一致时即使时间有偏差也认同一笔`() {
+        val recorded = booked(id = 21, amount = 200.0, date = "2026-11-26", dateTime = "2026-11-26 10:02:59")
+            .copy(orderId = "1330000000000000000000000000000001")
+        val detail = draft(
+            amount = 200.0,
+            timeText = "2026-11-26 10:08:30",
+            orderId = "1330000000000000000000000000000001",
+        )
+        assertEquals(21L, AutoBookDetailEnricher.findMatch(listOf(recorded), detail, 10_000L)?.id)
+    }
+
+    @Test
+    fun `结果页刚记的账仍能按时间被详情页补全`() {
+        // 没有单号的记录（只见过支付结果页）才是「同一笔的详情页」的主要来源
+        val pending = booked(id = 22, amount = 200.0, date = "2026-11-26", dateTime = "2026-11-26 10:03:05")
+        val detail = draft(
+            amount = 200.0,
+            timeText = "2026-11-26 10:03:16",
+            orderId = "1330000000000000000000000000000001",
+        )
+        assertEquals(22L, AutoBookDetailEnricher.findMatch(listOf(pending), detail, 10_000L)?.id)
+    }
+
+    @Test
+    fun `补全不会覆盖已有的不同付款单号`() {
+        val existing = booked(id = 23, amount = 200.0, orderId = "1330000000000000000000000000000001")
+        val result = AutoBookDetailEnricher.enrich(
+            existing,
+            draft(amount = 200.0, orderId = "1330000000000000000000000000000002"),
+            99_000L,
+        )
+        assertEquals("1330000000000000000000000000000001", result.transaction.orderId)
+    }
+
+    @Test
     fun `没有新增信息时 changed 为 false 且不更新`() {
         val existing = booked(
             merchant = "阿里云计算有限公司",
