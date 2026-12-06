@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.bsfeng.monitor.ui.AppButton
 import com.bsfeng.monitor.ui.AppButtonVariant
+import com.bsfeng.monitor.ui.foundation.OverlayPage
 import com.bsfeng.monitor.ui.foundation.pageBackdrop
 import com.bsfeng.monitor.ui.theme.IOSNavigationBar
 import com.bsfeng.monitor.ui.theme.LocalDesignTokens
@@ -94,26 +95,18 @@ fun TotpScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val t = LocalDesignTokens.current
-    Box(modifier.fillMaxSize().pageBackdrop()) {
-        Column(Modifier.fillMaxSize().testTag(screenTag)) {
-            // 状态栏避让放在导航栏这一层，而不是整列：整列 padding 会让状态栏露出渐变底、
-            // 与下面同色的导航栏断开，页面就不再是沉浸式。这里让导航栏背景**顶到**状态栏，
-            // 内容从它下面开始 —— 与设置子页（页头自带 statusBarsPadding）同一形态。
-            Box(Modifier.fillMaxWidth().statusBarsPadding()) {
-                IOSNavigationBar(title = title, onBack = onBack, actions = actions, background = false)
-            }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .then(if (contentTag != null) Modifier.testTag(contentTag) else Modifier)
-                    .padding(horizontal = t.space4, vertical = t.space2),
-                verticalArrangement = Arrangement.spacedBy(t.space2),
-                content = content,
-            )
-        }
-    }
+    // 背景 / 状态栏避让 / 手势条避让统一由 OverlayPage 提供，这里只给页头与滚动内容。
+    OverlayPage(
+        modifier = modifier,
+        screenTag = screenTag,
+        contentModifier = Modifier
+            .verticalScroll(rememberScrollState())
+            .then(if (contentTag != null) Modifier.testTag(contentTag) else Modifier)
+            .padding(horizontal = t.space4, vertical = t.space2),
+        contentArrangement = Arrangement.spacedBy(t.space2),
+        head = { IOSNavigationBar(title = title, onBack = onBack, actions = actions, background = false) },
+        content = content,
+    )
 }
 
 /**
