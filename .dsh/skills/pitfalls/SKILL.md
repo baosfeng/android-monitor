@@ -1,6 +1,6 @@
 ---
 name: pitfalls
-description: android-monitor 里出现「功能不工作 / 没有日志 / 界面位置不对 / 装完组件空白 / 点击后跳到别的 App」等异常时使用——按症状先查进程冻结、无障碍取证副作用、根窗口包名、事件节流、Glance 截断、mock provider，含取证命令与判读依据
+description: android-monitor 里出现「功能不工作 / 没有日志 / 界面位置不对 / 装完组件空白 / 点击后跳到别的 App」等异常时使用——按症状先查崩溃留痕、进程冻结、无障碍取证副作用、根窗口包名、事件节流、Glance 截断、mock provider，含取证命令与判读依据
 ---
 
 # pitfalls：症状 → 先查什么
@@ -9,6 +9,7 @@ description: android-monitor 里出现「功能不工作 / 没有日志 / 界面
 
 ## 速判顺序
 
+0. **先看有没有崩溃记录**：`adb shell run-as com.bsfeng.monitor cat files/crash/last.txt`，或 `scripts/debug-cli.sh state` 的 `lastCrash` 字段（时间 / 线程 / 异常类名）。有 → 按栈修，不必实时抓 logcat。常驻后台 App 崩了往往没有弹窗，只表现为「功能静默失效」。
 1. `logcat | grep MonitorDebug` **一条都没有** → 进程级问题，别读业务代码。
 2. 有日志但界面不对 → 取证动作本身有没有副作用（uiautomator / 悬浮窗）。
 3. 日志命中但点错地方 → 窗口包名校验。

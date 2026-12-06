@@ -20,6 +20,7 @@ import com.bsfeng.monitor.record.WifiConnectionTracker
 import com.bsfeng.monitor.service.ensureAlarmCheck
 import com.bsfeng.monitor.skip.GkdSubscription
 import com.bsfeng.monitor.skip.SkipConfig
+import com.bsfeng.monitor.util.CrashRecorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +41,8 @@ class MonitorApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 最先装：后面的初始化任何一步崩了都要留下证据（常驻后台 App 崩了往往没有弹窗）
+        CrashRecorder.install(this)
         instance = this
         // 上次还原若中断（restore.marker 还在），先回滚到 pre-restore 包再打开任何数据库句柄
         healInterruptedRestore()

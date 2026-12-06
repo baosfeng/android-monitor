@@ -24,6 +24,7 @@ import com.bsfeng.monitor.record.LocationSample
 import com.bsfeng.monitor.service.AlarmReceiver
 import com.bsfeng.monitor.service.LocationForegroundService
 import com.bsfeng.monitor.ui.live.startOfDay
+import com.bsfeng.monitor.util.CrashRecorder
 import com.bsfeng.monitor.util.DebugConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -389,7 +390,9 @@ class DebugCommandReceiver : BroadcastReceiver() {
                 .put("location", location)
                 .put("counts", counts)
                 .put("total", records.size)
-                .put("latestTs", records.maxOfOrNull { it.timestamp } ?: 0L),
+                .put("latestTs", records.maxOfOrNull { it.timestamp } ?: 0L)
+                // 上次崩溃（时间 / 线程 / 异常类名）：崩溃发生在用户手上时，这是唯一不靠电脑的证据
+                .put("lastCrash", CrashRecorder.summary(context) ?: ""),
         )
     }
 
