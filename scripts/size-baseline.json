@@ -1,11 +1,11 @@
 {
   "app/src/debug/java/com/bsfeng/monitor/debug/DebugCommandReceiver.kt": 918,
   "app/src/main/java/com/bsfeng/monitor/finance/ui/FinanceMainRows.kt": 811,
-  "app/src/main/java/com/bsfeng/monitor/finance/ui/FinanceViewModel.kt": 929,
+  "app/src/main/java/com/bsfeng/monitor/finance/ui/FinanceViewModel.kt": 914,
   "app/src/main/java/com/bsfeng/monitor/record/LocationCollector.kt": 852,
-  "app/src/main/java/com/bsfeng/monitor/service/LocationForegroundService.kt": 1358,
+  "app/src/main/java/com/bsfeng/monitor/service/LocationForegroundService.kt": 994,
   "app/src/main/java/com/bsfeng/monitor/ui/AdScreen.kt": 900,
   "app/src/main/java/com/bsfeng/monitor/ui/overview/OverviewComponents.kt": 812,
   "app/src/test/java/com/bsfeng/monitor/autobook/AutoBookParserTest.kt": 1574,
-  "app/src/test/java/com/bsfeng/monitor/skip/SkipRuleEngineTest.kt": 985
+  "app/src/test/java/com/bsfeng/monitor/skip/SkipRuleEngineTest.kt": 977
 }
