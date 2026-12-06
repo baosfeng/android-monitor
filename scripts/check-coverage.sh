@@ -21,7 +21,7 @@
 # 只有显式放行才是 0。判据被改坏时自测先红，不用等 CI 全量跑完才发现闸门又 fail-open 了。
 #
 # 两个模块的可信度差别（决定了阈值为什么差这么多）：
-#   domain：纯 Kotlin/JVM，无 Robolectric 沙箱，数字**完全可信**，实测行 49.38%，阈值 48%。
+#   domain：纯 Kotlin/JVM，无 Robolectric 沙箱，数字**完全可信**，实测行 92.04%，阈值 88%。
 #   app   ：Robolectric 沙箱 ClassLoader 绕过 JaCoCo 在线 agent，被它覆盖的类
 #           （FinanceDao / FinanceManager / PandaImporter 等）恒为 0%；只有纯 JVM 用例的覆盖能进来。
 #           实测行 16.41%，阈值 16% —— 它防的是「纯 JVM 可测代码的覆盖率下滑」，不是整体质量分。
@@ -50,8 +50,10 @@ APP_MIN_CORE_LINE="${COVERAGE_APP_MIN_CORE_LINE:-40}"
 
 # ---- domain 模块（纯 JVM，数字完全可信）----
 DOMAIN_REPORT="${COVERAGE_DOMAIN_REPORT:-${ROOT}/domain/build/reports/jacoco/test/jacocoTestReport.xml}"
-DOMAIN_MIN_LINE="${COVERAGE_DOMAIN_MIN_LINE:-48}"
-DOMAIN_MIN_BRANCH="${COVERAGE_DOMAIN_MIN_BRANCH:-35}"
+# domain 是纯 JVM、数字完全可信：实测行 92.04% / 分支 80.36%（2026-12-06 复核）。
+# 阈值留约 4pp 余量，而不是「向下取整到上一次的实测」—— 48% 曾允许整块回退 44pp 仍绿。
+DOMAIN_MIN_LINE="${COVERAGE_DOMAIN_MIN_LINE:-88}"
+DOMAIN_MIN_BRANCH="${COVERAGE_DOMAIN_MIN_BRANCH:-76}"
 
 # report.xml 是单行 minified XML（Ant/AGP/Gradle 输出都不换行），必须用真正的 XML 解析器。
 # python3 在 ubuntu-latest 与 macOS 都自带，不引第三方依赖。
