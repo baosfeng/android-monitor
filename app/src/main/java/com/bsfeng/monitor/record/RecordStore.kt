@@ -42,9 +42,16 @@ class RecordStore(private val db: DatabaseHelper) {
         ).lastOrNull()
 
         if (lastSame != null && record.timestamp - lastSame.timestamp < 300_000L) {
-            // 合并：累加 duration 到上一条记录
+            // 合并：累加 duration 到上一条记录。
+            //
+            // **同时把 uploaded 清 0**：合并改变了这行的内容（时长更长），已上传标记不能留着，
+            // 否则合并进来的这段时长永远不会进入下一次上报 —— 服务端只看到首次上传那一刻的值，
+            // 本地与远端都无提示。合并即视为「脏行」，由上传链路重新 ack。
             val newDuration = (lastSame.duration ?: 0L) + (record.duration ?: 0L)
-            val cv = ContentValues().apply { put("duration", newDuration) }
+            val cv = ContentValues().apply {
+                put("duration", newDuration)
+                put("uploaded", 0)
+            }
             db.writableDatabase.update("records", cv, "id = ?", arrayOf(lastSame.id))
             return true
         }
