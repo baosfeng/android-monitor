@@ -123,8 +123,14 @@ cmd_smoke() {
     die "解锁调试层失败：确认装的是 debug 包且 App 在跑"
   fi
   local failed=0 tab
-  # 上一轮可能停在设置二级页 / 记账子页（那些页面没有底部 Tab）：open 会下发深链落点，
-  # MainContent 收到新请求时把子页状态清空并落回该 Tab，比连按返回可靠（返回到底会退到桌面）。
+  # 上一轮可能停在二级页 / 整屏覆盖层（验证器、额度设置、规则管理……）：这些页面没有底部 Tab，
+  # 直接点 Tab 会 not_found。先连按返回退干净，再用 open 把 App 拉回前台的一级页。
+  # 单靠 open 不够：它只清设置子页，覆盖层由各自的关闭回调控制。
+  local i
+  for i in 1 2 3; do
+    scripts/debug-cli.sh ui back >/dev/null 2>&1
+    sleep 1
+  done
   scripts/debug-cli.sh open overview >/dev/null 2>&1
   sleep 2
   # tag 一律用 ASCII（端上 UiTag.sanitize 会把非 ASCII 折成 _ 后 trim 空，中文 tag 全落到
