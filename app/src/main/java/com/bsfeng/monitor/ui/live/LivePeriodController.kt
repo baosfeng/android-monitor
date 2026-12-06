@@ -2,8 +2,10 @@ package com.bsfeng.monitor.ui.live
 
 import com.bsfeng.monitor.domain.model.Record
 import com.bsfeng.monitor.domain.model.RecordType
+import com.bsfeng.monitor.record.RecordPageCursor
 import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
 import com.bsfeng.monitor.ui.overview.period.PeriodDataFeed
+import com.bsfeng.monitor.ui.overview.period.PeriodEventPage
 import com.bsfeng.monitor.ui.overview.period.PeriodStats
 import com.bsfeng.monitor.ui.overview.period.PeriodStatsSet
 
@@ -22,25 +24,26 @@ data class LivePeriodState(
  * s02 实时页的档位控制器：把「切档 → 统计 / 事件列表」这条链收在 ui/live 里，ViewModel 只接线。
  *
  * - 统计：三档一次取齐（[PeriodDataFeed]，SQL 聚合 + TTL 缓存 + 失败保留旧值）；
- * - 事件：按档取窗口内的记录，供分页 take。今日档每轮都重查（保持实时），
- *   7 / 30 天档缓存 [WINDOW_TTL_MS]：那两档是回顾视角，新事件晚十几秒出现远好过每 3 秒
- *   把 30 天记录整段读回来。
+ * - 事件：按页取（keyset 分页），首屏快照（第一页 + 总数 + 类型构成）与统计分开缓存 ——
+ *   30 天档是回顾视角，新事件晚十几秒出现远好过每 15s 把整月记录读回内存；
+ *   今日档 TTL 为 0，每轮都重取第一页，保持实时。
  */
 class LivePeriodController(private val feed: PeriodDataFeed) {
 
     var period: OverviewPeriod = OverviewPeriod.TODAY
         private set
 
-    private var cached: List<Record> = emptyList()
+    private var cachedPage: PeriodEventPage? = null
     private var cachedAt: Long = Long.MIN_VALUE
     private var cachedPeriod: OverviewPeriod? = null
+    private var cachedPageSize: Int = 0
 
     /** 刷新三档统计（TTL 内不重算）；[onError] 记日志用。 */
     fun refresh(now: Long, onError: (Exception) -> Unit = {}) {
         feed.refresh(now, onError)
     }
 
-    /** 当前档位快照（切档后立即拿到对应档，不必等下一轮）；[eventCount] 由调用方按已取事件补。 */
+    /** 当前档位快照（切档后立即拿到对应档，不必等下一轮）；[eventCount] 由调用方按窗口总数补。 */
     fun state(eventCount: Int = 0): LivePeriodState =
         LivePeriodState(period = period, stats = feed.typeStats(), eventCount = eventCount)
 
@@ -51,17 +54,32 @@ class LivePeriodController(private val feed: PeriodDataFeed) {
         cachedPeriod = null
     }
 
-    /** 当前档窗口内的记录（时间倒序）；今日档每轮重查，7 / 30 天档吃 [WINDOW_TTL_MS] 缓存。 */
-    fun events(now: Long): List<Record> {
-        val fresh = cachedPeriod == period && now - cachedAt in 0 until ttlOf(period)
-        if (fresh) return cached
-        cached = feed.eventsOf(period, now)
-        cachedAt = now
-        cachedPeriod = period
-        return cached
+    /**
+     * 当前档的首屏快照（时间倒序第一页 + 窗口总数 + 类型构成）。
+     *
+     * 今日档每轮都重查；7 / 30 天档吃 [WINDOW_TTL_MS] 缓存。缓存键带 [pageSize]：
+     * 换页大小时旧页不能复用，否则首屏行数会跟前一次请求对不上。
+     */
+    fun page(now: Long, pageSize: Int): PeriodEventPage {
+        val fresh = cachedPeriod == period && cachedPageSize == pageSize &&
+            now - cachedAt in 0 until ttlOf(period)
+        cachedPage?.let { if (fresh) return it }
+        return feed.pageOf(period, now, pageSize).also {
+            cachedPage = it
+            cachedAt = now
+            cachedPeriod = period
+            cachedPageSize = pageSize
+        }
     }
 
-    /** 数据被清空 / 外部改写（如「清空今日」）：统计 TTL 与事件缓存一起作废。 */
+    /** 当前档窗口内的条数（COUNT；翻页后校准「还有多少条」）。 */
+    fun eventCount(now: Long): Int = feed.countOf(period, now)
+
+    /** 续页：以 [after] 为断点往前取一页（不缓存 —— 只在用户滚到底时发生）。 */
+    fun pageBefore(now: Long, after: RecordPageCursor, pageSize: Int): List<Record> =
+        feed.pageBefore(period, now, after, pageSize)
+
+    /** 数据被清空 / 外部改写（如「清空今日」）：统计 TTL 与首屏缓存一起作废。 */
     fun invalidate() {
         feed.invalidate()
         cachedPeriod = null
@@ -71,7 +89,7 @@ class LivePeriodController(private val feed: PeriodDataFeed) {
         if (period == OverviewPeriod.TODAY) 0L else WINDOW_TTL_MS
 
     private companion object {
-        /** 非今日档的事件缓存寿命：比 3s 轮询疏，又不至于让切档后的新事件等一整个统计 TTL。 */
+        /** 非今日档的首屏缓存寿命：比 3s 轮询疏，又不至于让切档后的新事件等一整个统计 TTL。 */
         const val WINDOW_TTL_MS = 15_000L
     }
 }

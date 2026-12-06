@@ -7,6 +7,14 @@ import com.bsfeng.monitor.domain.model.Record
 import com.bsfeng.monitor.domain.model.RecordType
 import org.json.JSONObject
 
+/**
+ * 分页游标：上一页最后一条记录。
+ *
+ * 带上 [id] 是因为同一毫秒可能连写多条（一次屏幕变化会同时写 SCREEN 与 APP_USAGE），
+ * 只按 timestamp 断页会把并列那几条漏在页缝里。
+ */
+data class RecordPageCursor(val timestamp: Long, val id: String)
+
 class RecordStore(private val db: DatabaseHelper) {
 
     private companion object {
@@ -66,6 +74,56 @@ class RecordStore(private val db: DatabaseHelper) {
 
     fun queryByDate(dateStart: Long, dateEnd: Long): List<Record> {
         return query("timestamp >= ? AND timestamp <= ?", arrayOf(dateStart.toString(), dateEnd.toString()))
+    }
+
+    /**
+     * 一页记录（时间倒序），供实时页事件流按页取。
+     *
+     * 用 keyset 而不是 OFFSET：30 天窗口真机上能到上万行，OFFSET n 仍要扫过前 n 行，
+     * 越翻越慢；这里每页都以 [after] 为断点，扫描范围恒为「命中这一页的行」。
+     * 30 天档因此从「每 15s 整月回内存再排序」降到「每页一次 LIMIT n 的索引查询」。
+     *
+     * @param endInclusive 窗口终点（含；与 [queryByDate] 同口径）
+     * @param floorInclusive 窗口起点（含）；传 [Long.MIN_VALUE] 即不限，传窗口起点可把更早的行挡在页外
+     * @param after 上一页最后一条；null = 第一页
+     */
+    fun queryPageBefore(
+        endInclusive: Long,
+        limit: Int,
+        type: RecordType? = null,
+        action: String? = null,
+        floorInclusive: Long = Long.MIN_VALUE,
+        after: RecordPageCursor? = null,
+    ): List<Record> {
+        if (limit <= 0) return emptyList()
+        val args = mutableListOf<String>()
+        val where = StringBuilder("timestamp >= ? AND timestamp <= ?")
+        args += floorInclusive.toString()
+        args += endInclusive.toString()
+        if (type != null) {
+            // 只看规范名：v5 迁移已把历史混淆名改写回规范名，分页只服务实时页，筛选在内存里做
+            where.append(" AND type = ?")
+            args += RecordType.Companion.toString(type)
+        }
+        if (action != null) {
+            where.append(" AND action = ?")
+            args += action
+        }
+        if (after != null) {
+            where.append(" AND (timestamp < ? OR (timestamp = ? AND id < ?))")
+            args += after.timestamp.toString()
+            args += after.timestamp.toString()
+            args += after.id
+        }
+        return db.readableDatabase.query(
+            "records", null, where.toString(), args.toTypedArray(), null, null,
+            "timestamp DESC, id DESC", limit.toString(),
+        ).use { cursor ->
+            val columns = ColumnIndexes.of(cursor)
+            val list = mutableListOf<Record>()
+            while (cursor.moveToNext()) list.add(recordOf(cursor, columns))
+            list
+        }
     }
 
     fun queryByType(type: RecordType, dateStart: Long, dateEnd: Long): List<Record> {

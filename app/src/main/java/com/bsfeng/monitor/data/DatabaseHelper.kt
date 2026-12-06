@@ -19,6 +19,10 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
         private const val DATABASE_NAME = "monitor.db"
         /** 公开给测试做「版本无关」断言（与 FinanceDatabaseHelper.DATABASE_VERSION 同口径）。 */
         const val DATABASE_VERSION = 9
+
+        /** PRAGMA auto_vacuum 的取值：0 = NONE（默认，incremental_vacuum 无效）、2 = INCREMENTAL。 */
+        private const val AUTO_VACUUM_NONE = 0
+        private const val AUTO_VACUUM_INCREMENTAL = 2
         private const val TABLE_RECORDS = "records"
 
         /** 局域网互传任务历史表（v4 新增）。 */
@@ -123,6 +127,36 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(
                     "ON $TABLE_RECORDS(uploaded, timestamp)",
             )
         }
+    }
+
+    /**
+     * 把已删行占用的空闲页还给文件（清理路径的最后一步）。
+     *
+     * 删行只把页标成空闲，文件大小不缩；默认 `auto_vacuum = NONE` 时 `incremental_vacuum`
+     * 什么也不做，所以第一次先把库切成 INCREMENTAL —— 切换只在下一次 VACUUM 重建时落盘，
+     * 因此这一步同时做一次全库重建。之后就只搬空闲页（毫秒级），不必再重写整库。
+     *
+     * 调用方负责节流（VACUUM 要独占库，与采集写入抢锁）：本方法只执行，不做时间判断。
+     * 失败不抛：回收失败只影响文件大小，不该让上报链路失败。
+     *
+     * @return true = 本次执行了回收（全库重建或搬页）；false = 失败
+     */
+    fun reclaimFreePages(): Boolean = runCatching {
+        val db = writableDatabase
+        val mode = db.rawQuery("PRAGMA auto_vacuum", null).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else AUTO_VACUUM_NONE
+        }
+        if (mode == AUTO_VACUUM_INCREMENTAL) {
+            // 不带参数 = 一直搬到没有空闲页
+            db.execSQL("PRAGMA incremental_vacuum")
+        } else {
+            db.execSQL("PRAGMA auto_vacuum = INCREMENTAL")
+            db.execSQL("VACUUM")
+        }
+        true
+    }.getOrElse { e ->
+        Log.w("DatabaseHelper", "空间回收失败（下一个清理窗口再试）", e)
+        false
     }
 
     /** 互传任务历史表（幂等创建，onCreate / onUpgrade 共用）。 */

@@ -8,13 +8,13 @@ import com.bsfeng.monitor.domain.model.Record
 import com.bsfeng.monitor.domain.model.RecordType
 import com.bsfeng.monitor.record.AppUsageStat
 import com.bsfeng.monitor.record.RecordAggregates
+import com.bsfeng.monitor.record.RecordPageCursor
 import com.bsfeng.monitor.service.MonitorAccessibilityService
 import com.bsfeng.monitor.skip.SkipConfig
 import com.bsfeng.monitor.util.AccessibilityStatus
 import com.bsfeng.monitor.util.AppUtils
 import com.bsfeng.monitor.ui.live.LivePeriodController
 import com.bsfeng.monitor.ui.live.LivePeriodState
-import com.bsfeng.monitor.ui.live.hourlyIntensityOf
 import com.bsfeng.monitor.ui.live.startOfDay
 import com.bsfeng.monitor.ui.overview.period.OverviewPeriod
 import com.bsfeng.monitor.ui.overview.period.PeriodDataFeed
@@ -28,6 +28,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+/**
+ * 一轮取数的结果：已加载的几页事件 + 窗口总数 + 类型构成。
+ *
+ * [total] / [typeCounts] 来自 SQL 聚合（COUNT / GROUP BY），不是对 [events] 数出来的 ——
+ * 分页之后内存里只有前几页，任何「按列表算总数」的做法都会把页头计数算成 20。
+ */
+private data class LiveSnapshot(
+    val events: List<Record>,
+    val total: Int,
+    val typeCounts: Map<RecordType, Int>,
+)
+
 class MainViewModel : ViewModel() {
     private val app = MonitorApp.instance
     private val store = app.container.recordStore
@@ -47,34 +59,59 @@ class MainViewModel : ViewModel() {
     private val _periodState = MutableStateFlow(LivePeriodState())
     val periodState: StateFlow<LivePeriodState> = _periodState.asStateFlow()
 
-    /** 切换档位：重算事件列表的分页起点，并把已加载数收敛回第一页（切档不查库）。 */
+    /**
+     * 切换档位：重算事件列表的分页起点，并把已加载行数收敛回第一页。
+     *
+     * 与旧实现同一线程口径，但查询从「整月窗口全量」降为「LIMIT 20 的索引查询」，
+     * 主线程不再等一次近 30 天的全表反序列化。
+     */
     fun setPeriod(period: OverviewPeriod) {
         if (periods.period == period) return
         periods.setPeriod(period)
-        val now = System.currentTimeMillis()
-        cachedTodayRecords = periods.events(now)
-        loadedCount = PAGE_SIZE.coerceAtMost(cachedTodayRecords.size)
-        syncPeriodState(cachedTodayRecords.size)
-        _state.value = _state.value.copy(
-            recentEvents = cachedTodayRecords.take(loadedCount),
-            hasMore = loadedCount < cachedTodayRecords.size,
-            isLoadingMore = false,
-            // 事件数 / 类型计数 / 热力条都要跟着档位走，否则页头写「今日」而列表是 30 天
-            todayEventCount = cachedTodayRecords.size,
-            typeCounts = cachedTodayRecords.groupingBy { it.type }.eachCount(),
-            hourlyIntensity = hourlyIntensityOf(cachedTodayRecords),
-        )
+        applySnapshot(loadPages(System.currentTimeMillis(), PAGE_SIZE))
     }
 
     /**
-     * 当前档窗口内的记录（时间倒序）。
+     * 按当前档取「至少 [targetRows] 行」（时间倒序），首屏与轮询共用。
      *
-     * 今日档仍是「今日一天」，与清空今日 / 今日计数同源；7 / 30 天档取整段窗口，
-     * 分页口径不变（都是对这批记录 take）。
+     * 轮询保持已加载的行数：用户滚到第 N 页后不会被拉回第一页。最多 ceil(targetRows / PAGE_SIZE)
+     * 次 keyset 查询，每次只回 PAGE_SIZE 行 —— 30 天档不再把一个月（含 detail JSON）读回内存再排序。
+     * 计数 / 类型构成走 SQL 聚合，不再对整段 Record 做 groupingBy。
      */
-    private fun recordsOf(now: Long): List<Record> {
+    private fun loadPages(now: Long, targetRows: Int): LiveSnapshot {
         periods.refresh(now) { e -> Log.w("MainViewModel", "三档统计刷新失败，保留上一轮结果", e) }
-        return periods.events(now)
+        val header = periods.page(now, PAGE_SIZE)
+        val rows = header.firstPage.toMutableList()
+        var page = header.firstPage
+        // 不满一页 = 窗口里没有下一行了；否则按断点续取，直到凑够已加载的行数
+        while (rows.size < targetRows && page.size == PAGE_SIZE) {
+            val last = page.last()
+            page = periods.pageBefore(now, RecordPageCursor(last.timestamp, last.id), PAGE_SIZE)
+            if (page.isEmpty()) break
+            rows += page
+        }
+        return LiveSnapshot(events = rows, total = header.total, typeCounts = header.typeCounts)
+    }
+
+    /** 把本轮取数结果推给 UI：内容没变就不发（StateFlow 每 3s 发一次会让整页重组）。 */
+    private fun applySnapshot(snapshot: LiveSnapshot) {
+        loadedEvents = snapshot.events
+        periodTotalCount = snapshot.total
+        val old = _state.value
+        val next = old.copy(
+            recentEvents = snapshot.events,
+            // 页头与「全部」chip 要的是整档条数，不是已加载的前几页
+            todayEventCount = snapshot.total,
+            isLoadingMore = false,
+            hasMore = snapshot.events.size < snapshot.total,
+            // hourlyIntensity 不再由事件列表推导：分页后内存里只有前几页，画不出整档强度；
+            // 热力条在 MainScreen 走 periodStats.activeMinutes（SQL 聚合），此字段已无读取点
+            typeCounts = snapshot.typeCounts,
+            isLoading = false,
+            loadError = null,
+        )
+        if (next != old) _state.value = next
+        syncPeriodState(snapshot.total)
     }
 
     /** 把档位快照与事件计数推到 UI（内容没变就不发，避免每 3s 整页重组）。 */
@@ -137,10 +174,10 @@ class MainViewModel : ViewModel() {
         private const val POLL_MS = 3_000L
     }
 
-    /** 今天所有记录的缓存（按时间倒序，最新的在前） */
-    private var cachedTodayRecords: List<Record> = emptyList()
-    /** 当前已加载的记录数 */
-    private var loadedCount = 0
+    /** 当前档已加载的事件（时间倒序，最新的在前，由 keyset 分页逐页累积）。 */
+    private var loadedEvents: List<Record> = emptyList()
+    /** 当前档窗口内的总条数（SQL COUNT）；[loadedEvents].size 只是已加载的这几页。 */
+    private var periodTotalCount = 0
     private var initialLoadDone = false
 
     init {
@@ -184,26 +221,10 @@ class MainViewModel : ViewModel() {
             // 数据库操作在 IO 线程；按当前档位取窗口（今日档 = 本地零点起，7 / 30 天档 = 整段窗口）。
             // 今日窗口必须取本地 00:00：原式 now - (now % 86400000L) 是 UTC 零点，UTC+8 下会把
             // 「昨天 08:00」之后的事件算进今天（见 ui/live/startOfDay 与 TodayWindowTest）。
-            val records = withContext(Dispatchers.IO) { recordsOf(now) }
-
-            cachedTodayRecords = records
-            loadedCount = PAGE_SIZE.coerceAtMost(records.size)
+            val snapshot = withContext(Dispatchers.IO) { loadPages(now, PAGE_SIZE) }
 
             // 先更新列表（尽快显示）：数据没变就不发（刷新时页面照常，列表不必重组）
-            val old = _state.value
-            val next = old.copy(
-                recentEvents = records.take(loadedCount),
-                todayEventCount = records.size,
-                isLoadingMore = false,
-                hasMore = loadedCount < records.size,
-                hourlyIntensity = hourlyIntensityOf(records),
-                typeCounts = records.groupingBy { it.type }.eachCount(),
-                isLoading = false,
-                loadError = null
-            )
-            if (next != old) _state.value = next
-            // 档位快照（三档统计 + 当前档事件数）：内容没变就不发
-            syncPeriodState(records.size)
+            applySnapshot(snapshot)
             _lastUpdatedAt.value = now
 
             // 原「统计聚合」两次查询（getAppUsageRank + 按类型查 SCREEN）已删除：
@@ -222,7 +243,7 @@ class MainViewModel : ViewModel() {
     }
 
     /**
-     * 轮询刷新：重新加载今天数据，但保持当前已加载的页数不变。
+     * 轮询刷新：重新取当前档的已加载那几页，保持当前已加载的行数不变。
      * 新事件会自动出现在列表顶部（因为按时间倒序）。
      */
     private fun refreshData() {
@@ -231,28 +252,8 @@ class MainViewModel : ViewModel() {
                 // 跨进程读设置 / 无障碍服务列表：留在 IO，且吃 30s TTL 缓存
                 checkAccessibilityStatus()
                 val now = System.currentTimeMillis()
-                // 同 loadDataInternal：窗口起点由档位决定（本地零点口径）
-                val records = recordsOf(now)
-
-                cachedTodayRecords = records
-
-                // 如果总记录数比已加载的少（删除事件后），修正 loadedCount
-                if (loadedCount > records.size) {
-                    loadedCount = records.size
-                }
-
-                // 数据没变就不发：StateFlow 每 3s 发一次会让整页重组 + LazyColumn DSL 重建
-                val old = _state.value
-                val next = old.copy(
-                    recentEvents = records.take(loadedCount),
-                    todayEventCount = records.size,
-                    hasMore = loadedCount < records.size,
-                    hourlyIntensity = hourlyIntensityOf(records),
-                    typeCounts = records.groupingBy { it.type }.eachCount(),
-                    loadError = null
-                )
-                if (next != old) _state.value = next
-                syncPeriodState(records.size)
+                // 保持已加载行数：首屏只有 20 行时就是 1 次页查询；滚到第 N 页才补查 N 页
+                applySnapshot(loadPages(now, loadedEvents.size.coerceAtLeast(PAGE_SIZE)))
                 // 页头「最近更新」照常逐轮刷新，但它只带动页头一行的重组
                 _lastUpdatedAt.value = now
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -264,22 +265,40 @@ class MainViewModel : ViewModel() {
     }
 
     /**
-     * 分页加载更多（滚动到底部时调用）。
+     * 分页加载更多（滚动到底部时调用）：以最后一条为断点取下一页，只读 PAGE_SIZE 行。
      */
     fun loadMore() {
         val state = _state.value
-        if (state.isLoadingMore || loadedCount >= cachedTodayRecords.size) return
+        if (state.isLoadingMore || loadedEvents.size >= periodTotalCount) return
 
         _state.value = state.copy(isLoadingMore = true)
 
-        // 模拟短暂延迟，让加载指示器可见
         viewModelScope.launch(Dispatchers.IO) {
-            loadedCount = (loadedCount + PAGE_SIZE).coerceAtMost(cachedTodayRecords.size)
-            _state.value = _state.value.copy(
-                recentEvents = cachedTodayRecords.take(loadedCount),
-                isLoadingMore = false,
-                hasMore = loadedCount < cachedTodayRecords.size
-            )
+            try {
+                val now = System.currentTimeMillis()
+                val last = loadedEvents.lastOrNull()
+                val next = if (last == null) {
+                    loadPages(now, PAGE_SIZE).events
+                } else {
+                    periods.pageBefore(now, RecordPageCursor(last.timestamp, last.id), PAGE_SIZE)
+                }
+                // 断点续取不会与已加载的行重叠，直接追加
+                if (next.isNotEmpty()) loadedEvents = loadedEvents + next
+                // 总数按同档窗口重新 COUNT：期间可能有新事件落库 / 被「清空今日」删掉
+                val total = periods.eventCount(now)
+                periodTotalCount = total
+                _state.value = _state.value.copy(
+                    recentEvents = loadedEvents,
+                    todayEventCount = total,
+                    isLoadingMore = false,
+                    hasMore = loadedEvents.size < total,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("MainViewModel", "加载更多事件失败", e)
+                _state.value = _state.value.copy(isLoadingMore = false)
+            }
         }
     }
 
@@ -356,8 +375,8 @@ class MainViewModel : ViewModel() {
                 store.deleteByRange(todayStart, now)
                 // 三档统计与事件缓存一起作废：清空今日后 24 小时桶要立刻归零
                 periods.invalidate()
-                cachedTodayRecords = emptyList()
-                loadedCount = 0
+                loadedEvents = emptyList()
+                periodTotalCount = 0
                 _state.value = _state.value.copy(
                     recentEvents = emptyList(),
                     todayEventCount = 0,

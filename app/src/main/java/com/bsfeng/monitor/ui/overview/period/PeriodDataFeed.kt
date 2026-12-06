@@ -3,7 +3,20 @@ package com.bsfeng.monitor.ui.overview.period
 import com.bsfeng.monitor.domain.model.Record
 import com.bsfeng.monitor.domain.model.RecordType
 import com.bsfeng.monitor.record.RecordAggregates
+import com.bsfeng.monitor.record.RecordPageCursor
 import com.bsfeng.monitor.record.RecordStore
+
+/**
+ * 实时页一档的首屏快照：第一页 + 窗口总数 + 类型构成。
+ *
+ * 三者合成一个值，是因为它们必须同 TTL 一起缓存 / 一起失效：分别缓存会出现
+ * 「列表已经换了档，页头计数还是上一档」这种自相矛盾的快照。
+ */
+data class PeriodEventPage(
+    val firstPage: List<Record>,
+    val total: Int,
+    val typeCounts: Map<RecordType, Int>,
+)
 
 /**
  * 三屏统一的三档取数入口：**一次查询 / 一次聚合取齐，切档零查库**。
@@ -33,9 +46,49 @@ class PeriodDataFeed(
     /** 数据被清空 / 外部改写：作废 TTL，下一轮立刻重查。 */
     fun invalidate() = holder.invalidate()
 
-    /** 当前档窗口内的全部事件（时间倒序）—— 事件流分页的原料，口径与 x 轴同源。 */
-    fun eventsOf(period: OverviewPeriod, now: Long): List<Record> =
-        store.queryByDate(windowOf(period, now).startAt(0), now).sortedByDescending { it.timestamp }
+    /**
+     * 当前档的首屏快照：时间倒序第一页 + 窗口总数 + 类型构成。
+     *
+     * 事件流按页取而不是整段回内存：30 天档真机上能到上万行，每 15s 把整月（含 detail JSON）
+     * 读回来再排序，界面实际只用得到 take(loadedCount) 的那几页。
+     *
+     * 计数与类型构成走 SQL 聚合（[RecordAggregates]），不再对整段 Record 做 groupingBy。
+     */
+    fun pageOf(period: OverviewPeriod, now: Long, pageSize: Int): PeriodEventPage {
+        val window = windowOf(period, now)
+        val start = window.startAt(0)
+        return PeriodEventPage(
+            firstPage = store.queryPageBefore(
+                endInclusive = window.end,
+                limit = pageSize,
+                floorInclusive = start,
+            ),
+            total = aggregates.count(start, window.end),
+            typeCounts = aggregates.typeCounts(start, window.end).associate { it.type to it.count },
+        )
+    }
+
+    /** 当前档窗口内的条数（一次 COUNT，不读行）：翻页后校准「还有多少条」。 */
+    fun countOf(period: OverviewPeriod, now: Long): Int {
+        val window = windowOf(period, now)
+        return aggregates.count(window.startAt(0), window.end)
+    }
+
+    /** 续页：从 [after] 往前取一页；窗口下界保持不变，翻页不会爬出当前档。 */
+    fun pageBefore(
+        period: OverviewPeriod,
+        now: Long,
+        after: RecordPageCursor,
+        pageSize: Int,
+    ): List<Record> {
+        val window = windowOf(period, now)
+        return store.queryPageBefore(
+            endInclusive = window.end,
+            limit = pageSize,
+            floorInclusive = window.startAt(0),
+            after = after,
+        )
+    }
 
     /** 三档齐全的类型聚合（每轮最多 3×4 次聚合查询，只在 TTL 到期时跑）。 */
     private fun typeStatsOf(now: Long): PeriodStatsSet<RecordType> = PeriodStatsSet(
