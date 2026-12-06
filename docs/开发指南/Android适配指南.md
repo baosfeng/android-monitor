@@ -1,7 +1,6 @@
 # Android 多版本适配指南（API 29~36）
 
-> 覆盖 Android 10 (API 29) ~ Android 16 (API 36)。**实际配置：`compileSdk = 37`、`targetSdk = 37`、`minSdk = 29`**（以 `app/build.gradle.kts` 为准）。
-> 只列对本项目有影响或已处理的变更；其余变更查官方 behavior-changes 页面。
+> 覆盖 Android 10 (API 29) ~ Android 16 (API 36)。**实际配置：`compileSdk = 37`、`targetSdk = 37`、`minSdk = 29`**（以 `app/build.gradle.kts` 为准）。只列对本项目有影响或已处理的变更；官方 behavior-changes：[16](https://developer.android.com/about/versions/16/behavior-changes-16) · [15](https://developer.android.com/about/versions/15/behavior-changes-15) · [14](https://developer.android.com/about/versions/14/behavior-changes-14) · [13](https://developer.android.com/about/versions/13/behavior-changes-13) · [12](https://developer.android.com/about/versions/12/behavior-changes-12) · [11](https://developer.android.com/about/versions/11/behavior-changes-11) · [10](https://developer.android.com/about/versions/10/behavior-changes-10)
 
 ## Android 16（API 36）
 
@@ -18,13 +17,10 @@
 ## Android 15（API 35）
 
 - `dataSync` / `mediaProcessing` 前台服务 24 小时内最多 6 小时，超时回调 `onTimeout()` 需数秒内 `stopSelf()`；`BOOT_COMPLETED` 中不允许启动 dataSync/camera/mediaPlayback/phoneCall/mediaProjection/microphone 类型前台服务；`SYSTEM_ALERT_WINDOW` 后台启动 FGS 豁免收紧。**本项目不使用前台服务，不受影响。**
-- 包停止状态更严格：应用被停止后小部件禁用。
-- 16 KB 内存页：纯 Java/Kotlin 不受影响，native 需重编。
-- `targetSdkVersion < 24` 的应用无法安装。其余（PNG emoji 移除、隐私空间、OTP 防护、后台网络限制）与本项目无关。
+- 包停止状态更严格（应用被停止后小部件禁用）；16 KB 内存页对纯 Java/Kotlin 无影响，native 需重编；`targetSdkVersion < 24` 的应用无法安装；其余（PNG emoji 移除、隐私空间、OTP 防护、后台网络限制）与本项目无关。
 
 ## Android 14（API 34）
 
-target 34 相关：
 - 前台服务必须在 Manifest 声明 `foregroundServiceType`（本项目无前台服务）。
 - **Context 注册广播必须传 `RECEIVER_EXPORTED` / `RECEIVER_NOT_EXPORTED`**（系统专用广播如 `BATTERY_LOW` 例外）。✅ `ReceiverRegistrar` / `MonitorApp` 均已传 `RECEIVER_EXPORTED`。
 - `BLUETOOTH_CONNECT` 强制执行（`getProfileConnectionState()` 会严格检查）。✅ 已声明。
@@ -39,8 +35,7 @@ target 34 相关：
 
 - **运行时通知权限 `POST_NOTIFICATIONS`**：拒绝后前台服务通知不显示。✅ `MainActivity` 动态请求。
 - 细粒度媒体权限（`READ_MEDIA_*`）：本项目不用外部存储。
-- `NEARBY_WIFI_DEVICES` 取代 `ACCESS_FINE_LOCATION` 的 Wi-Fi 用例。✅ 已声明。
-- 广告 ID 权限：不使用。
+- `NEARBY_WIFI_DEVICES` 取代 `ACCESS_FINE_LOCATION` 的 Wi-Fi 用例。✅ 已声明；广告 ID 权限：不使用。
 - 其它：任务管理器可停止前台服务；受限待机桶下无法启 FGS、闹钟不触发、Job 不执行；高优先级 FCM 不出通知会被降级；剪贴板敏感标记；`sharedUserId` 弃用；WebView `setForceDark` 弃用；`BluetoothAdapter.enable/disable` 弃用（恒返回 false）。
 
 ## Android 12（API 31~32）
@@ -82,7 +77,3 @@ target 34 相关：
 | 媒体权限 | ✅ | 不用外部存储 |
 
 > ⚠️ **minSdk=29 仍需要 `Build.VERSION.SDK_INT` 守卫**（现存 8 处）：minSdk 29 意味着 Android 10~15 设备仍会安装，API 30+ 能力（如无障碍截图）必须做版本判断。
-
-## 参考
-
-[16](https://developer.android.com/about/versions/16/behavior-changes-16) · [15](https://developer.android.com/about/versions/15/behavior-changes-15) · [14](https://developer.android.com/about/versions/14/behavior-changes-14) · [13](https://developer.android.com/about/versions/13/behavior-changes-13) · [12](https://developer.android.com/about/versions/12/behavior-changes-12) · [11](https://developer.android.com/about/versions/11/behavior-changes-11) · [10](https://developer.android.com/about/versions/10/behavior-changes-10)

@@ -20,7 +20,6 @@
 ## 1. 设备注册 `POST /devices`
 
 首次启动或 Token 过期时调用。
-
 ```json
 {
   "device_id": "a1b2c3d4-…", "device_name": "小米14", "manufacturer": "Xiaomi",
@@ -30,14 +29,7 @@
 
 字段：`device_id`（UUID，App 生成并持久化，重装不变）、`device_name`、`manufacturer`、`model`、`android_version`、`app_version`、`app_build`(int) —— 全部必填。
 
-成功响应 200：
-
-```json
-{ "code": 0, "message": "ok", "data": {
-    "device_id": "…", "token": "eyJhbGciOiJIUzI1NiIs…", "token_expires_at_ms": 1767225600000,
-    "config": { "upload_interval_ms": 5000, "batch_max_size": 50, "retry_max_attempts": 5,
-                "retry_backoff_base_ms": 1000, "cache_max_days": 3, "enable_notification_content": true } } }
-```
+成功响应 200：`data = { device_id, token, token_expires_at_ms, config? }`，`config` 结构见下表。
 
 | `data` 字段 | 类型 | 必含 | 说明 |
 |---|---|---|---|
@@ -92,25 +84,13 @@
 | `CALL_STATE_CHANGED` | state(idle/ringing/offhook), number（仅 ringing） | `LOCALE_CHANGED` | locale |
 | `SCREEN_CONTENT_DETECTED` | package_name, content_summary | `APP_KILLED` | package_name, app_name, exit_reason, kill_timestamp |
 
-成功响应 200：
-
-```json
-{ "code": 0, "message": "ok", "data": { "accepted_count": 2, "rejected_count": 0, "server_time_ms": 1718000002500 } }
-```
-
-`accepted_count` / `rejected_count`(int)、`server_time_ms`(long，可选)。
+成功响应 200：`data = { accepted_count, rejected_count, server_time_ms? }`（均 int / long）。
 
 > ⚠️ 二期接上传时的预期口径：客户端只认 `code == 0`，成功才标记已上传并清理过期数据，否则（或 HTTP 非 200）保留事件等下次重试。**当前 `uploadBatch()` 不会走到这里**——它不发请求、也不写任何标记。
 
 ## 3. 心跳 `GET /heartbeat`
 
-```json
-{ "code": 0, "message": "ok", "data": { "server_time_ms": 1718000003000,
-    "config": { "upload_interval_ms": 10000, "batch_max_size": 100, "retry_max_attempts": 3,
-                "retry_backoff_base_ms": 2000, "cache_max_days": 7, "enable_notification_content": false } } }
-```
-
-`server_time_ms`（必含，用于时间校准）、`config`（可选，结构同 `ServerConfig`）。
+成功响应 200：`data = { server_time_ms, config? }` —— `server_time_ms` 必含（用于时间校准），`config` 结构同 `ServerConfig`。
 
 > ⚠️ `code != 0` 视为心跳失败；客户端约定继续运行、下周期重发。当前无调用方，`AlarmReceiver` 不触发上报。
 
