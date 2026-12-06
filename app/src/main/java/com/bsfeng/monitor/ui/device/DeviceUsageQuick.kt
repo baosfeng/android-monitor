@@ -49,7 +49,7 @@ private fun rememberTodayUsageText(): String? {
                 DeviceUsageStats.totalUsageMs(records)
             }.getOrNull()
         }
-        text = total?.let { formatUsageClock(it) }
+        text = total?.let { formatDurationShort(it) }
     }
     return text
 }

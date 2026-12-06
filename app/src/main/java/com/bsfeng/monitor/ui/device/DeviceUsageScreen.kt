@@ -5,8 +5,9 @@ package com.bsfeng.monitor.ui.device
 // 骨架照 s28 通知历史（OverlayPage + ScreenHead + 五态）：页头由外壳统一给返回，
 // 内容区是同一份滚动容器（s29-content 挂在容器上，五态共用一个锚点）。
 //
-// 五态：加载 / 空（无记录或未授权）/ 错误 / 边界（超长应用名，在排行卡内）/ 正常。
+// 五态：加载 / 空（无记录或未授权）/ 错误 / 边界（超长应用名在排行卡内按行截断）/ 正常。
 // 三档只在「正常态」内切换：档位条与数据一起被 LazyColumn 承载，切档后仍停在同一个滚动位置。
+// 电池卡挂在页面尾且不随档位变（固定近 7 日，理由见 DeviceUsageBattery.kt 文件头）。
 
 import android.content.Intent
 import android.provider.Settings
@@ -40,7 +41,7 @@ import com.bsfeng.monitor.ui.theme.LocalDesignTokens
 /**
  * 设备使用整屏。
  *
- * 入口两处：设置页「设备使用」分组与概览快捷区。两块内容随档位变，电池卡固定近 7 日
+ * 入口两处：设置页「设备使用」分组与概览快捷区。三块内容随档位变，电池卡固定近 7 日
  * （电是跨天连续量，按「今日」切会把整晚待机切成两半）。
  */
 @Composable
@@ -64,8 +65,8 @@ fun DeviceUsageScreen(
     // 空态 CTA 与流量卡「去授权」共用：没有这条系统页的机型上静默失败，不崩
     val openUsageAccess: () -> Unit = {
         awaitingUsageAccessReturn = true
+        // 系统没有这条设置页时静默失败：跳转失败不该把整屏打成错误态
         runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-        Unit
     }
     OverlayPage(
         modifier = modifier,
@@ -118,6 +119,8 @@ private fun DeviceUsageBody(
     onGrantUsageAccess: () -> Unit,
 ) {
     val t = LocalDesignTokens.current
+    val battBarsTag = Modifier.testTag("s29-batt-bars")
+    val battSegTag = Modifier.testTag("s29-batt-seg")
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("s29-body"),
         contentPadding = PaddingValues(
@@ -151,8 +154,12 @@ private fun DeviceUsageBody(
         item(key = "battery") {
             BatteryCard(
                 battery = state.battery,
+                dailyMs = state.batteryDailyMs,
+                totalMs = state.batteryTotalMs,
                 now = state.loadedAt,
                 modifier = Modifier.testTag("s29-battery"),
+                barsModifier = battBarsTag,
+                segModifier = battSegTag,
             )
         }
     }

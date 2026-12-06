@@ -2,12 +2,17 @@ package com.bsfeng.monitor.device
 
 import com.bsfeng.monitor.domain.model.Record
 import com.bsfeng.monitor.domain.model.RecordType
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * 一段充电区间：`CHARGING STARTED` 与紧邻的 `CHARGING STOPPED` 配对。
  *
  * [isOpen] 表示窗口末端被截断（区间内没等到 STOPPED），此时 [endMs] = 窗口末端。
  */
+/** 放电速率下限（%/h）：低于它按「测不出来」处理 —— 一直插电的窗口里几乎没有放电采样。 */
+const val MIN_DRAIN_RATE_PER_HOUR = 0.05
+
 data class ChargeSession(
     val startMs: Long,
     val endMs: Long,
@@ -129,6 +134,33 @@ object BatterySessionStats {
         return sessions
     }
 
+    // ─────────────────────────── 每日充电时长 ───────────────────────────
+
+    /**
+     * 把充电段按**自然日**切开，返回最近 [days] 天（含今天）各自的充电毫秒数，缺失天补 0。
+     *
+     * 为什么要切而不是「按开始日落整天」：一段 23:40→00:30 的充电跨零点，
+     * 整段记给昨天会让今天的柱子凭空矮一截（用户看的是每天充了多久）。
+     * 段与窗口的交集按 [nowMs] 也裁一刀，开放区间不会把未来的时间算成已充。
+     * [days] <= 0 返回空列表。
+     */
+    fun dailyChargeMs(sessions: List<ChargeSession>, days: Int, nowMs: Long, zone: ZoneId): List<Long> {
+        if (days <= 0) return emptyList()
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val first = today.minusDays(days - 1L)
+        return List(days) { offset ->
+            val day = first.plusDays(offset.toLong())
+            val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli()
+            val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val until = minOf(dayEnd, nowMs)
+            sessions.sumOf { session ->
+                val from = maxOf(session.startMs, dayStart)
+                val to = minOf(session.endMs, until)
+                if (to > from) to - from else 0L
+            }
+        }
+    }
+
     // ─────────────────────────── 放电速率与最低电量 ───────────────────────────
 
     /** 未充电期间的 BATTERY CHANGED 采样，时间升序。 */
@@ -169,5 +201,8 @@ object BatterySessionStats {
     }
 
     /** `detail["level"]` 是电量百分比字符串；缺失或非数字返回 null（不猜成 0）。 */
-    private fun Record.levelOrNull(): Int? = detail?.get("level")?.trim()?.toIntOrNull()
+    // 0% 不当作有效电量：真机到 0 会关机、不会再持续上报，落库的 0 多为读取失败占位；
+    // 放行会让「最低电量」永远显示 0%，看起来像算错
+    private fun Record.levelOrNull(): Int? =
+        detail?.get("level")?.trim()?.toIntOrNull()?.takeIf { it in 1..100 }
 }

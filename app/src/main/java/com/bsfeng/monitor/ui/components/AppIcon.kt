@@ -79,6 +79,9 @@ private val APP_ICON_SIZE: Dp = 30.dp
  *
  * @param packageName 应用包名（记录里带 pkg）；为 null 时直接走兜底
  * @param appName 应用显示名，兜底时取首字
+ * @param plateColor 兜底色（可选）。传了就按调用方的身份色上屏，不再回落到品牌色 / 中性色 ——
+ *   用于「同一应用在本屏多处必须同色」的页面（如 s29 的时长排行与流量排行）。
+ *   品牌色与 chart 色板压暗档是同一公式，只是取色来源不同（见 DeviceUsageIdentity.kt）。
  */
 @Composable
 fun AppIcon(
@@ -86,6 +89,7 @@ fun AppIcon(
     appName: String,
     modifier: Modifier = Modifier,
     size: Dp = APP_ICON_SIZE,
+    plateColor: Color? = null,
 ) {
     val t = LocalDesignTokens.current
     val context = LocalContext.current
@@ -111,7 +115,7 @@ fun AppIcon(
         // 分类色板最亮一档 4.31:1，都过不了 4.5:1。压暗 = 原色 60% + 前景 40%，
         // 与原型 token --app-<slug>-ink / --chart-N-ink 同一公式（11 个品牌色压暗后 ≥5:1）。
         val brand = AppBrandColors.colorOf(packageName)
-        val plate = if (brand != null) {
+        val plate = plateColor ?: if (brand != null) {
             lerp(brand, t.fg, INK_MIX_TO_FG)
         } else {
             t.fg2
