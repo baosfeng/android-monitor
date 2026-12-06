@@ -30,15 +30,10 @@ const LINE_LIMIT = 80;
 const SKIP_PREFIXES = ['.open-design/', '.github/', '.dsh/', 'node_modules/', 'build/'];
 // 行数基线（ratchet）：key 是相对仓库根的路径，value 是**当前实测行数**，只允许下降。
 // 每改一篇就把它改到 ≤80 行并从本表删除；新增超限文档直接判红（不进基线）。
-// 其中 13 篇已超「参考类 ≤ 120 行」的硬上限：先把内容删减或拆成多篇，再谈出基线——
-// 这一层脚本只负责「不许再涨」，不负责替人决定怎么拆。
+// 当前只剩两篇参考类（≤120 行上限）：互传实现记录、后端 API 契约。
 const LINE_BASELINE = {
   'docs/网络通信/局域网互传-实现记录.md': 120,
   'docs/API接口定义_后端需实现.md': 115,
-  'docs/记账/分类体系实现计划.md': 128,
-  'docs/开屏跳过/后续计划.md': 125,
-  'docs/踩坑/进程被系统冻结导致无障碍全部失效.md': 112,
-  'docs/踩坑/MIUI-force-stop导致无障碍服务被自动移除.md': 99,
 };
 
 const args = new Set(process.argv.slice(2));
