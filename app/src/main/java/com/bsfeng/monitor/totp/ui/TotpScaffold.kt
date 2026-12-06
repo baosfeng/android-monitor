@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
@@ -95,7 +96,12 @@ fun TotpScaffold(
     val t = LocalDesignTokens.current
     Box(modifier.fillMaxSize().pageBackdrop()) {
         Column(Modifier.fillMaxSize().testTag(screenTag)) {
-            IOSNavigationBar(title = title, onBack = onBack, actions = actions)
+            // 状态栏避让放在导航栏这一层，而不是整列：整列 padding 会让状态栏露出渐变底、
+            // 与下面同色的导航栏断开，页面就不再是沉浸式。这里让导航栏背景**顶到**状态栏，
+            // 内容从它下面开始 —— 与设置子页（页头自带 statusBarsPadding）同一形态。
+            Box(Modifier.fillMaxWidth().statusBarsPadding()) {
+                IOSNavigationBar(title = title, onBack = onBack, actions = actions, background = false)
+            }
             Column(
                 Modifier
                     .fillMaxWidth()
