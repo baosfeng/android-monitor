@@ -4,7 +4,7 @@
 
 > 运行在 Android 上的个人效率与行为记录应用：记录应用使用、跳过开屏广告、局域网互传文件、记账与自动记账。
 
-Kotlin + Jetpack Compose，遵循「零第三方业务依赖」——数据库、网络、序列化均用系统内置 API。技术栈：Kotlin 2.4、Compose、Navigation Compose、SQLiteOpenHelper、HttpURLConnection、org.json、Coroutines + Flow；最低 Android 10（API 29），compileSdk / targetSdk 37。
+Kotlin + Jetpack Compose，遵循「零第三方业务依赖」——数据库、网络、序列化均用系统内置 API。技术栈：Kotlin 2.4、Compose、SQLiteOpenHelper、HttpURLConnection、org.json、Coroutines + Flow；最低 Android 10（API 29），compileSdk / targetSdk 37。
 
 ## 界面预览
 

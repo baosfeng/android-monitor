@@ -7,7 +7,7 @@
 | 变更 | 对本项目 | 处理 |
 |---|---|---|
 | 强制全面屏（Edge-to-Edge），`windowOptOutEdgeToEdgeEnforcement` 弃用 | Material3 + `Scaffold` + `paddingValues` 天然支持 | 无需处理 |
-| 预测性返回默认启用：`onBackPressed()` 不再调用、`KEYCODE_BACK` 不再分发 | Navigation Compose 已内置 | 无需处理 |
+| 预测性返回默认启用：`onBackPressed()` 不再调用、`KEYCODE_BACK` 不再分发 | 本项目无 NavHost，返回由各页 `BackHandler` / 覆盖层自行接管 | 覆盖层都挂了 `BackHandler`，新增整屏页必须一并挂 |
 | Ordered Broadcast 的 `priority` 仅同进程生效 | 本项目全部同进程注册 | 不受影响 |
 | 16 KB Page Size | 兼容需声明 | ✅ `android:pageSizeCompat="enabled"` |
 | Intent 重定向安全保护（`removeLaunchSecurityProtection()`） | 只用标准系统 Intent | 无需处理 |
