@@ -41,13 +41,13 @@ description: 在 android-monitor 仓库里构建、跑测试、装真机、调�
 ## 门禁（提交前全绿）
 
 ```bash
-node scripts/check-docs.mjs        # 行数基线 / 死链 / 索引可达；--json 看清单
-node scripts/check-anchors.mjs     # 账本 ↔ testTag 两向差集；--strict / --self-test
-./gradlew checkUiStyle             # 裸色值、裸字号、裸圆角、裸转场
-./gradlew checkA11y                # 无障碍四条红线；ERROR 必须 0
+bash scripts/gate.sh            # 全量：6 道静态 + 单测 + 覆盖率 + lint（本地唯一入口）
+bash scripts/gate.sh --static   # 只跑静态，秒级；改文档 / 脚本时用
 ```
 
-- `check-docs` 的超限文档锁在 `LINE_BASELINE`，**只允许下降**：改到 80 行内就把条目删掉落盘，不删脚本判红。
+- **本地就跑这一条**，别再逐条记：CI 为了缓存与并行拆成 step，但每个 step 的命令必须与 `scripts/gate.sh` 逐字一致。新增闸先加进 gate.sh，再加 CI step。
+- 六道静态闸：`check-docs`（文档行数 ratchet / 死链 / 索引可达）、`check-anchors`（账本 ↔ testTag）、`check-prototype-rules`（原型新增 px 必须实现侧有 token 可用）、`check-size`（源文件 800 行 ratchet）、`check-ui-rules`（裸色值 / 字号 / 圆角 / 转场）、`check-a11y`（无障碍四条红线，ERROR 必须 0）。
+- `check-docs` 的超限文档锁在 `LINE_BASELINE`，`check-size` 的超限文件锁在 `scripts/size-baseline.json`，**都只允许下降**：改到阈值内就把条目删掉落盘，不删脚本判红。
 - 锚点三条硬判据：自增（代码有账本无）为 0；缺失全登记在 `scripts/anchor-retired.tsv`；清单无「已落地却还挂着」。testTag 写成字面量，复杂表达式静态求值不到会被判缺失。
 
 ## 装包与调试

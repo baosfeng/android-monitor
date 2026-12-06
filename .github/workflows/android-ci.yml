@@ -44,6 +44,11 @@ jobs:
       - name: Anchors gate
         run: node scripts/check-anchors.mjs
 
+      # 源文件行数 ratchet：单文件 ≤800 行，存量锁在 scripts/size-baseline.json，只许降。
+      # 质量基线写了「单文件别太大」，但此前没有任何校验，最大文件已到 1350+ 行（第三轮审视 A1）。
+      - name: Size gate
+        run: node scripts/check-size.mjs
+
       # 文档门禁：单文档 ≤80 行（存量走 ratchet 基线）+ 死链 + 索引可达。
       # AGENTS.md 的「文档规则」此前只有文字、没有任何校验（基建审计 I12）。
       - name: Docs gate
