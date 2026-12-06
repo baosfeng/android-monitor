@@ -1461,6 +1461,72 @@ class AutoBookParserTest {
         assertEquals("咖啡奶茶", AutoBookDefaults.apply(draft, last).categoryName)
     }
 
+    /**
+     * 真机 dump 还原（2026-12-06）：微信「全部账单」里点开的一笔**收款**详情页。
+     *
+     * 节点树只有 9 行文本、页头是右上角按钮「全部账单」，旧门禁只认标题名单 → 整页被判成
+     * 「非账单页」，日志 [非账单页,门禁拒绝]；即便放行，大号金额 `+200.00` 的加号也会让
+     * 裸金额正则取不到值。
+     */
+    private fun wechatAllBillsDetailLines(): List<String> = listOf(
+        "全部账单",
+        "商家转账-来自某公司",
+        "+200.00",
+        "付款商家", "某某科技有限公司",
+        "收款方式", "零钱",
+        "转账时间", "2026年1月2日 03:04:05",
+        "付款单号", "1330000000000000000000000000000000",
+        "付款备注", "示例备注",
+        "本服务由财付通提供"
+    )
+
+    @Test
+    fun `微信全部账单详情页：加号金额识别成收入并带说明`() {
+        val lines = wechatAllBillsDetailLines()
+        assertTrue("微信全部账单详情页必须通过门禁", AutoBookParser.isBillPage(lines))
+        val draft = requireNotNull(AutoBookParser.parse(wechat, lines, 1_796_000_000_000L)) {
+            "真机页面应当能识别出一笔账"
+        }
+        assertEquals(AutoBookDraft.TYPE_INCOME, draft.type)
+        assertEquals("收入", draft.typeLabel)
+        assertEquals(200.0, draft.amount, 0.0001)
+        assertEquals("某某科技有限公司", draft.merchant)
+        assertEquals("零钱", draft.payMethod)
+        assertEquals("微信钱包", draft.accountName)
+        assertEquals("1330000000000000000000000000000000", draft.orderId)
+        assertEquals("2026年1月2日 03:04:05", draft.timeText)
+        assertEquals("示例备注", draft.remark())
+    }
+
+    @Test
+    fun `微信全部账单列表页：只有标题与金额，不得识别`() {
+        val lines = listOf(
+            "全部账单", "筛选",
+            "商家转账-来自某公司", "1月2日 10:03", "+200.00",
+            "瑞幸咖啡", "1月1日 09:12", "-19.90",
+            "滴滴出行", "12月31日 20:31", "-23.50"
+        )
+        assertFalse("列表页不是账单详情页", AutoBookParser.isBillPage(lines))
+    }
+
+    @Test
+    fun `带符号的裸金额：加号是收入、减号是支出`() {
+        assertEquals(200.0, AutoBookParser.extractAmount(listOf("+200.00"))!!.second, 0.0001)
+        assertEquals(
+            AutoBookDraft.TYPE_INCOME,
+            AutoBookParser.detectType(listOf("+200.00"), "+200.00")
+        )
+        assertEquals(
+            AutoBookDraft.TYPE_EXPENSE,
+            AutoBookParser.detectType(listOf("-25.00"), "-25.00")
+        )
+        assertEquals(
+            "全角加号同样是收入",
+            AutoBookDraft.TYPE_INCOME,
+            AutoBookParser.detectType(listOf("＋200.00"), "＋200.00")
+        )
+    }
+
     @Test
     fun `历史默认分类与类型不同侧时忽略`() {
         val draft = draftWithCategory("其他")

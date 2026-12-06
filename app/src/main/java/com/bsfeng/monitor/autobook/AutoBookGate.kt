@@ -70,7 +70,10 @@ internal object AutoBookGate {
         if (parser.extractAmount(lines) == null) return false
         val hits = AutoBookGateTables.STRONG_DETAIL_LABELS.count { label -> parser.labelValue(lines, listOf(label)) != null }
         if (hits < 1) return false
-        return hasDetailPageTitle(parser, lines)
+        // 强标题（账单详情 / 交易详情 …）本身就是页面级签名，一个强字段即可
+        if (hasDetailPageTitle(parser, lines)) return true
+        // 弱标题（全部账单）同时是账单列表页的标题，必须 ≥2 个强字段才认
+        return hits >= WEAK_TITLE_MIN_STRONG_FIELDS && hasWeakDetailPageTitle(parser, lines)
     }
 
     /**
@@ -79,9 +82,15 @@ internal object AutoBookGate {
      * 允许标题带前缀（真机微信导航栏与菜单项会被合成一行 `服务 会员 交易详情`），
      * 但长度只放宽 8 个字符 —— 聊天列表的长句（`收款方24小时内未接收你的转账，已过期`）不会命中。
      */
-    private fun hasDetailPageTitle(parser: AutoBookParser, lines: List<String>): Boolean = lines.any { raw ->
+    private fun hasDetailPageTitle(parser: AutoBookParser, lines: List<String>): Boolean =
+        hasTitleIn(DETAIL_PAGE_TITLES, lines)
+
+    private fun hasWeakDetailPageTitle(parser: AutoBookParser, lines: List<String>): Boolean =
+        hasTitleIn(WEAK_DETAIL_PAGE_TITLES, lines)
+
+    private fun hasTitleIn(titles: List<String>, lines: List<String>): Boolean = lines.any { raw ->
         val text = raw.trim().trim { !it.isLetterOrDigit() && it != ' ' }.trim()
-        DETAIL_PAGE_TITLES.any { title ->
+        titles.any { title ->
             text == title || (text.length <= title.length + 8 && text.endsWith(title))
         }
     }
@@ -91,6 +100,18 @@ internal object AutoBookGate {
         "账单详情", "交易详情", "付款详情", "转账详情",
         "交易成功", "支付成功", "付款成功", "转账成功", "已支付"
     )
+
+    /**
+     * **歧义标题**：全部账单 既是微信账单详情页右上角的按钮，也是账单列表页的标题
+     * （真机 2026-12-06：微信「全部账单」里点开的一笔收款，页头只有「全部账单」，
+     * 旧门禁只看标题名单 → 整页被判成非账单页，日志打 [非账单页,门禁拒绝]）。
+     *
+     * 命中它需要 ≥ [WEAK_TITLE_MIN_STRONG_FIELDS] 个强字段（详情页的 转账时间 / 付款单号），
+     * 列表页每行只有商户 + 时间 + 金额，凑不出两个标签行。
+     */
+    private val WEAK_DETAIL_PAGE_TITLES = listOf("全部账单")
+
+    private const val WEAK_TITLE_MIN_STRONG_FIELDS = 2
 
     /**
      * 当前页面是不是**交易详情页**（比结果页信息更全：支付时间 / 订单号 / 商品说明 / 商户全称）。

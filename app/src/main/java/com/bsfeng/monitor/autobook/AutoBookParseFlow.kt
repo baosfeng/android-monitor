@@ -55,7 +55,9 @@ internal object AutoBookParseFlow {
             timeText = timeText,
             sourceId = sourceId,
             dedupKeys = dedupKeys,
-            markers = markers
+            markers = markers,
+            // 详情页的「付款备注」是用户当初填的说明，预填进浮窗可编辑行（不是我们编的内容）
+            userRemark = parser.labelValue(lines, AutoBookPatterns.REMARK_LABELS).orEmpty()
         )
     }
 

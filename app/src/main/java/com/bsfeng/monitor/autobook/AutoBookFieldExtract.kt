@@ -64,6 +64,12 @@ internal object AutoBookFieldExtract {
      * 4. 都没命中时按支出处理：宁可让用户改一次类型，也不要漏记一笔支出。
      */
     fun detectType(parser: AutoBookParser, lines: List<String>, amountLine: String): Int {
+        // 0. 金额自带符号最可靠：+200.00 = 收款、-25.00 = 付款。
+        // 微信「全部账单」详情页（真机 2026-12-06）整页只有「付款商家 / 付款备注」这类标签，
+        // 方向词会把一笔 +200.00 的收款整条判成支出。
+        if (AutoBookPatterns.SIGNED_INCOME_AMOUNT.containsMatchIn(amountLine)) return AutoBookDraft.TYPE_INCOME
+        if (AutoBookPatterns.SIGNED_EXPENSE_AMOUNT.containsMatchIn(amountLine)) return AutoBookDraft.TYPE_EXPENSE
+
         val amountLineClean = neutralizeDirectionWords(cleanBrand(amountLine))
         if (AutoBookPatterns.INCOME_WORDS.any { amountLineClean.contains(it) }) return AutoBookDraft.TYPE_INCOME
         if (AutoBookPatterns.EXPENSE_WORDS.any { amountLineClean.contains(it) }) return AutoBookDraft.TYPE_EXPENSE
