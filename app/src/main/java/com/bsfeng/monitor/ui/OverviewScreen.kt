@@ -153,6 +153,8 @@ fun OverviewScreen(
     onOpenLiveEvent: ((Record) -> Unit)? = null,
     /** s01-goto-totp：右上角验证器图标。null = 功能关闭，图标整个不渲染。 */
     onOpenTotp: (() -> Unit)? = null,
+    /** s01-bell 的第二去向：通知记录开着时铃铛进通知历史。null = 未开启，铃铛仍弹今日提醒。 */
+    onOpenNotification: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val t = LocalDesignTokens.current
@@ -206,6 +208,7 @@ fun OverviewScreen(
                 dateText = formatFullDate(now) + " · " + weekdayLabel(now),
                 onBell = { toast.show("今日已记录 " + state.todayEventCount + " 条事件") },
                 onOpenTotp = onOpenTotp,
+                onOpenNotification = onOpenNotification,
             )
             RangeSegment(
                 selectedIndex = rangeIndex,

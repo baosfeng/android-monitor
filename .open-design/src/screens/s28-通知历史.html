@@ -1,0 +1,182 @@
+<!-- ============================================================
+     s28 · 通知历史（push 屏）
+
+     入口：概览「通知」卡片 / 设置「功能开关 › 通知记录」。
+     push 屏：页头由外壳按 data-title 生成，不进 TABS。
+
+     信息密度优先：一行一条（48–56px），左侧应用色块，右侧时间；
+     顶部三格 KPI 回答「今天多少条 / 谁最吵 / 免打扰省了多少」；
+     分组按天，组头 sticky。
+     演示数据为占位值，不含任何真实通知内容。
+     ============================================================ -->
+<!--@od:style-->
+<style data-for="s28">
+/* ── s28 通知历史 ─────────────────────────────────────────────── */
+.screen.s28{font-size:max(var(--text-sm),14px)}
+.screen.s28 [data-state-when]{grid-template-columns:minmax(0,1fr)}
+.screen.s28 :is(.meta,.row-sub,.row-tail,.chip,.st-desc,.group-label){font-size:max(var(--text-sm),14px)}
+.screen.s28 button:focus-visible{outline:var(--focus-ring);outline-offset:2px}
+
+/* 三格 KPI：今天 / 最吵 / 已静音 */
+.s28-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2)}
+.s28-kpi{display:flex;flex-direction:column;gap:2px;padding:var(--space-3);border-radius:var(--radius-md);
+  background:var(--surface);border:1px solid var(--border-soft);min-width:0}
+.s28-kpi-k{font-size:var(--text-xs);color:var(--muted);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s28-kpi-v{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:21px;font-weight:700;line-height:1.1;letter-spacing:-.02em}
+.s28-kpi-u{font-size:var(--text-xs);color:var(--muted);font-weight:400;margin-left:2px}
+.s28-kpi-s{font-size:var(--text-xs);color:var(--muted);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 分组头：吸顶 */
+.s28-day{position:sticky;top:0;z-index:3;padding:var(--space-2) 0 var(--space-1);
+  background:var(--bg);font-size:var(--text-xs);color:var(--muted);font-weight:600;letter-spacing:.02em}
+
+/* 通知行：48px 起，标题单行、正文单行截断 */
+.s28-row{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:var(--space-3);
+  width:100%;min-height:56px;padding:var(--space-2) 0;border:0;border-top:1px solid var(--border-soft);
+  background:transparent;color:inherit;text-align:left;cursor:pointer;
+  transition:background var(--dur-state) var(--ease-standard)}
+.s28-row:first-of-type{border-top:0}
+.s28-row:active{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.s28-ava{width:32px;height:32px;border-radius:var(--radius-sm);display:grid;place-items:center;
+  background:color-mix(in srgb,var(--fg) 8%,transparent);color:var(--fg-2);
+  font-size:var(--text-sm);font-weight:600;line-height:1}
+.s28-body{display:flex;flex-direction:column;gap:1px;min-width:0}
+.s28-t{font-size:var(--text-sm);font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s28-s{font-size:var(--text-xs);color:var(--muted);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s28-tail{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:0 0 auto}
+.s28-time{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:var(--text-xs);color:var(--muted)}
+.s28-tag{font-size:var(--text-xs);color:var(--warn);font-weight:600}
+
+/* 搜索框（复用 s22 的形态） */
+.s28-search{display:flex;align-items:center;gap:var(--space-2);height:calc(var(--tap-min) + 2px);padding:0 var(--space-3);
+  border-radius:var(--radius-md);background:var(--surface);border:1px solid var(--border-soft)}
+.s28-search svg{width:18px;height:18px;flex:0 0 auto;fill:none;stroke:var(--muted);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.s28-search input{flex:1 1 auto;min-width:0;height:var(--tap-min);padding:0;border:0;background:transparent;color:var(--fg);
+  font-size:max(var(--text-base),14px);font-family:inherit}
+.s28-search input::placeholder{color:var(--muted)}
+.s28-search:focus-within{border-color:var(--accent);box-shadow:var(--focus-ring)}
+</style>
+
+<!--@od:section-->
+<section class="screen s28" data-screen="s28" data-title="通知历史" id="s28" data-od-id="screen-s28">
+  <div class="content pad" data-od-id="s28-content">
+
+    <!-- 加载态 -->
+    <div class="st-loading" data-state-when="loading" data-od-id="s28-loading">
+      <div class="card">
+        <div class="sk w-60 tall"></div>
+        <div class="sk w-100"></div>
+        <div class="sk w-80"></div>
+      </div>
+      <div class="card mt-3">
+        <div class="sk w-100 tall"></div>
+        <div class="sk w-60"></div>
+        <div class="sk w-100"></div>
+      </div>
+    </div>
+
+    <!-- 空态 -->
+    <div class="st-empty" data-state-when="empty" data-od-id="s28-empty">
+      <span class="st-icon" aria-hidden><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span>
+      <p class="st-title">还没有记录到通知</p>
+      <p class="st-desc">需要在系统设置里开启「通知使用权」。开启后通知只存本机，正文里的验证码、卡号、手机号会自动打码。</p>
+      <button class="btn" type="button" onclick="App.toast('正在打开系统「通知使用权」…')" data-od-id="s28-empty-grant">开启通知使用权</button>
+    </div>
+
+    <!-- 错误态 -->
+    <div class="st-error" data-state-when="error" data-od-id="s28-error">
+      <span class="st-icon" aria-hidden><svg viewBox="0 0 24 24"><path d="M12 3.6 21 19.4H3z"/><path d="M12 9.6v4.2"/><path d="M12 16.6v.6"/></svg></span>
+      <p class="st-title">通知记录读取失败</p>
+      <p class="st-desc">本地数据库暂时不可用。已记录的内容不会丢失，稍后重试即可。</p>
+      <button class="btn btn-ghost" type="button" onclick="App.toast('正在重新读取…')" data-od-id="s28-error-retry">重试</button>
+    </div>
+
+    <!-- 正常态 -->
+    <div data-state-hide="loading empty error" data-od-id="s28-body">
+
+      <div class="s28-kpis mt-2" data-od-id="s28-kpis">
+        <div class="s28-kpi" data-od-id="s28-kpi-today">
+          <span class="s28-kpi-k">今天</span>
+          <span class="s28-kpi-v">128<span class="s28-kpi-u">条</span></span>
+          <span class="s28-kpi-s">比昨天少 23 条</span>
+        </div>
+        <div class="s28-kpi" data-od-id="s28-kpi-noisy">
+          <span class="s28-kpi-k">最吵</span>
+          <span class="s28-kpi-v">41<span class="s28-kpi-u">条</span></span>
+          <span class="s28-kpi-s">微信</span>
+        </div>
+        <div class="s28-kpi" data-od-id="s28-kpi-mute">
+          <span class="s28-kpi-k">已过滤</span>
+          <span class="s28-kpi-v">17<span class="s28-kpi-u">条</span></span>
+          <span class="s28-kpi-s">常驻 · 去重</span>
+        </div>
+      </div>
+
+      <label class="s28-search mt-3" data-od-id="s28-search">
+        <svg viewBox="0 0 24 24" aria-hidden><circle cx="11" cy="11" r="6.6"/><path d="m16 16 4.2 4.2"/></svg>
+        <input type="search" placeholder="搜索应用或通知内容" aria-label="搜索通知" data-od-id="s28-search-input" />
+      </label>
+
+      <p class="s28-day mt-3" data-od-id="s28-day-today">今天 · 12月6日</p>
+      <div class="group" data-od-id="s28-list-today">
+        <button class="s28-row" type="button" data-od-id="s28-notif-1" onclick="App.toast('打开通知详情')">
+          <span class="s28-ava" aria-hidden>微</span>
+          <span class="s28-body">
+            <span class="s28-t">微信</span>
+            <span class="s28-s">张三：晚上七点老地方见</span>
+          </span>
+          <span class="s28-tail"><span class="s28-time">14:32</span></span>
+        </button>
+        <button class="s28-row" type="button" data-od-id="s28-notif-2" onclick="App.toast('打开通知详情')">
+          <span class="s28-ava" aria-hidden>支</span>
+          <span class="s28-body">
+            <span class="s28-t">支付宝</span>
+            <span class="s28-s">你有一笔 38.50 元的支出，[商户]</span>
+          </span>
+          <span class="s28-tail"><span class="s28-time">14:08</span><span class="s28-tag">已记账</span></span>
+        </button>
+        <button class="s28-row" type="button" data-od-id="s28-notif-3" onclick="App.toast('打开通知详情')">
+          <span class="s28-ava" aria-hidden>银</span>
+          <span class="s28-body">
+            <span class="s28-t">某银行</span>
+            <span class="s28-s">[验证码] 为您本次登录的动态码，5 分钟内有效</span>
+          </span>
+          <span class="s28-tail"><span class="s28-time">13:51</span></span>
+        </button>
+        <button class="s28-row" type="button" data-od-id="s28-notif-4" onclick="App.toast('打开通知详情')">
+          <span class="s28-ava" aria-hidden>快</span>
+          <span class="s28-body">
+            <span class="s28-t">快递</span>
+            <span class="s28-s">您的包裹已到达驿站，取件码 8-2-3041</span>
+          </span>
+          <span class="s28-tail"><span class="s28-time">11:26</span></span>
+        </button>
+      </div>
+
+      <p class="s28-day mt-3" data-od-id="s28-day-yesterday">昨天 · 12月5日</p>
+      <div class="group" data-od-id="s28-list-yesterday">
+        <button class="s28-row" type="button" data-od-id="s28-notif-5" onclick="App.toast('打开通知详情')">
+          <span class="s28-ava" aria-hidden>邮</span>
+          <span class="s28-body">
+            <span class="s28-t">邮件</span>
+            <span class="s28-s">GitHub：有新 issue 指派给你</span>
+          </span>
+          <span class="s28-tail"><span class="s28-time">21:04</span></span>
+        </button>
+        <button class="s28-row" type="button" data-od-id="s28-notif-6" onclick="App.toast('打开通知详情')">
+          <span class="s28-ava" aria-hidden>日</span>
+          <span class="s28-body">
+            <span class="s28-t">日历</span>
+            <span class="s28-s">明天 09:30 团队周会</span>
+          </span>
+          <span class="s28-tail"><span class="s28-time">18:00</span></span>
+        </button>
+      </div>
+
+      <p class="fine mt-3" data-od-min-fs>当前显示 6 条 · 向上滑动加载更早的通知</p>
+      <button class="btn btn-ghost btn-block mt-2" type="button" data-od-id="s28-load-more" onclick="App.toast('加载更早的通知…')">加载更早 20 条</button>
+    </div>
+
+  </div>
+</section>
+<!--@od:end-->

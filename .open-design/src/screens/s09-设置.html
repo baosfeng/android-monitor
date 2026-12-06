@@ -362,6 +362,46 @@
         <p class="fine mt-2 s09-totp-note" data-od-min-fs>三项安全开关默认全开且关闭不放行；密钥用 Android Keystore 加密，只存本机、不进日志、不上传。</p>
       </div>
 
+      <div class="set-group" data-od-id="s09-notification">
+        <p class="group-label">通知记录</p>
+        <div class="group">
+          <div class="row">
+            <span class="row-icon" style="--k:var(--chart-7)">
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+            </span>
+            <span class="row-body">
+              <span class="row-title">通知记录</span>
+              <span class="row-sub" data-od-id="s09-notification-sub">已开启通知使用权 · 通知历史与推送统计</span>
+            </span>
+            <button class="switch" type="button" role="switch" aria-checked="true" aria-label="通知记录" data-toggle
+                    data-on-msg="通知记录已开启 · 通知只存本机" data-off-msg="通知记录已关闭 · 已有记录保留" data-od-id="s09-notification-switch"></button>
+          </div>
+          <div class="row">
+            <span class="row-icon" style="--k:var(--chart-7)">
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h13"/></svg>
+            </span>
+            <span class="row-body">
+              <span class="row-title">保存通知正文</span>
+              <span class="row-sub">正文脱敏后存本机（验证码 / 卡号 / 手机号会打码）</span>
+            </span>
+            <button class="switch" type="button" role="switch" aria-checked="true" aria-label="保存通知正文" data-toggle
+                    data-on-msg="正文脱敏后存本机" data-off-msg="只存应用名与标题，正文不留" data-od-id="s09-notification-text"></button>
+          </div>
+          <div class="row">
+            <span class="row-icon" style="--k:var(--chart-7)">
+              <svg viewBox="0 0 24 24" aria-hidden><rect x="2.6" y="5.4" width="18.8" height="13.2" rx="2.4"/><path d="M2.6 10h18.8"/></svg>
+            </span>
+            <span class="row-body">
+              <span class="row-title">支付通知转记账</span>
+              <span class="row-sub">支付宝 / 微信的支付通知弹出确认浮窗</span>
+            </span>
+            <button class="switch" type="button" role="switch" aria-checked="false" aria-label="支付通知转记账" data-toggle
+                    data-on-msg="支付通知会弹出记账浮窗" data-off-msg="只有无障碍读到支付页时才会提示" data-od-id="s09-notification-autobook"></button>
+          </div>
+        </div>
+        <p class="fine mt-2" data-od-min-fs>通知正文只存本机、默认不进上报链路；关掉功能不会删除已有记录。</p>
+      </div>
+
       <div class="set-group" data-od-id="s09-skip">
         <p class="group-label">开屏广告跳过</p>
         <div class="group">

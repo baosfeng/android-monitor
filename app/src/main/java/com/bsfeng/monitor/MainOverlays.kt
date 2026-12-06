@@ -10,6 +10,7 @@ import com.bsfeng.monitor.ui.AppearanceScreen
 import com.bsfeng.monitor.ui.SkipRuleScreen
 import com.bsfeng.monitor.ui.SkipRuleViewModel
 import com.bsfeng.monitor.ui.WhitelistScreen
+import com.bsfeng.monitor.ui.notification.NotificationScreen
 import com.bsfeng.monitor.ui.WhitelistViewModel
 import com.bsfeng.monitor.ui.components.BrandSplash
 import com.bsfeng.monitor.ui.components.ComponentGalleryScreen
@@ -30,6 +31,8 @@ internal fun MainOverlays(
     showGallery: Boolean,
     showQuotaSettings: Boolean,
     showTotpScreen: Boolean = false,
+    /** 通知历史（push 屏）：概览「通知」卡 / 设置「通知记录」进入。 */
+    showNotificationScreen: Boolean = false,
     /** true = 打开时直接落在备份页（设置卡「备份与导入」那一行）。 */
     totpStartAtBackup: Boolean = false,
     showAppearance: Boolean,
@@ -42,6 +45,7 @@ internal fun MainOverlays(
     onCloseGallery: () -> Unit,
     onCloseQuotaSettings: () -> Unit,
     onCloseTotp: () -> Unit = {},
+    onCloseNotification: () -> Unit = {},
     onCloseAppearance: () -> Unit,
     onCloseTrip: () -> Unit,
     /** s16 空态 CTA / 定位提示行：关掉行程覆盖层并跳到设置页定位项。null 时不渲染那两个锚点。 */
@@ -112,6 +116,14 @@ internal fun MainOverlays(
             onBack = { onCloseTotp() },
             startRoute = if (totpStartAtBackup) TotpRoute.Backup else TotpRoute.List,
         )
+    }
+
+    // 通知历史（push 屏）：入口是概览「通知」卡与设置页「通知记录」
+    AnimatedScreenOverlay(
+        visible = showNotificationScreen,
+        onBack = { onCloseNotification() },
+    ) {
+        NotificationScreen(onBack = { onCloseNotification() })
     }
 
     // s13 外观 / 主题切换（占位屏，W3 接手）

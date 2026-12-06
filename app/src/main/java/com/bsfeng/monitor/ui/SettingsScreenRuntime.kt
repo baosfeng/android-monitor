@@ -98,6 +98,7 @@ internal fun rememberSettingsScreenRuntime(
     val locationOn = enabledFeatures[Feature.LOCATION] == true
     val quotaOn = enabledFeatures[Feature.QUOTA] == true
     val totpOn = enabledFeatures[Feature.TOTP] == true
+    val notificationOn = enabledFeatures[Feature.NOTIFICATION] == true
     val quotaSettings = remember { QuotaSettings(context) }
     val quotaAlertsOnState = remember { mutableStateOf(quotaSettings.alertsEnabled) }
     val quotaRefreshHoursState = remember { mutableStateOf(quotaSettings.refreshIntervalHours) }
@@ -266,6 +267,7 @@ internal fun rememberSettingsScreenRuntime(
         locationOn = locationOn,
         quotaOn = quotaOn,
         totpOn = totpOn,
+        notificationOn = notificationOn,
         quotaSettings = quotaSettings,
         quotaAlertsOnState = quotaAlertsOnState,
         quotaRefreshHoursState = quotaRefreshHoursState,

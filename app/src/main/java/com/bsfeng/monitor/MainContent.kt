@@ -185,6 +185,8 @@ internal fun MainContent(
             var showQuotaSettings by rememberSaveable { mutableStateOf(false) }
             // 验证器（push 屏，无底部 Tab）：入口只有概览右上角图标与设置卡两个跳点，落点是同一个宿主
             var showTotpScreen by rememberSaveable { mutableStateOf(false) }
+            // 通知历史（push 屏，无底部 Tab）：概览「通知」卡 + 设置页「通知记录」两个入口
+            var showNotificationScreen by rememberSaveable { mutableStateOf(false) }
             var totpStartAtBackup by rememberSaveable { mutableStateOf(false) }
             fun openTotp(startAtBackup: Boolean) {
                 totpStartAtBackup = startAtBackup
@@ -206,6 +208,7 @@ internal fun MainContent(
             val view = LocalView.current
             val overlayOpen = showSkipRuleScreen || showWhitelistScreen || showGallery ||
                 showAppearance || showTripScreen || showQuotaSettings || showTotpScreen ||
+                showNotificationScreen ||
                 (selectedTab == AppTab.SETTINGS && settingsSubPage != null)
             // 原型二级页（记账子页 / 设置子页）无 Tab 栏
             val financeSubPage = selectedTab == AppTab.FINANCE && financeRoute != FinanceRoute.Main
@@ -229,6 +232,10 @@ internal fun MainContent(
                 // 验证器关闭：入口与已打开的覆盖层一起收起（不在关闭态继续显示验证码）
                 if (!featureOn(Feature.TOTP)) {
                     showTotpScreen = false
+                }
+                // 通知记录关闭：覆盖层跟着收起（关掉功能还停在通知历史页会让人以为没关成功）
+                if (!featureOn(Feature.NOTIFICATION)) {
+                    showNotificationScreen = false
                 }
             }
 
@@ -386,6 +393,7 @@ internal fun MainContent(
                             onOpenSettingsSubPage = { settingsSubPageName = it.name },
                             onCloseSettingsSubPage = { settingsSubPageName = "" },
                             onOpenTotp = ::openTotp,
+                            onOpenNotification = { showNotificationScreen = true },
                         )
                     }
                 }
@@ -398,6 +406,7 @@ internal fun MainContent(
                 showQuotaSettings = showQuotaSettings,
                 showTotpScreen = showTotpScreen,
                 totpStartAtBackup = totpStartAtBackup,
+                showNotificationScreen = showNotificationScreen,
                 showAppearance = showAppearance,
                 showTripScreen = showTripScreen,
                 showSplash = showSplash,
@@ -417,6 +426,7 @@ internal fun MainContent(
                     showTotpScreen = false
                     totpStartAtBackup = false
                 },
+                onCloseNotification = { showNotificationScreen = false },
                 onCloseAppearance = { showAppearance = false },
                 onCloseTrip = { showTripScreen = false },
                 onOpenLocationSettings = {

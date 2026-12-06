@@ -130,6 +130,17 @@ private fun featureIndexRows(rt: SettingsScreenRuntime): List<FeatureIndexRow> =
             "已关闭：概览入口收起，本地密钥保留"
         },
     ),
+    FeatureIndexRow(
+        feature = Feature.NOTIFICATION,
+        page = SettingsSubPage.NOTIFICATION_DETAIL,
+        enabled = rt.notificationOn,
+        // 没有底部 Tab：入口是概览页铃铛，所以关闭态要写清「铃铛会变回什么」
+        subtitle = if (rt.notificationOn) {
+            "通知历史 · 推送统计 · 支付通知可转记账"
+        } else {
+            "已关闭：概览铃铛仍是「今日已记录 N 条」，不读通知"
+        },
+    ),
 )
 
 /** 额度后台刷新频率的短标签（行尾与细则页同源）。 */

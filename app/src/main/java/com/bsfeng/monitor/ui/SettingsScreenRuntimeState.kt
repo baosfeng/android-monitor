@@ -45,6 +45,7 @@ internal class SettingsScreenRuntime(
     val locationOn: Boolean,
     val quotaOn: Boolean,
     val totpOn: Boolean,
+    val notificationOn: Boolean,
     val quotaSettings: QuotaSettings,
     val quotaAlertsOnState: MutableState<Boolean>,
     val quotaRefreshHoursState: MutableState<Int>,

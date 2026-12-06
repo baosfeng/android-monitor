@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -62,6 +63,7 @@ enum class SettingsSubPage(
     TRANSPORT_RECEIVING_DETAIL("传送 · 接收", "本机名称 · 后台接收 · 自动关闭 · 接收目录", indexEntry = false),
     TRANSPORT_ALERTS_DETAIL("传送 · 提醒与配对", "提示音 · 免配对窗口 · 体积阈值", indexEntry = false),
     TOTP_DETAIL("验证器", "TOTP 二次验证码 · 账户管理 · 备份与导入", indexEntry = false),
+    NOTIFICATION_DETAIL("通知记录", "通知使用权 · 正文存储 · 支付通知记账", indexEntry = false),
     WIDGET_DETAIL("桌面小组件", "隐藏金额 · 六个组件添加到桌面", indexEntry = false),
     // 权限说明独立成页：合规要求「一次讲全」，而三类权限（无障碍 / 运行时 / 安装时授予）
     // 光运行时就有 6 项、每项三行说明，内联进设置页会把那一页撑爆。
@@ -101,6 +103,7 @@ internal val settingsFeatureDisplayOrder: List<Feature> = listOf(
     Feature.QUOTA,
     Feature.LOCATION,
     Feature.TOTP,
+    Feature.NOTIFICATION,
 )
 
 /** 功能 → 该功能的细则页（每项功能恰好一页；新增功能时这里编译期缺分支）。 */
@@ -112,6 +115,7 @@ internal fun settingsFeatureDetailPageOf(feature: Feature): SettingsSubPage = wh
     Feature.QUOTA -> SettingsSubPage.QUOTA_DETAIL
     Feature.LOCATION -> SettingsSubPage.LOCATION_DETAIL
     Feature.TOTP -> SettingsSubPage.TOTP_DETAIL
+    Feature.NOTIFICATION -> SettingsSubPage.NOTIFICATION_DETAIL
 }
 
 /** 「功能开关」页的功能 → 各自细则页（按行序；每项功能恰好一页）。 */
@@ -127,6 +131,7 @@ internal fun settingsFeatureShortName(feature: Feature): String = when (feature)
     Feature.QUOTA -> "额度"
     Feature.LOCATION -> "位置"
     Feature.TOTP -> "验证器"
+    Feature.NOTIFICATION -> "通知"
 }
 
 /** 一级页「功能开关」行的摘要：按行序列出每一项（单行，超出由 TokenRow 收省略号）。 */
@@ -156,6 +161,7 @@ internal fun settingsParentOf(page: SettingsSubPage): SettingsSubPage? = when (p
     SettingsSubPage.QUOTA_DETAIL,
     SettingsSubPage.LOCATION_DETAIL,
     SettingsSubPage.TOTP_DETAIL,
+    SettingsSubPage.NOTIFICATION_DETAIL,
     SettingsSubPage.WIDGET_DETAIL,
     -> SettingsSubPage.FEATURE
 
@@ -193,5 +199,6 @@ internal fun settingsPageIcon(page: SettingsSubPage): ImageVector = when (page) 
     SettingsSubPage.PERMISSION_DETAIL -> Icons.Outlined.Security
     SettingsSubPage.LOCATION_DETAIL -> Icons.Outlined.LocationOn
     SettingsSubPage.TOTP_DETAIL -> Icons.Outlined.Security
+    SettingsSubPage.NOTIFICATION_DETAIL -> Icons.Outlined.Notifications
     SettingsSubPage.WIDGET_DETAIL -> Icons.Outlined.Widgets
 }

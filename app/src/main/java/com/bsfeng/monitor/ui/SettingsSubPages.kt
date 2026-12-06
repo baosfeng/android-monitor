@@ -38,6 +38,7 @@ internal fun SettingsSubPageBody(
         SettingsSubPage.QUOTA_DETAIL -> SettingsQuotaDetail(rt)
         SettingsSubPage.LOCATION_DETAIL -> SettingsLocationDetail(rt)
         SettingsSubPage.TOTP_DETAIL -> SettingsTotpFeatureCard(rt)
+        SettingsSubPage.NOTIFICATION_DETAIL -> SettingsNotificationDetail(rt)
         SettingsSubPage.WIDGET_DETAIL -> SettingsWidgetDetail(rt)
         SettingsSubPage.PERMISSION_DETAIL -> SettingsPermissionPanel(rt)
     }

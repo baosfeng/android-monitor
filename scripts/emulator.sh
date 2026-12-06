@@ -74,7 +74,9 @@ cmd_start() {
   local args=(-avd "$avd" -no-audio -no-boot-anim -no-snapshot -camera-back none -camera-front none)
   # headless 时 swiftshader 保证没有 GPU 也能画；有窗口时交给宿主机 GPU，交互更顺
   [ "$window" -eq 0 ] && args+=(-no-window -gpu swiftshader_indirect)
-  log "启动 $avd（headless=$((window == 0))）"
+  # 中文全角括号紧跟在 $var 后面会被 bash 当成变量名的一部分（set -u 下直接 unbound variable），
+  # 所以变量后一律用花括号界定。
+  log "启动 ${avd}（headless=$((window == 0))）"
   nohup "$EMULATOR" "${args[@]}" >"$LOG_DIR/emulator.log" 2>&1 &
   wait_boot || die "等启动超时，看 $LOG_DIR/emulator.log"
   log "启动完成"

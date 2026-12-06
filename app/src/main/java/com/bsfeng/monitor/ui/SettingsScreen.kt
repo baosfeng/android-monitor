@@ -458,6 +458,7 @@ private fun featureFlagsEnabled(rt: SettingsScreenRuntime, feature: Feature): Bo
     Feature.QUOTA -> rt.quotaOn
     Feature.LOCATION -> rt.locationOn
     Feature.TOTP -> rt.totpOn
+    Feature.NOTIFICATION -> rt.notificationOn
 }
 
 @Composable

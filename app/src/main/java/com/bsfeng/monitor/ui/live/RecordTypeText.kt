@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Wifi
@@ -29,6 +30,7 @@ fun recordTypeIcon(type: RecordType): ImageVector = when (type) {
     RecordType.AIRPLANE -> Icons.Outlined.AirplanemodeActive
     RecordType.PHONE_STATE -> Icons.Outlined.Phone
     RecordType.LOCATION -> Icons.Outlined.LocationOn
+    RecordType.NOTIFICATION -> Icons.Outlined.Notifications
 }
 
 fun recordTypeLabel(type: RecordType): String = when (type) {
@@ -43,6 +45,7 @@ fun recordTypeLabel(type: RecordType): String = when (type) {
     RecordType.AIRPLANE -> "飞行模式"
     RecordType.PHONE_STATE -> "通话"
     RecordType.LOCATION -> "定位"
+    RecordType.NOTIFICATION -> "通知"
 }
 
 /** 采集来源短名（对齐原型行副标题的「· 无障碍服务 / 广播接收」）。 */
@@ -50,6 +53,7 @@ fun recordSourceLabel(type: RecordType): String = when (type) {
     RecordType.APP_USAGE -> "无障碍服务"
     RecordType.AUDIO -> "音频焦点"
     RecordType.LOCATION -> "位置服务"
+    RecordType.NOTIFICATION -> "通知监听"
     else -> "广播接收"
 }
 

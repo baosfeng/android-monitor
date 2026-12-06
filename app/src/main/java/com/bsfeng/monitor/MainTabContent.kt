@@ -77,6 +77,8 @@ internal fun MainTabContent(
     onCloseSettingsSubPage: () -> Unit,
     /** 验证器入口（true = 直接落备份页）：概览图标与设置卡共用同一个宿主。 */
     onOpenTotp: (Boolean) -> Unit = {},
+    /** 通知历史入口：概览页铃铛（仅当通知记录功能开启时生效）。 */
+    onOpenNotification: () -> Unit = {},
 ) {
     // 删除后返回列表的一次性焦点复位请求（锚点 s05-del-confirm · 移除后）。
     // 删除发生在「编辑」分支、消费点在「主页」分支，两者是 when 的不同分支 ——
@@ -103,6 +105,8 @@ internal fun MainTabContent(
             },
             // 功能关闭时图标整个不渲染（入口消失，而不是点了没反应）
             onOpenTotp = { onOpenTotp(false) }.takeIf { featureOn(Feature.TOTP) },
+            // 通知记录开着时，铃铛改道通知历史；关着时仍是「今日已记录 N 条」的提示
+            onOpenNotification = { onOpenNotification() }.takeIf { featureOn(Feature.NOTIFICATION) },
             modifier = Modifier.fillMaxSize()
         )
         AppTab.LIVE -> MainScreen(

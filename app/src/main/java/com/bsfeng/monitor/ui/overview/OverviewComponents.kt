@@ -1,10 +1,5 @@
 package com.bsfeng.monitor.ui
 
-// s01 今日概览 —— 整页实现（41 个 testTag 逐字照抄锚点账本）。
-// 本文件自包含：页头 / 时间范围分段 / 五态 / 今日 · 近 7 天 · 近 30 天 三段面板，全部锚点落在本文件内。
-// 底座复用：PressFeedback(0.96) · RowPress(0.99) · FocusRing(仅键盘) · Haptics(tone) · Toast(1.6s)
-//          FiveState/StateSkeleton · Stagger(24ms) · AnimatedText · Bar/Line/Pie Charts · Legend。
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -122,173 +117,13 @@ import com.bsfeng.monitor.ui.trip.tripCoverageNote
 import com.bsfeng.monitor.ui.trip.tripHeadline
 import java.util.Locale
 
+// s01 今日概览 —— 整页实现（41 个 testTag 逐字照抄锚点账本）。
+// 本文件自包含：页头 / 时间范围分段 / 五态 / 今日 · 近 7 天 · 近 30 天 三段面板，全部锚点落在本文件内。
+// 底座复用：PressFeedback(0.96) · RowPress(0.99) · FocusRing(仅键盘) · Haptics(tone) · Toast(1.6s)
+//          FiveState/StateSkeleton · Stagger(24ms) · AnimatedText · Bar/Line/Pie Charts · Legend。
 
-// ───────────────────────────── 页头 / 分段 ─────────────────────────────
 
-@Composable
-internal fun OverviewHead(dateText: String, onBell: () -> Unit, onOpenTotp: (() -> Unit)? = null) {
-    val t = LocalDesignTokens.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("s01-head")
-            // 原型：.content 顶部 8 + .screen-head 顶部 8（外层 Spacer 补 8，这里取 8）→ 盒高 78、内容起点 16
-            .padding(start = t.space4, end = t.space4, top = t.space2, bottom = t.space3),
-        // 原型 .screen-head 是 align-items:flex-start，右侧图标与日期行顶部对齐
-        verticalAlignment = Alignment.Top,
-    ) {
-        Column(Modifier.weight(1f)) {
-            MetaText(dateText)
-            Spacer(Modifier.height(t.space2))
-            // 原型 .h1 行盒 = 28 × leading-tight(1.05) ≈ 29.4；Compose 的 CJK 自然行盒是 41.3，
-            // 固定 30dp 让行盒按原型取值，文字用 unbounded 正常绘制（不裁字形）。
-            Box(Modifier.height(30.dp)) {
-                Text(
-                    "今日概览",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = t.fg,
-                    modifier = Modifier.wrapContentHeight(Alignment.Top, unbounded = true),
-                )
-            }
-        }
-        Spacer(Modifier.width(t.space3))
-        OverviewIconButton(
-            icon = Icons.Outlined.Notifications,
-            description = "今日提醒",
-            modifier = Modifier.testTag("s01-bell"),
-            onClick = onBell,
-        )
-        if (onOpenTotp != null) {
-            Spacer(Modifier.width(t.space2))
-            // s01-goto-totp：原型 .screen-head 右上角第二个 icon-btn（盾形 = 验证器）
-            OverviewIconButton(
-                icon = Icons.Outlined.Security,
-                description = "验证器",
-                modifier = Modifier.testTag("s01-goto-totp"),
-                onClick = onOpenTotp,
-            )
-        }
-    }
-}
 
-/** 44dp 图标按钮：0.96 按下 + LIGHT 触感 + 仅键盘可见焦点环（锚点 s01-bell）。 */
-@Composable
-internal fun OverviewIconButton(
-    icon: ImageVector,
-    description: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val t = LocalDesignTokens.current
-    val haptic = rememberHaptic()
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .then(modifier)
-            .size(t.tapMin)
-            .clip(CircleShape)
-            .background(t.surface)
-            .border(1.dp, t.borderSoft, CircleShape)
-            .pressFeedback(interaction)
-            .keyboardFocusRing(CircleShape)
-            .clickable(interactionSource = interaction, indication = null) {
-                haptic(HapticTone.LIGHT)
-                onClick()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = description, tint = t.fg2, modifier = Modifier.size(t.iconSize / 2).testTag("button.icon"))
-    }
-}
-
-/**
- * 时间范围分段：三选一互斥、切换 120ms（--dur-state）、LIGHT 触感、44dp 段高 + 外框 4dp。
- * 键盘：左右方向键即时切换，Tab 只落在当前选中项（锚点 s01-range 的 click / 键盘 / focus 三行）。
- */
-@Composable
-internal fun RangeSegment(
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    onHaptic: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val t = LocalDesignTokens.current
-    val shape = RoundedCornerShape(t.radiusPill)
-    val focusRequesters = remember { List(RANGE_OPTIONS.size) { FocusRequester() } }
-    // 键盘切换后的焦点请求不能在按键栈里直接发：此刻新段的 canFocus 还是 false
-    // （下面 focusProperties 的 canFocus 要等重组才按新的 selected 重算），请求会当场失败；
-    // 重组后旧段 canFocus=false、请求也落了空 → 焦点被清空，第一次切换后方向键再也到不了分段。
-    // 口径照 MainScreen.kt:357-364 的 s02 chips：先记「下次该聚焦谁」，等重组把 canFocus 算完，
-    // 再在 keyed effect 里请求（LaunchedEffect 在组件树应用之后才启动，那时 canFocus 已是新值）。
-    var pendingFocusIndex by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(pendingFocusIndex) {
-        pendingFocusIndex?.let { index ->
-            runCatching { focusRequesters[index].requestFocus() }
-            pendingFocusIndex = null
-        }
-    }
-    val segmentPad = t.space1
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            // 原型 .segmented 是 52 内容 + 1px 上下边框 = 54（20-base.html:254-258）；
-            // Compose 的 border 画在内侧不占布局，所以要显式把这 2dp 补回来
-            .height(t.tapMin + segmentPad * 2 + 2.dp)
-            .clip(shape)
-            .background(t.fgFade(5))
-            .border(1.dp, t.borderSoft, shape)
-            .padding(segmentPad)
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val next = when (event.key) {
-                    Key.DirectionLeft -> selectedIndex - 1
-                    Key.DirectionRight -> selectedIndex + 1
-                    else -> return@onPreviewKeyEvent false
-                }
-                if (next in RANGE_OPTIONS.indices) {
-                    // 先切状态、再把焦点请求交给重组后的 effect（不在按键栈里零帧 requestFocus）。
-                    onSelect(next)
-                    pendingFocusIndex = next
-                }
-                true
-            },
-        horizontalArrangement = Arrangement.spacedBy(segmentPad),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RANGE_OPTIONS.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            val bg by androidx.compose.animation.animateColorAsState(
-                targetValue = if (selected) t.surface else Color.Transparent,
-                animationSpec = androidx.compose.animation.core.tween<Color>(t.durState),
-                label = "segBg",
-            )
-            val fg by androidx.compose.animation.animateColorAsState(
-                targetValue = if (selected) t.fg else t.muted,
-                animationSpec = androidx.compose.animation.core.tween<Color>(t.durState),
-                label = "segFg",
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(t.tapMin)
-                    .focusRequester(focusRequesters[index])
-                    .focusProperties { canFocus = selected }
-                    .keyboardFocusRing(shape)
-                    .clip(shape)
-                    .background(bg)
-                    .clickable { onHaptic(); onSelect(index) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = fg,
-                )
-            }
-        }
-    }
-}
 
 // ───────────────────────────── 五态块 ─────────────────────────────
 
