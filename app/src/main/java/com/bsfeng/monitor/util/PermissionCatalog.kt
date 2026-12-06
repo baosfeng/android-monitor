@@ -1,6 +1,7 @@
 package com.bsfeng.monitor.util
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 
@@ -23,7 +24,13 @@ import android.content.pm.PackageManager
  *
  * 三类共用一个列表是为了让面板能**一次讲全**：只列运行时权限会漏掉无障碍 ——
  * 而那恰好是本 App 最敏感的一项。
+ *
+ * 注：本表用 `Manifest.permission.*` 常量描述权限名。POST_NOTIFICATIONS(33) / QUERY_ALL_PACKAGES(30) /
+ * NEARBY_WIFI_DEVICES(33) 高于 minSdk 29，lint 的 InlinedApi 会报 —— 这些是**编译期内联的字符串常量**，
+ * 没有运行时类引用；生效版本由每条的 `minSdk` 字段与面板文案标注，所以整表抑制而不是改成手写字符串
+ * （手写会失去编译期改名保护）。
  */
+@SuppressLint("InlinedApi")
 object PermissionCatalog {
 
     /** 权限的授予方式，决定面板上给什么操作。 */
