@@ -55,15 +55,29 @@ class FinanceDatabaseHelper(context: Context) : SQLiteOpenHelper(
         db.execSQL(BudgetEntity.CREATE_TABLE)
         db.execSQL(TagEntity.CREATE_TABLE)
 
-        // 创建索引
-        db.execSQL("CREATE INDEX idx_finance_tx_date ON ${TransactionEntity.TABLE_NAME}(${TransactionEntity.COL_DATE})")
-        db.execSQL("CREATE INDEX idx_finance_tx_month ON ${TransactionEntity.TABLE_NAME}(${TransactionEntity.COL_DATE}, ${TransactionEntity.COL_TYPE})")
-        db.execSQL("CREATE INDEX idx_finance_tx_source ON ${TransactionEntity.TABLE_NAME}(${TransactionEntity.COL_SOURCE})")
+        createIndexes(db)
+    }
+
+    /**
+     * 全部索引只在这里定义，[onCreate] 与「新库」路径共用。
+     *
+     * 为什么必须共用：加索引时只改 onUpgrade 是常见漏点 —— 实测
+     * `idx_finance_tx_merchant` 曾只在 V1→V2 分支建，导致**新装用户**的库缺这个索引、
+     * `findLastByMerchant` 走全表扫，而升级用户却正常。schema 等价守卫见
+     * `FinanceSchemaParityTest`（全新库 vs 从 V1 逐级升级的库，索引与列集合必须相等）。
+     */
+    private fun createIndexes(db: SQLiteDatabase) {
+        val tx = TransactionEntity.TABLE_NAME
+        db.execSQL("CREATE INDEX idx_finance_tx_date ON $tx(${TransactionEntity.COL_DATE})")
+        db.execSQL("CREATE INDEX idx_finance_tx_month ON $tx(${TransactionEntity.COL_DATE}, ${TransactionEntity.COL_TYPE})")
+        db.execSQL("CREATE INDEX idx_finance_tx_source ON $tx(${TransactionEntity.COL_SOURCE})")
+        // 按商户 / 付款方式做统计要分组；V1→V2 升级路径同样会建（IF NOT EXISTS，两处幂等）
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_finance_tx_merchant ON $tx(${TransactionEntity.COL_MERCHANT})")
         db.execSQL("CREATE INDEX idx_finance_budget_month ON ${BudgetEntity.TABLE_NAME}(${BudgetEntity.COL_MONTH})")
         // 账单导入的查重条件（V4 起；新库直接在这里建，老库由 onUpgrade 补）
-        db.execSQL(DedupeIndex.SOURCE_ID)
-        db.execSQL(DedupeIndex.ORDER_ID)
-        db.execSQL(GroupIndex.CREATE)
+        db.execSQL(DedupeIndex.SOURCE_ID_IF_NOT_EXISTS)
+        db.execSQL(DedupeIndex.ORDER_ID_IF_NOT_EXISTS)
+        db.execSQL(GroupIndex.CREATE_IF_NOT_EXISTS)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
