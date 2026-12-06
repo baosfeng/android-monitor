@@ -270,11 +270,15 @@ class AlarmReceiver : BroadcastReceiver() {
         LocationGateState.onFallbackAttempt(nowMs)
         val pendingResult = goAsync()
         val finished = AtomicBoolean(false)
+        // 成败按「这次有没有拿到点」判，不按落库：人没动时点必然与上一点重合，
+        // 质量闸拒绝落库是正常行为（见 LocationHealthState.lastFixAtMs）。
+        val collector = LocationCollector.get(context)
+        val fixBefore = collector.lastFixAtMs()
         // 预算固定覆盖级（4s + 8s）：兜底只求「大致还在原地」。壳化时门禁快照可能是陈旧的
         // MOVING，按它取预算会升到满预算 5s+15s —— 那是这轮省电改造明确要挡掉的后门。
         sampleLocationOnce(context, force = true, budget = FixBudget.PROBE) { sample ->
             runCatching {
-                LocationGateState.onFallbackResult(success = sample != null)
+                LocationGateState.onFallbackResult(success = sample != null || collector.lastFixAtMs() > fixBefore)
                 if (sample == null) {
                     Log.i(TAG, "心跳兜底没拿到点：5 分钟后重试")
                 }

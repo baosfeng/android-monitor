@@ -1090,8 +1090,12 @@ class LocationForegroundService : Service() {
      */
     private fun probeOnce(budget: FixBudget = FixBudget.FULL, onResult: ((Boolean) -> Unit)? = null) {
         runCatching {
-            LocationCollector.get(this).collectThrottledAsync(force = true, budget = budget) { sample ->
-                onResult?.invoke(sample != null)
+            val collector = LocationCollector.get(this)
+            val fixBefore = collector.lastFixAtMs()
+            collector.collectThrottledAsync(force = true, budget = budget) { sample ->
+                // 成败按「这次有没有拿到点」判：拿到的点被质量闸拒（人没动，位移 < 50m）
+                // 不是失败，按它判会把兜底窗口永久锁在 5 分钟重试。
+                onResult?.invoke(sample != null || collector.lastFixAtMs() > fixBefore)
                 if (sample == null) return@collectThrottledAsync
                 ioWork.scope.launch {
                     runCatching { serviceContainer.recordCollector.onLocation(sample) }

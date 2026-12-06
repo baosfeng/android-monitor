@@ -471,4 +471,31 @@ class LocationCollectorFixTest {
         assertEquals("force 必须真的发起主动定位（不被节流挡住）", 1, env.activeRequests)
         assertTrue("force 探测点必须进入门禁证据链", offered.any { it === fixed })
     }
+
+    // ===== 兜底窗口的成败口径 =====
+
+    @Test
+    fun `质量闸拒掉的点仍算拿到了点 兜底窗口不能据此判失败`() {
+        // 真机现场：人睡觉不动，每拍 network 点都与上一点重合 -> 质量闸按设计拒绝落库。
+        // 兜底若把它读成「失败」，窗口就永远锁在 5 分钟重试，整夜每 5 分钟发一次定位。
+        val first = sample(provider = "network", accuracy = 30f, meters = 0.0)
+        val second = sample(provider = "network", accuracy = 30f, meters = 10.0, timeMs = now + 200_000L)
+        val env = FakeEnv(cached = emptyList(), onActive = { _, cb -> cb(first) })
+        val collector = LocationCollector(env, clock = { now })
+
+        collector.collectThrottledAsync(now, force = true) { }
+        val successAfterFirst = collector.health(now).lastSuccessAtMs
+        val fixAfterFirst = collector.lastFixAtMs()
+        assertEquals("首点必须落库", now, successAfterFirst)
+
+        // 200 秒后再探一次：够到发令闸（静止 180s）、还没到断档阈值（270s）
+        env.onActive = { _, cb -> cb(second) }
+        var rejected: LocationSample? = null
+        collector.collectThrottledAsync(now + 200_000L, force = true) { rejected = it }
+
+        assertNull("重合点不落库", rejected)
+        assertEquals("落库成功时刻不变", successAfterFirst, collector.health(now + 200_000L).lastSuccessAtMs)
+        assertEquals("但必须记成「拿到了点」", now + 200_000L, collector.lastFixAtMs())
+        assertTrue("兜底成败要能读到这次拿到点", collector.lastFixAtMs() > fixAfterFirst)
+    }
 }

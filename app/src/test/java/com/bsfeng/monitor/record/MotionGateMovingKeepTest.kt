@@ -162,7 +162,7 @@ class LocationActiveFixRejectTest {
         var delivered = false
         val runner = LocationActiveFixRunner(
             request = { _, _, onResult -> onResult(weakCandidate()) },
-            onRejected = { rejected += it },
+            onRejected = { sample, _ -> rejected += sample },
         )
         runner.run(
             nowMs = now,

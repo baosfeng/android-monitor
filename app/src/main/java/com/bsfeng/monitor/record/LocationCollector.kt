@@ -151,7 +151,12 @@ class LocationCollector internal constructor(
         log = env::log,
         // 被质量闸拒的探测点照样算门禁位移证据：不喂的话门禁既不升级也不退避，
         // 探测永远停在 180 秒（一天几百次射频），行程却一条记录都没有。
-        onRejected = { sample -> LocationGateState.offer(sample, fromProbe = true) },
+        // 同时记「链路拿到了点」：点被质量闸拒（人没动，位移 < 50m）不代表这次定位失败，
+        // 兜底窗口按它判成败，否则整夜每 5 分钟重试（见 LocationHealthState.lastFixAtMs）。
+        onRejected = { sample, nowMs ->
+            LocationGateState.offer(sample, fromProbe = true)
+            healthState.onFixAcquired(nowMs)
+        },
         // 原地确认：距上次成功已过一个确认窗口（30 分钟），允许落一条「还在原地」的点。
         // 用本次调用的 nowMs 而不是 clock()：心跳链路会传入自己的时刻，两处时钟混用会让窗口判定失真
         allowInPlaceConfirm = { nowMs ->
@@ -248,6 +253,14 @@ class LocationCollector internal constructor(
         if (!hasLocationPermission()) return null
         return LocationPolicy.pick(env.readCached(), nowMs)
     }
+
+    /**
+     * 最近一次**拿到可用点**的时刻（毫秒，0 = 本进程还没拿到过）。
+     *
+     * 兜底窗口的成败按它判，不按落库：人睡觉不动时点必然与上一点重合，质量闸拒绝落库是
+     * 正常行为，把它读成「失败」就会每 5 分钟重试一整夜（见 [LocationHealthState.lastFixAtMs]）。
+     */
+    fun lastFixAtMs(): Long = healthState.lastFixAtMs ?: 0L
 
     /** 只读状态快照：最后成功时间 / 失败原因 / 订阅是否活跃 / 模式 / 间隔。 */
     fun health(nowMs: Long = System.currentTimeMillis()): LocationStatus =
@@ -399,6 +412,8 @@ class LocationCollector internal constructor(
             return
         }
         if (!LocationQuality.shouldAccept(sample, healthState.lastAccepted, nowMs)) {
+            // 链路是活的（拿到了点），只是这个点不够优：断档判定与兜底窗口都按这个记
+            healthState.onFixAcquired(nowMs)
             noteFailure(LocationFailureReason.LOW_CONFIDENCE, "订阅点位精度不足 provider=" + sample.provider)
             return
         }
@@ -414,6 +429,8 @@ class LocationCollector internal constructor(
         }
         // 静止时 50 米内的位移忽略：点抖动不该产生新记录（用户口径）
         if (shouldIgnoreStillJitter(sample)) {
+            // 链路活着，只是这个点与上一点重合：兜底窗口要按「拿到了点」记账
+            healthState.onFixAcquired(nowMs)
             env.log("静止点位位移 < " + LocationQuality.STILL_IGNORE_RADIUS_METERS + "m，忽略", false)
             return
         }
@@ -441,7 +458,13 @@ class LocationCollector internal constructor(
         onResult: (LocationSample?) -> Unit,
     ) {
         val modeAtStart = mode
-        val plan = LocationGapHealing.plan(healthState.lastSuccessAtMs, nowMs, modeAtStart)
+        // 断档判定读「最近拿到点」而不是「最近落库」：抖动拒绝是正常，不该被读成断档
+        // （同 [LocationHealthState.lastFixAtMs]）。
+        val plan = LocationGapHealing.plan(
+            healthState.lastFixAtMs ?: healthState.lastSuccessAtMs,
+            nowMs,
+            modeAtStart,
+        )
         if (plan.resetBaseline) resetBaseline()
         logGap(plan, nowMs)
         // A3：已有主动定位在飞就让路。两次定位叠在一起会互抢 provider（实测日志相差 2 秒的
@@ -614,6 +637,8 @@ class LocationCollector internal constructor(
     ) {
         // 静止时 50 米内的位移忽略：心跳 / 缓存路径同样适用
         if (!forceEmit && modeAtStart == SampleMode.STILL && shouldIgnoreStillJitter(sample)) {
+            // 同上：拿到点但按抖动忽略，不是「没拿到」
+            healthState.onFixAcquired(nowMs)
             env.log("静止点位位移 < " + LocationQuality.STILL_IGNORE_RADIUS_METERS + "m，忽略", false)
             onResult(null)
             return

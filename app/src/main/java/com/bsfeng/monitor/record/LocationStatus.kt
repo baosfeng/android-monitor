@@ -106,6 +106,18 @@ internal class LocationHealthState {
     var lastSuccessAtMs: Long? = null
         private set
 
+    /**
+     * 最近一次**拿到可用点**的时刻（落库与否都算）。
+     *
+     * 与 [lastSuccessAtMs] 分开的理由是实测出来的：人睡觉不动时，每次定位拿到的点都与上一点
+     * 重合（<50m 抖动），质量闸按设计拒绝落库 —— 那是正常，不是链路失败。兜底窗口若按
+     * 「落库成功」判，就会把常态的抖动拒绝读成失败，窗口永远收紧在 5 分钟，整夜每 5 分钟
+     * 发一次定位（真机 09:38→09:58 连续 5 拍、每拍 network 请求）。
+     */
+    @Volatile
+    var lastFixAtMs: Long? = null
+        private set
+
     @Volatile
     var failure: LocationFailureReason = LocationFailureReason.NONE
         private set
@@ -124,8 +136,14 @@ internal class LocationHealthState {
     fun onAccepted(sample: LocationSample, nowMs: Long, updateReference: Boolean = true) = synchronized(lock) {
         if (updateReference) lastAccepted = sample
         lastSuccessAtMs = nowMs
+        lastFixAtMs = nowMs
         failure = LocationFailureReason.NONE
         failureDetail = null
+    }
+
+    /** 记录一次「链路拿到了可用点」：落库与否都算，见 [lastFixAtMs]。 */
+    fun onFixAcquired(nowMs: Long) = synchronized(lock) {
+        lastFixAtMs = nowMs
     }
 
     /** 记录一次失败（只为可观测，不影响控制流）。 */

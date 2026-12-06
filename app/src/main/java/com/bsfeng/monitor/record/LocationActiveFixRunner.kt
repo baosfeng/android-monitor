@@ -23,7 +23,7 @@ internal class LocationActiveFixRunner(
      * 退避阶梯（[com.bsfeng.monitor.record.MotionGate.quietProbeCount] 只在 has-sample 时增加）
      * → 门禁永远停在 180 秒探测，一天几百次白跑射频，而行程里一条记录都没有。
      */
-    private val onRejected: (LocationSample) -> Unit = {},
+    private val onRejected: (LocationSample, Long) -> Unit = { _, _ -> },
     /**
      * 是否允许「原地确认点」落库：距上次成功采样已超过窗口（30 分钟）。
      *
@@ -112,7 +112,7 @@ internal class LocationActiveFixRunner(
             !LocationQuality.shouldAccept(sample, previous, nowMs) -> {
                 noteFailure(LocationFailureReason.LOW_CONFIDENCE, "主动定位点位精度不足")
                 // 证据照喂：门禁靠它判断有没有位移、要不要进退避阶梯；被拒的点不落库。
-                onRejected(sample)
+                onRejected(sample, nowMs)
                 onSample(null)
             }
             else -> onDeliver(sample, false)
