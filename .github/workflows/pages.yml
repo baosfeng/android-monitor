@@ -34,6 +34,8 @@ jobs:
       - name: Verify prototype is in sync with src
         run: node scripts/assemble-prototype.mjs --check
 
+      # 站点只发布组装后的单文件（GitHub Pages / README 截图 / odops verify 都只吃它），
+      # 不发布 src 分片：分片是构建输入，发布出去会让站点体积翻倍且两份内容可能对不上。
       - name: Prepare site
         run: |
           mkdir -p site
