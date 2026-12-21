@@ -339,7 +339,7 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.2.0")
 
     // Compose BOM
-    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
@@ -352,7 +352,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     // Core
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
 
     // 验证器二维码解码（纯 Java、无 native、Apache 2.0，jar 约 607KB）。
     // 默认依赖红线是「零第三方业务依赖」，zxing core 是**算法库白名单**里唯一获批项，
@@ -362,10 +362,10 @@ dependencies {
     // Test
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
-    testImplementation("org.robolectric:robolectric:4.17")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     // Compose 界面在 JVM 单元测试（Robolectric）里渲染并读取 testTag 几何：ui-test-junit4 提供
     // createComposeRule / onNodeWithTag / boundsInRoot。版本随 compose BOM，避免与实现侧错配。
-    testImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    testImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     testImplementation("androidx.compose.ui:ui-test-junit4")
 }
 
